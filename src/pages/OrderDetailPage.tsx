@@ -24,6 +24,7 @@ import {
   notifyOrderInTransit,
   notifyOrderDeliveryRecorded,
   notifyOrderCancelled,
+  notifyOrderDeleted,
   notifyCustomerOrderCancelled,
   attachOrderDeliveryProofsAndNotify,
   notifyAgentOrderProofUploaded,
@@ -95,6 +96,7 @@ import {
   Receipt,
   Route,
   Wallet,
+  Info,
 } from 'lucide-react';
 import { proofRequiresCommissionPayout } from '@/src/lib/orderCommissionCompletion';
 import {
@@ -328,6 +330,9 @@ export function OrderDetailPage() {
   const [saveSuccessVisible, setSaveSuccessVisible] = useState(false);
   const saveSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   /** Inline delivery input drafts keyed by line item id. */
   const [deliveredDrafts, setDeliveredDrafts] = useState<Record<string, string>>({});
@@ -1928,6 +1933,43 @@ export function OrderDetailPage() {
 
     setOrder({ ...order, status: 'Cancelled', cancelledAt: now, cancellationReason: data.reason });
     setShowCancelModal(false);
+  };
+
+  const handleDeleteOrder = async () => {
+    if (!order || !id || deleteSubmitting) return;
+    setDeleteSubmitting(true);
+    try {
+      // Detach from any active trips first (recalculates trip load / archives
+      // emptied trips) — mirrors the cancellation flow so logistics stays sane.
+      const release = await releaseOrderFromActiveTrips(id);
+      if (!release.ok) {
+        alert(`Could not update linked trip(s): ${release.error ?? 'Unknown error'}`);
+        return;
+      }
+
+      // Permission-gated server-side soft delete: the RPC keeps the order row
+      // (so the customer receipt link still resolves) and marks deleted_at,
+      // which the orders RLS policy uses to hide it from all staff lists/stats.
+      const { error } = await supabase.rpc('delete_order', { p_order_id: id });
+      if (error) {
+        alert('Failed to delete order: ' + error.message);
+        return;
+      }
+
+      void notifyOrderDeleted({
+        orderId: id,
+        deletedBy: employeeName || session?.user?.email || 'User',
+        deletedByRole: isExecutiveUser ? 'executive' : 'agent',
+      }).catch((notifyErr) => {
+        console.warn('[OrderDetailPage] delete notification failed', notifyErr);
+      });
+
+      addAuditLog('Deleted Order', 'Order', `Deleted order ${order.id}`);
+      setShowDeleteModal(false);
+      navigate('/orders');
+    } finally {
+      setDeleteSubmitting(false);
+    }
   };
 
   const handleSave = async () => {
@@ -5400,6 +5442,104 @@ export function OrderDetailPage() {
           )}
         </CardContent>
       </Card>
+      )}
+
+      {/* ── Danger Zone: Delete Order (very bottom) ─────────────────── */}
+      {!isEditing && perms.deletion && (
+        <Card className="border-red-200">
+          <CardContent className="p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100">
+                  <Trash2 className="h-5 w-5 text-red-600" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900">Delete Order</h3>
+                  <p className="mt-0.5 text-sm text-gray-500">
+                    Remove this order from all order lists, dashboards, and statistics. Available for
+                    any status. The customer&apos;s receipt link keeps working, so their copy of the
+                    records stays intact.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteConfirmText('');
+                  setShowDeleteModal(true);
+                }}
+                className="inline-flex min-h-[2.5rem] shrink-0 items-center justify-center gap-2 rounded-lg bg-red-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700"
+              >
+                <Trash2 className="h-4 w-4 shrink-0" />
+                Delete Order
+              </button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Delete Order Confirmation Modal */}
+      {showDeleteModal && perms.deletion && (
+        <ModalPortal
+          open={showDeleteModal}
+          onBackdropClick={() => { if (!deleteSubmitting) setShowDeleteModal(false); }}
+          zIndex={50}
+          backdropClassName="bg-black/60"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-2xl">
+            <div className="flex items-center gap-3 border-b border-gray-100 px-6 py-5">
+              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-red-100">
+                <AlertTriangle className="h-5 w-5 text-red-600" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">Delete Order</h2>
+                <p className="text-sm text-gray-500">Order {order.id}</p>
+              </div>
+            </div>
+            <div className="px-6 py-5">
+              <p className="text-sm text-gray-700">
+                This order will be <span className="font-semibold text-red-700">removed</span> from all
+                order lists, dashboards, and statistics and can no longer be opened here.
+              </p>
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2.5">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                <p className="text-xs text-blue-800">
+                  The customer&apos;s receipt / portal link will keep working — their copy of the
+                  order stays intact for their records.
+                </p>
+              </div>
+              <label className="mt-4 block text-sm font-medium text-gray-700">
+                Type <span className="font-mono font-semibold text-red-700">DELETE</span> to confirm
+                <input
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  disabled={deleteSubmitting}
+                  autoFocus
+                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50"
+                  placeholder="DELETE"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-3 border-t border-gray-100 px-6 py-4">
+              <button
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleteSubmitting}
+                className="rounded-lg border border-gray-300 px-4 py-2 font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => void handleDeleteOrder()}
+                disabled={deleteSubmitting || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                className="flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2 font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {deleteSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                Delete Order
+              </button>
+            </div>
+          </div>
+        </ModalPortal>
       )}
 
       {/* Product Selector Modal — same e-commerce style as CreateOrderModal */}

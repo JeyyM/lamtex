@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useSupplierPermissions } from '@/src/lib/permissions/supplierPermissions';
+import { DeleteRecordSection } from '@/src/components/shared/DeleteRecordSection';
 import { ModuleAccessDenied } from '@/src/components/permissions/ModuleAccessDenied';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
@@ -57,6 +58,7 @@ import {
   supplierCoord,
 } from '@/src/pages/supplierModel';
 import RawMaterialPickerModal from '@/src/components/products/RawMaterialPickerModal';
+import { notifySupplierDeleted } from '@/src/lib/notifications/notificationsData';
 import { useAppContext } from '@/src/store/AppContext';
 import { EntityNotFound, NOT_FOUND_COPY } from '@/src/components/ui/NotFound';
 
@@ -154,7 +156,7 @@ function formatPoDate(date: string | null): string {
 export function SupplierDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { branch: navbarBranch, addAuditLog } = useAppContext();
+  const { branch: navbarBranch, addAuditLog, isExecutiveUser, employeeName, session } = useAppContext();
   const perms = useSupplierPermissions();
 
   const [supplier, setSupplier] = useState<SupplierRow | null>(null);
@@ -573,6 +575,23 @@ export function SupplierDetailPage() {
   if (notFound || !supplier) {
     return <EntityNotFound {...NOT_FOUND_COPY.supplier} />;
   }
+
+  // Deletable by anyone with supplier page access or an executive (page access
+  // is required to reach this page; the DB RPC enforces the rule too).
+  const canDeleteSupplier = perms.pageAccess;
+
+  const handleDeleteSupplier = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!id) return { ok: false, error: 'Missing supplier id' };
+    const { error: rpcErr } = await supabase.rpc('delete_supplier', { p_supplier_id: id });
+    if (rpcErr) return { ok: false, error: rpcErr.message };
+    void notifySupplierDeleted({
+      supplierId: id,
+      deletedBy: employeeName || session?.user?.email || 'User',
+      deletedByIsExecutive: isExecutiveUser,
+    });
+    addAuditLog('Deleted Supplier', 'Supplier', `Deleted ${supplier.name}`);
+    return { ok: true };
+  };
 
   return (
     <div className="space-y-4 sm:space-y-6 min-w-0 w-full pb-8">
@@ -1539,6 +1558,16 @@ export function SupplierDetailPage() {
           setShowAddMaterialPicker(false);
         }}
       />
+
+      {canDeleteSupplier && (
+        <DeleteRecordSection
+          entityName="Supplier"
+          recordName={supplier.name}
+          description="Remove this supplier from all lists and statistics. Available for any status. The record and its purchase history are kept behind the scenes, so this can be restored if needed."
+          onDelete={handleDeleteSupplier}
+          onDeleted={() => navigate('/suppliers')}
+        />
+      )}
     </div>
   );
 }

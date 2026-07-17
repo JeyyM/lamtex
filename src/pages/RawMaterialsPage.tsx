@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { notifyInventoryDeleted } from '@/src/lib/notifications/notificationsData';
 import { useAppContext } from '@/src/store/AppContext';
 import { scopedMaterialIdList, warehouseScopeEmptyMessage } from '@/src/lib/warehouseScope';
 import { effectiveInventoryBranch } from '@/src/lib/inventoryAccess';
@@ -49,7 +50,7 @@ interface MaterialCategoryRow {
 
 export function RawMaterialsPage() {
   const navigate = useNavigate();
-  const { role, branch, addAuditLog, warehouseScope, warehouseScopeLoading } = useAppContext();
+  const { role, branch, employeeName, session, isExecutiveUser, addAuditLog, warehouseScope, warehouseScopeLoading } = useAppContext();
   const perms = useMaterialPermissions();
   const poPerms = usePurchaseOrderPermissions();
   const supplierPerms = useSupplierPermissions();
@@ -127,7 +128,8 @@ export function RawMaterialsPage() {
       catQuery,
       supabase
         .from('raw_materials')
-        .select('id, category_id, status'),
+        .select('id, category_id, status')
+        .neq('status', 'Discontinued'),
     ]);
 
     const categoryRows = (catResult.data ?? []) as MaterialCategoryRow[];
@@ -174,6 +176,7 @@ export function RawMaterialsPage() {
     let q = supabase
       .from('raw_materials')
       .select('id, total_stock, cost_per_unit, reorder_point, status, category_id')
+      .neq('status', 'Discontinued')
       .in('category_id', branchCategoryIds);
     if (scopedMaterialIds) q = q.in('id', scopedMaterialIds);
     const { data, error } = await q;
@@ -209,6 +212,7 @@ export function RawMaterialsPage() {
     let q = supabase
       .from('raw_materials')
       .select('id, name, total_stock, reorder_point, status')
+      .neq('status', 'Discontinued')
       .in('category_id', branchCategoryIds);
     if (scopedMaterialIds) q = q.in('id', scopedMaterialIds);
     const { data, error } = await q;
@@ -363,6 +367,14 @@ export function RawMaterialsPage() {
     try {
       const { error } = await supabase.from('material_categories').update({ is_active: false }).eq('id', editingCategoryId);
       if (error) throw error;
+      void notifyInventoryDeleted({
+        entityType: 'material_category',
+        entityId: editingCategoryId,
+        entityName: editingCategory?.name ?? 'Category',
+        deletedBy: employeeName || session?.user?.email || 'User',
+        deletedByRole: isExecutiveUser ? 'executive' : 'warehouse',
+        actionUrl: '/materials',
+      });
       await fetchCategories();
       handleCloseModal();
     } catch (err: any) {

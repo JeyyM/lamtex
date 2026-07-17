@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useAppContext } from '@/src/store/AppContext';
+import { notifyInventoryDeleted } from '@/src/lib/notifications/notificationsData';
 import { scopedProductIdList, warehouseScopeEmptyMessage } from '@/src/lib/warehouseScope';
 import { effectiveInventoryBranch } from '@/src/lib/inventoryAccess';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
@@ -26,7 +26,11 @@ import { computeStockStatus } from '@/src/lib/stockStatus';
 import { useProductPermissions } from '@/src/lib/permissions/productPermissions';
 import { useProductionRequestPermissions } from '@/src/lib/permissions/productionRequestPermissions';
 import { ModuleAccessDenied } from '@/src/components/permissions/ModuleAccessDenied';
-import { productCategoryHref } from '@/src/lib/productRoutes';
+import {
+  productCategoryHref,
+  isUncategorizedProductCategorySlug,
+  UNCATEGORIZED_CATEGORY_SLUG,
+} from '@/src/lib/productRoutes';
 
 interface CategoryRow {
   id: string;
@@ -49,6 +53,7 @@ interface ProductStatVariantStock {
 interface ProductStatVariant {
   id: string;
   is_hidden: boolean | null;
+  status?: string | null;
   total_stock: number | null;
   reorder_point: number | null;
   product_variant_stock?: ProductStatVariantStock[] | null;
@@ -238,7 +243,7 @@ async function downloadProductsWorkbook(
 
 export function ProductsPage() {
   const navigate = useNavigate();
-  const { branch, role, isExecutiveUser, addAuditLog, warehouseScope, warehouseScopeLoading } = useAppContext();
+  const { branch, role, isExecutiveUser, employeeName, session, addAuditLog, warehouseScope, warehouseScopeLoading } = useAppContext();
   const perms = useProductPermissions();
   const prPerms = useProductionRequestPermissions();
   const inventoryBranch = effectiveInventoryBranch(role, branch);
@@ -286,7 +291,7 @@ export function ProductsPage() {
       .from('products')
       .select(
         `id, category_id, status, total_variants, total_revenue,
-         product_variants(id, is_hidden, total_stock, reorder_point,
+         product_variants(id, is_hidden, status, total_stock, reorder_point,
            product_variant_stock(branch_id, quantity, branches(name)))`,
       );
     if (currentBranch) q = q.eq('branch', currentBranch);
@@ -304,7 +309,11 @@ export function ProductsPage() {
           : variantEmbed
           ? [variantEmbed]
           : [];
-        const visibleVariants = variants.filter((v) => v?.is_hidden !== true);
+        // Archived (Discontinued) variants are hidden on archive, so they're
+        // already excluded here — but guard on status too for good measure.
+        const visibleVariants = variants.filter(
+          (v) => v?.is_hidden !== true && v?.status !== 'Discontinued',
+        );
         let worst = 'Active';
         for (const v of visibleVariants) {
           const reorder = Number(v.reorder_point) || 0;
@@ -337,14 +346,24 @@ export function ProductsPage() {
         return { ...p, derived_status: worst } as ProductStatRow;
       });
 
-      setProductStats(rows);
+      // Archived (Discontinued) families are permanent records kept for
+      // stats/receipts but must not be counted in the live catalog totals.
+      const activeRows = rows.filter((p) => p.status !== 'Discontinued');
+
+      const countVisibleVariants = (p: ProductStatRow): number => {
+        const ve = p.product_variants;
+        const vs = Array.isArray(ve) ? ve : ve ? [ve] : [];
+        return vs.filter((v) => v?.status !== 'Discontinued').length;
+      };
+
+      setProductStats(activeRows);
       setSummaryStats({
-        totalProducts: rows.length,
-        totalVariants: rows.reduce((s, p) => s + (p.total_variants ?? 0), 0),
-        lowStockCount: rows.filter((p) =>
+        totalProducts: activeRows.length,
+        totalVariants: activeRows.reduce((s, p) => s + countVisibleVariants(p), 0),
+        lowStockCount: activeRows.filter((p) =>
           ['Low Stock', 'Critical', 'Out of Stock'].includes(p.derived_status ?? p.status),
         ).length,
-        totalRevenue: rows.reduce((s, p) => s + (Number(p.total_revenue) || 0), 0),
+        totalRevenue: activeRows.reduce((s, p) => s + (Number(p.total_revenue) || 0), 0),
       });
     }
     setSummaryLoading(false);
@@ -374,6 +393,12 @@ export function ProductsPage() {
     if (scopedCategoryIds && !scopedCategoryIds.has(cat.id)) return false;
     return cat.name.toLowerCase().includes(searchQuery.toLowerCase());
   });
+
+  const editingCategoryIsUncategorized = (() => {
+    if (!editingCategoryId) return false;
+    const cat = categories.find((c) => c.id === editingCategoryId);
+    return cat ? isUncategorizedProductCategorySlug(cat.slug) : false;
+  })();
 
   // â”€â”€ Category CRUD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleEditCategory = (cat: CategoryRow, e: React.MouseEvent) => {
@@ -434,11 +459,69 @@ export function ProductsPage() {
 
   const handleDeleteCategory = async () => {
     if (!editingCategoryId) return;
-    if (!window.confirm(`Delete category "${editingCategory?.name}"?\n\nProducts will be unassigned. Cannot be undone.`)) return;
+    const target = categories.find((c) => c.id === editingCategoryId);
+
+    // The Uncategorized category is the fallback bucket and can never be deleted.
+    // (The delete button is already hidden for it; this is a safety net.)
+    if (target && isUncategorizedProductCategorySlug(target.slug)) {
+      alert('The Uncategorized category cannot be deleted.');
+      return;
+    }
+
     setSaving(true);
     try {
-      const { error } = await supabase.from('product_categories').update({ is_active: false }).eq('id', editingCategoryId);
+      // Resolve (or create) the Uncategorized bucket to move the families into.
+      let uncatId: string | null = null;
+      const { data: uncatRows, error: uncatErr } = await supabase
+        .from('product_categories')
+        .select('id, branch')
+        .eq('slug', UNCATEGORIZED_CATEGORY_SLUG);
+      if (uncatErr) throw uncatErr;
+
+      if (uncatRows && uncatRows.length > 0) {
+        const sameBranch = uncatRows.find((c) => (c.branch ?? null) === (target?.branch ?? null));
+        uncatId = String((sameBranch ?? uncatRows[0]).id);
+      } else {
+        const { data: created, error: createErr } = await supabase
+          .from('product_categories')
+          .insert({
+            name: 'Uncategorized',
+            slug: UNCATEGORIZED_CATEGORY_SLUG,
+            sort_order: 9999,
+            is_active: true,
+            branch: target?.branch ?? null,
+          })
+          .select('id')
+          .single();
+        if (createErr) throw createErr;
+        uncatId = created?.id ? String(created.id) : null;
+      }
+
+      // Move every product family in this category into Uncategorized.
+      if (uncatId) {
+        const { error: moveErr } = await supabase
+          .from('products')
+          .update({ category_id: uncatId, updated_at: new Date().toISOString() })
+          .eq('category_id', editingCategoryId);
+        if (moveErr) throw moveErr;
+      }
+
+      // Remove the now-empty category.
+      const { error } = await supabase
+        .from('product_categories')
+        .delete()
+        .eq('id', editingCategoryId);
       if (error) throw error;
+
+      void notifyInventoryDeleted({
+        entityType: 'product_category',
+        entityId: editingCategoryId,
+        entityName: target?.name ?? 'Category',
+        deletedBy: employeeName || session?.user?.email || 'User',
+        deletedByRole: isExecutiveUser ? 'executive' : 'warehouse',
+        actionUrl: '/products',
+      });
+
       await fetchCategories();
       handleCloseModal();
     } catch (err: any) {
@@ -668,7 +751,9 @@ export function ProductsPage() {
           isOpen={showAddCategoryModal}
           onClose={handleCloseModal}
           onSave={handleSaveCategory}
-          onDelete={isEditMode ? handleDeleteCategory : undefined}
+          onDelete={
+            isEditMode && !editingCategoryIsUncategorized ? handleDeleteCategory : undefined
+          }
           initialData={editingCategory || undefined}
           isEditMode={isEditMode}
         />

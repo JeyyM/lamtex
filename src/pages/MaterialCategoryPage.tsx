@@ -4,6 +4,7 @@ import { Card, CardContent } from '../components/ui/Card';
 import { StatKpiCard } from '../components/ui/StatKpiCard';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import { notifyInventoryDeleted } from '@/src/lib/notifications/notificationsData';
 import { useAppContext } from '../store/AppContext';
 import { 
   Package, 
@@ -80,7 +81,7 @@ export default function MaterialCategoryPage() {
   const [searchParams] = useSearchParams();
   const branchFromQuery = searchParams.get('branch')?.trim() || null;
   const categorySlug = normalizeProductCategorySlugParam(categoryName);
-  const { selectedBranch, setHideBranchSelector, employeeName, role, session, addAuditLog, warehouseScope } = useAppContext();
+  const { selectedBranch, setHideBranchSelector, employeeName, role, session, addAuditLog, warehouseScope, isExecutiveUser } = useAppContext();
 
   useEffect(() => {
     setHideBranchSelector(true);
@@ -388,6 +389,14 @@ export default function MaterialCategoryPage() {
           oldValue: { name: delName },
           newValue: { status: 'Discontinued' },
         });
+        void notifyInventoryDeleted({
+          entityType: 'raw_material',
+          entityId: editingMaterialId,
+          entityName: delName,
+          deletedBy: actorName,
+          deletedByRole: isExecutiveUser ? 'executive' : 'warehouse',
+          actionUrl: '/materials',
+        });
       } else {
         if (!window.confirm(`Delete "${delName}"?\n\nThis cannot be undone.`)) {
           setSaving(false);
@@ -404,6 +413,14 @@ export default function MaterialCategoryPage() {
         });
         const { error } = await supabase.from('raw_materials').delete().eq('id', editingMaterialId);
         if (error) throw error;
+        void notifyInventoryDeleted({
+          entityType: 'raw_material',
+          entityId: editingMaterialId,
+          entityName: delName,
+          deletedBy: actorName,
+          deletedByRole: isExecutiveUser ? 'executive' : 'warehouse',
+          actionUrl: '/materials',
+        });
       }
       await fetchMaterials();
       handleCloseModal();
@@ -498,6 +515,9 @@ export default function MaterialCategoryPage() {
 
   // ── Derived data ─────────────────────────────────────────────────────────
   const filteredMaterials = materials
+    // Archived (Discontinued) materials are permanent records kept for
+    // stats/receipts but are no longer selectable — hide them from the list.
+    .filter(m => m.status !== 'Discontinued')
     .filter(m =>
       m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       m.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -855,7 +875,7 @@ export default function MaterialCategoryPage() {
           isOpen={!!editingMaterial}
           onClose={handleCloseModal}
           onSave={handleSaveMaterial}
-          onDelete={isEditMode ? handleDeleteMaterial : undefined}
+          onDelete={isEditMode && perms.deletion ? handleDeleteMaterial : undefined}
           categoryName={categoryTitle}
           initialData={editingMaterial}
           isEditMode={isEditMode}

@@ -135,6 +135,7 @@ export const ROLE_DEFAULTS: Partial<Record<UserRole, RoleDefaultPartials>> = {
       categoryCreation: true,
       productCreation: true,
       productionRequestsHistory: true,
+      deletion: true,
     },
     materials: {
       pageAccess: true,
@@ -142,6 +143,7 @@ export const ROLE_DEFAULTS: Partial<Record<UserRole, RoleDefaultPartials>> = {
       categoryCreation: true,
       materialCreation: true,
       purchaseOrdersHistory: true,
+      deletion: true,
     },
     warehouse: { pageAccess: true },
     productionRequest: { pageAccess: true, creation: true, fulfillment: true },
@@ -170,6 +172,7 @@ export const ROLE_DEFAULTS: Partial<Record<UserRole, RoleDefaultPartials>> = {
       payment: true,
       orderSummary: true,
       documents: true,
+      deletion: true,
     },
     products: { pageAccess: true, paymentData: true },
     customers: { pageAccess: true },

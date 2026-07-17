@@ -16,7 +16,8 @@ export type ProductPermissionKey =
   | 'priceModification'
   | 'dataAndStatistics'
   | 'activityLog'
-  | 'productionRequestsHistory';
+  | 'productionRequestsHistory'
+  | 'deletion';
 
 export interface ProductPermissionDef {
   key: ProductPermissionKey;
@@ -77,6 +78,12 @@ export const PRODUCT_PERMISSIONS: readonly ProductPermissionDef[] = [
     key: 'productionRequestsHistory',
     label: 'Production Requests History',
     description: 'View production request records linked to a product family.',
+  },
+  {
+    key: 'deletion',
+    label: 'Deletion',
+    description:
+      'Delete product variants, and delete a product family once all of its variants have been removed. This cannot be undone. Executives always have this.',
   },
 ] as const;
 

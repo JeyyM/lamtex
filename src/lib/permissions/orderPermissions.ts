@@ -29,7 +29,8 @@ export type OrderPermissionKey =
   | 'documents'
   | 'commissionRelease'
   | 'activityLog'
-  | 'dataExport';
+  | 'dataExport'
+  | 'deletion';
 
 export interface OrderPermissionDef {
   key: OrderPermissionKey;
@@ -120,6 +121,12 @@ export const ORDER_PERMISSIONS: readonly OrderPermissionDef[] = [
     key: 'dataExport',
     label: 'Data Exporting',
     description: 'Export the orders table to Excel from the Orders list page.',
+  },
+  {
+    key: 'deletion',
+    label: 'Deletion',
+    description:
+      'Permanently delete an order and all of its records (line items, invoices, proofs, logs). This cannot be undone. Executives always have this.',
   },
 ] as const;
 

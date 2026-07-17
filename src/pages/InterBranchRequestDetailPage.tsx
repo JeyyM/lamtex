@@ -15,6 +15,7 @@ import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { ModalPortal } from '@/src/components/ui/ModalPortal';
 import { PortalModalOverlay } from '@/src/components/ui/PortalModalOverlay';
+import { DeleteRecordSection } from '@/src/components/shared/DeleteRecordSection';
 import { ACTIVITY_LOG_PAGE_SIZE, TablePagination } from '@/src/components/ui/TablePagination';
 import { supabase } from '@/src/lib/supabase';
 import {
@@ -37,6 +38,7 @@ import {
   notifyExecutivesInterBranchSubmittedForApproval,
   notifyInterBranchSubmitterRejected,
   notifyRequestingBranchInterBranchStatus,
+  notifyInterBranchRequestDeleted,
 } from '@/src/lib/notifications/notificationsData';
 import {
   buildBranchCalendarBookings,
@@ -951,7 +953,7 @@ function IbrRawMaterialLineCard(p: IbrRawLineCardProps) {
 export function InterBranchRequestDetailPage() {
   const { id: routeId } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { branch, employeeName, session, role, addAuditLog } = useAppContext();
+  const { branch, employeeName, session, role, addAuditLog, isExecutiveUser } = useAppContext();
   const perms = useInterBranchRequestPermissions();
   const prPerms = useProductionRequestPermissions();
   const poPerms = usePurchaseOrderPermissions();
@@ -986,6 +988,7 @@ export function InterBranchRequestDetailPage() {
     fulfilling_branch_id: string;
     notes: string | null;
     created_by: string | null;
+    created_by_auth_user_id: string | null;
     submitted_at: string | null;
     approved_by: string | null;
     approved_at: string | null;
@@ -1310,7 +1313,7 @@ export function InterBranchRequestDetailPage() {
     setError(null);
     try {
       const IBR_HEADER_BASE =
-        'ibr_number, status, notes, created_by, created_at, submitted_at, approved_by, approved_at, rejected_by, rejection_reason, linked_purchase_order_id, linked_production_request_id, scheduled_departure_date, requesting_branch_id, fulfilling_branch_id, req_br:branches!requesting_branch_id(name), ful_br:branches!fulfilling_branch_id(name)';
+        'ibr_number, status, notes, created_by, created_by_auth_user_id, created_at, submitted_at, approved_by, approved_at, rejected_by, rejection_reason, linked_purchase_order_id, linked_production_request_id, scheduled_departure_date, requesting_branch_id, fulfilling_branch_id, req_br:branches!requesting_branch_id(name), ful_br:branches!fulfilling_branch_id(name)';
       let { data, error: q0 } = await supabase
         .from('inter_branch_requests')
         .select(`${IBR_HEADER_BASE}, linked_trip_id`)
@@ -1481,6 +1484,7 @@ export function InterBranchRequestDetailPage() {
             status: 'Draft',
             notes: null,
             created_by: actor,
+            created_by_auth_user_id: session?.user?.id ?? null,
           })
           .select('id')
           .single();
@@ -2690,6 +2694,24 @@ export function InterBranchRequestDetailPage() {
     !isEditing &&
     !['Draft', 'Pending', 'Rejected', 'Cancelled'].includes(ibr.status);
 
+  // Deletable only by the creator or an executive (DB RPC enforces this too).
+  const isIbrCreator =
+    !!ibr.created_by_auth_user_id && ibr.created_by_auth_user_id === session?.user?.id;
+  const canDeleteIbr = !isEditing && (isExecutiveUser || isIbrCreator);
+
+  const handleDeleteIbr = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!id) return { ok: false, error: 'Missing request id' };
+    const { error: rpcErr } = await supabase.rpc('delete_inter_branch_request', { p_request_id: id });
+    if (rpcErr) return { ok: false, error: rpcErr.message };
+    void notifyInterBranchRequestDeleted({
+      requestId: id,
+      deletedBy: employeeName || session?.user?.email || 'User',
+      deletedByRole: isExecutiveUser ? 'executive' : 'creator',
+    });
+    addAuditLog('Deleted Inter-branch Request', 'Inter-branch Request', `Deleted ${ibr.ibr_number}`);
+    return { ok: true };
+  };
+
   if (!perms.pageAccess) {
     return <ModuleAccessDenied moduleName="Inter-branch Requests" />;
   }
@@ -3865,6 +3887,15 @@ export function InterBranchRequestDetailPage() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {canDeleteIbr && (
+        <DeleteRecordSection
+          entityName="Inter-branch Request"
+          recordName={ibr.ibr_number}
+          onDelete={handleDeleteIbr}
+          onDeleted={() => navigate('/inter-branch-requests')}
+        />
       )}
 
       <RawMaterialPickerModal

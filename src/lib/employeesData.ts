@@ -21,6 +21,8 @@ export type EmployeeBase = {
   email: string;
   phone: string | null;
   profilePhoto: string | null;
+  /** When true, the employee is blocked from signing in (reversible). */
+  accessRevoked: boolean;
 };
 
 export type SalesAgentPerf = EmployeeBase & {
@@ -321,6 +323,7 @@ type EmployeeRow = {
   department: string | null;
   branch_id: string | null;
   status: EmployeeStatus | null;
+  access_revoked: boolean | null;
   profile_photo: string | null;
   join_date: string | null;
   tenure_months: number | null;
@@ -349,6 +352,7 @@ export async function fetchBranchOptions(): Promise<BranchOption[]> {
 }
 
 const EMPLOYEE_LIST_SELECT = `id, employee_id, employee_name, role, user_role, department, branch_id, status,
+       access_revoked,
        profile_photo, join_date, tenure_months, email, phone,
        branches(id, name),
        employee_compensation(commission_rate, commission_tier)`;
@@ -384,6 +388,7 @@ function mapEmployeeRowToPerf(row: EmployeeRow, maps: AggregateMaps): EmployeePe
     email: row.email ?? '',
     phone: row.phone ?? null,
     profilePhoto: row.profile_photo,
+    accessRevoked: row.access_revoked === true,
   };
 
   if (row.role === 'Sales Agent') {

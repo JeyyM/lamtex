@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { notifyCustomerDeleted } from '@/src/lib/notifications/notificationsData';
 import { useAppContext } from '@/src/store/AppContext';
 import { useCustomerPermissions } from '@/src/lib/permissions/customerPermissions';
+import { DeleteRecordSection } from '@/src/components/shared/DeleteRecordSection';
 import { ModuleAccessDenied } from '@/src/components/permissions/ModuleAccessDenied';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
@@ -142,7 +144,7 @@ function orderHistoryPaymentBadgeVariant(payment: string): 'default' | 'success'
 export function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { addAuditLog, isExecutiveUser, employeeId } = useAppContext();
+  const { addAuditLog, isExecutiveUser, employeeId, employeeName, session } = useAppContext();
   const customerPerms = useCustomerPermissions();
 
   const [customer, setCustomer] = useState<CustomerDetail | null>(null);
@@ -421,6 +423,24 @@ export function CustomerDetailPage() {
   if (notFound || !customer) {
     return <EntityNotFound {...NOT_FOUND_COPY.customer} />;
   }
+
+  // Deletable only by the customer's assigned agent or an executive (the DB RPC
+  // enforces this too).
+  const canDeleteCustomer =
+    isExecutiveUser || (!!employeeId && customer.assigned_agent_id === employeeId);
+
+  const handleDeleteCustomer = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!id) return { ok: false, error: 'Missing customer id' };
+    const { error: rpcErr } = await supabase.rpc('delete_customer', { p_customer_id: id });
+    if (rpcErr) return { ok: false, error: rpcErr.message };
+    void notifyCustomerDeleted({
+      customerId: id,
+      deletedBy: employeeName || session?.user?.email || 'User',
+      deletedByRole: isExecutiveUser ? 'executive' : 'agent',
+    });
+    addAuditLog('Deleted Customer', 'Customer', `Deleted ${customer.name}`);
+    return { ok: true };
+  };
 
   return (
     <div className="space-y-6">
@@ -969,6 +989,16 @@ export function CustomerDetailPage() {
             </div>
           </div>
       </PortalModalOverlay>
+
+      {canDeleteCustomer && (
+        <DeleteRecordSection
+          entityName="Customer"
+          recordName={customer.name}
+          description="Remove this customer from all lists and statistics. Available for any status. The record and its order history are kept behind the scenes, so this can be restored if needed."
+          onDelete={handleDeleteCustomer}
+          onDeleted={() => navigate('/customers')}
+        />
+      )}
     </div>
   );
 }

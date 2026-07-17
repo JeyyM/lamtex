@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { StatKpiCard } from '../components/ui/StatKpiCard';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import { notifyInventoryDeleted } from '@/src/lib/notifications/notificationsData';
 import { useAppContext } from '../store/AppContext';
 import AddProductModal, { ProductFormData, type ProductCategoryOption } from '../components/products/AddProductModal';
 import {
@@ -37,6 +38,7 @@ interface VariantStockRow {
 interface VariantRow {
   id: string;
   is_hidden: boolean | null;
+  status?: string | null;
   total_stock: number | null;
   reorder_point: number | null;
   product_variant_stock?: VariantStockRow[] | null;
@@ -345,7 +347,7 @@ export default function ProductCategoryPage() {
   const [searchParams] = useSearchParams();
   const branchFromQuery = searchParams.get('branch')?.trim() || null;
   const categorySlug = normalizeProductCategorySlugParam(categoryName);
-  const { branch, setHideBranchSelector, employeeName, role, session, addAuditLog, warehouseScope } = useAppContext();
+  const { branch, setHideBranchSelector, employeeName, role, session, addAuditLog, warehouseScope, isExecutiveUser } = useAppContext();
   const perms = useProductPermissions();
   const inventoryBranch = effectiveInventoryBranch(role, branch);
   const scopedProductIds = scopedProductIdList(warehouseScope);
@@ -375,6 +377,7 @@ export default function ProductCategoryPage() {
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [editingProduct, setEditingProduct]           = useState<ProductFormData | null>(null);
   const [editingProductId, setEditingProductId]       = useState<string | null>(null);
+  const [editingProductVariantCount, setEditingProductVariantCount] = useState(0);
   const [isEditMode, setIsEditMode]                   = useState(false);
   const [exportingCategory, setExportingCategory]     = useState(false);
   const [categoryOptions, setCategoryOptions]         = useState<ProductCategoryOption[]>([]);
@@ -416,7 +419,7 @@ export default function ProductCategoryPage() {
         .select(
           `id, name, category_id, family_code, description, image_url, status, total_variants,
            total_stock, avg_price, total_revenue, total_units_sold, branch,
-           product_variants(id, is_hidden, total_stock, reorder_point,
+           product_variants(id, is_hidden, status, total_stock, reorder_point,
              product_variant_stock(branch_id, quantity, branches(name)))`,
         )
         .eq('category_id', catData.id);
@@ -447,6 +450,16 @@ export default function ProductCategoryPage() {
       categoryId: p.category_id,
     });
     setEditingProductId(p.id);
+    const variantList = Array.isArray(p.product_variants)
+      ? p.product_variants
+      : p.product_variants
+        ? [p.product_variants]
+        : [];
+    // Only non-archived (still-selectable) variants block family deletion.
+    const visibleVariantCount = variantList.filter(
+      (v) => (v as VariantRow).status !== 'Discontinued',
+    ).length;
+    setEditingProductVariantCount(visibleVariantCount);
     setIsEditMode(true);
     setShowAddProductModal(true);
   };
@@ -456,6 +469,7 @@ export default function ProductCategoryPage() {
     setIsEditMode(false);
     setEditingProduct(null);
     setEditingProductId(null);
+    setEditingProductVariantCount(0);
   };
 
   const handleSaveProduct = async (formData: ProductFormData) => {
@@ -567,6 +581,24 @@ export default function ProductCategoryPage() {
       const actorName = employeeName || session?.user?.email || 'User';
       const actorRole = mapAppRoleToLogRole(role);
       const delName = editingProduct?.name ?? '';
+
+      // A product family can only be deleted once every selectable variant is
+      // removed. Archived (Discontinued) variants are permanent records kept for
+      // statistics/receipts and do not block deletion.
+      const { count: variantCount, error: vcErr } = await supabase
+        .from('product_variants')
+        .select('id', { count: 'exact', head: true })
+        .eq('product_id', editingProductId)
+        .neq('status', 'Discontinued');
+      if (vcErr) throw vcErr;
+      if ((variantCount ?? 0) > 0) {
+        alert(
+          `You need to delete everything inside "${delName}" first. It still has ${variantCount} variant(s) — remove them, then delete the family.`,
+        );
+        setSaving(false);
+        return;
+      }
+
       const lineCount = await countOrderLinesForProduct(editingProductId);
 
       if (lineCount > 0) {
@@ -587,6 +619,14 @@ export default function ProductCategoryPage() {
           oldValue: { name: delName, status: 'Active' },
           newValue: { status: 'Discontinued', is_hidden: true },
         });
+        void notifyInventoryDeleted({
+          entityType: 'product_family',
+          entityId: editingProductId,
+          entityName: delName,
+          deletedBy: actorName,
+          deletedByRole: isExecutiveUser ? 'executive' : 'warehouse',
+          actionUrl: categoryName ? `/products/category/${encodeURIComponent(categoryName)}` : '/products',
+        });
       } else {
         if (!window.confirm(`Delete "${delName}"?\n\nAll variants will also be removed. Cannot be undone.`)) {
           setSaving(false);
@@ -603,6 +643,14 @@ export default function ProductCategoryPage() {
         });
         const { error } = await supabase.from('products').delete().eq('id', editingProductId);
         if (error) throw error;
+        void notifyInventoryDeleted({
+          entityType: 'product_family',
+          entityId: editingProductId,
+          entityName: delName,
+          deletedBy: actorName,
+          deletedByRole: isExecutiveUser ? 'executive' : 'warehouse',
+          actionUrl: categoryName ? `/products/category/${encodeURIComponent(categoryName)}` : '/products',
+        });
       }
       await fetchData();
       handleCloseModal();
@@ -615,6 +663,9 @@ export default function ProductCategoryPage() {
 
   // â”€â”€ Derived â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const filteredProducts = products
+    // Archived (Discontinued) families are permanent records kept for
+    // stats/receipts but are no longer selectable — hide them from the list.
+    .filter(p => p.status !== 'Discontinued')
     .filter(p =>
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (p.description ?? '').toLowerCase().includes(searchQuery.toLowerCase())
@@ -813,6 +864,11 @@ export default function ProductCategoryPage() {
             // Derived from the worst variant — keeps the badge honest when one
             // variant goes low while siblings still have plenty of stock.
             const derivedStatus = familyDerivedStatus.get(p.id) ?? p.status;
+            // Only count selectable variants — archived (Discontinued) ones are
+            // permanent records kept for stats/receipts and shouldn't show here.
+            const visibleVariantCount = variantsArrayFromProduct(p).filter(
+              (v) => v.status !== 'Discontinued',
+            ).length;
             return (
             <div key={p.id} className={`group relative ${familyHidden ? CATALOG_HIDDEN_CLASS : ''}`}>
               {perms.productCreation && (
@@ -864,7 +920,7 @@ export default function ProductCategoryPage() {
                     <div className="pt-3 border-t space-y-2">
                       <div className="flex items-center justify-between text-sm">
                         <span className="text-gray-600">Variants:</span>
-                        <span className="font-bold text-gray-900">{p.total_variants}</span>
+                        <span className="font-bold text-gray-900">{visibleVariantCount}</span>
                       </div>
                       {perms.stockAccess && (
                       <div className="flex items-center justify-between text-sm">
@@ -921,7 +977,12 @@ export default function ProductCategoryPage() {
         isOpen={showAddProductModal}
         onClose={handleCloseModal}
         onSave={handleSaveProduct}
-        onDelete={isEditMode ? handleDeleteProduct : undefined}
+        onDelete={isEditMode && perms.deletion ? handleDeleteProduct : undefined}
+        deleteBlockedReason={
+          editingProductVariantCount > 0
+            ? `You need to delete everything inside this family first. It still has ${editingProductVariantCount} variant(s) — remove them, then delete the family.`
+            : undefined
+        }
         categoryName={categoryTitle}
         categoryOptions={categoryOptions}
         initialData={editingProduct || undefined}

@@ -42,6 +42,8 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
   item('order_revised', 'Order revised', 'When an approved order is edited.', 'Orders', ['Executive']),
   item('order_cancelled_by_agent', 'Order cancelled by agent', 'When an agent cancels an order.', 'Orders', ['Executive']),
   item('order_cancelled_by_executive', 'Order cancelled by executive', 'When an executive cancels an order.', 'Orders', ['Agent']),
+  item('order_deleted_by_agent', 'Order deleted by agent', 'When an agent deletes an order from the system.', 'Orders', ['Executive']),
+  item('order_deleted_by_executive', 'Order deleted by executive', 'When an executive deletes an order from the system.', 'Orders', ['Agent']),
   item('order_cancelled_from_trip', 'Order cancelled on trip', 'When an order is cancelled while on a delivery trip.', 'Orders', ['Agent', 'Logistics', 'Executive']),
 
   item('order_ready_for_schedule', 'Order ready for scheduling', 'When an approved order enters the dispatch queue.', 'Orders — Fulfillment', ['Logistics']),
@@ -69,6 +71,8 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
   item('product_below_reorder_point', 'Product below reorder point', 'When stock falls below the reorder point.', 'Inventory', ['Executive', 'Warehouse']),
   item('material_out_of_stock', 'Material out of stock', 'When a raw material reaches zero stock.', 'Inventory', ['Executive', 'Warehouse']),
   item('material_below_reorder_point', 'Material below reorder point', 'When material stock falls below reorder point.', 'Inventory', ['Executive', 'Warehouse']),
+  item('inventory_deleted_by_executive', 'Catalog item deleted by executive', 'When an executive deletes or archives a product, category, or material.', 'Inventory', ['Warehouse']),
+  item('inventory_deleted_by_warehouse', 'Catalog item deleted by warehouse', 'When warehouse staff deletes or archives a product, category, or material.', 'Inventory', ['Executive']),
 
   item('purchase_order_submitted_for_approval', 'PO submitted for approval', 'When a purchase order needs executive approval.', 'Purchase orders', ['Executive']),
   item('purchase_order_cancelled', 'PO cancelled', 'When your purchase order is cancelled.', 'Purchase orders', ['Agent', 'Warehouse', 'Logistics']),
@@ -81,6 +85,8 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
   item('purchase_order_delivery_proof_uploaded', 'PO delivery proof uploaded', 'When delivery proof is uploaded on a PO.', 'Purchase orders', ['Executive']),
   item('purchase_order_payment_proof_uploaded', 'PO payment proof uploaded', 'When payment proof is uploaded on a PO.', 'Purchase orders', ['Executive']),
   item('purchase_order_other_proof_uploaded', 'PO other proof uploaded', 'When other proof is uploaded on a PO.', 'Purchase orders', ['Executive']),
+  item('purchase_order_deleted_by_executive', 'PO deleted by executive', 'When an executive deletes a purchase order.', 'Purchase orders', ['Agent', 'Warehouse', 'Logistics']),
+  item('purchase_order_deleted_by_creator', 'PO deleted by creator', 'When the creator deletes their purchase order.', 'Purchase orders', ['Executive']),
 
   item('production_request_submitted_for_approval', 'Production request submitted', 'When a production request needs approval.', 'Production requests', ['Executive']),
   item('production_request_cancelled', 'Production request cancelled', 'When your production request is cancelled.', 'Production requests', ['Agent', 'Warehouse']),
@@ -89,6 +95,8 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
   item('production_request_started', 'Production started', 'When production work begins.', 'Production requests', ['Executive', 'Warehouse']),
   item('production_request_inventory_added', 'Production inventory added', 'When finished goods are added from production.', 'Production requests', ['Warehouse']),
   item('production_request_completed', 'Production completed', 'When a production request is completed.', 'Production requests', ['Executive', 'Warehouse']),
+  item('production_request_deleted_by_executive', 'Production request deleted by executive', 'When an executive deletes a production request.', 'Production requests', ['Agent', 'Warehouse']),
+  item('production_request_deleted_by_creator', 'Production request deleted by creator', 'When the creator deletes their production request.', 'Production requests', ['Executive']),
 
   item('ibr_submitted_for_approval', 'Inter-branch request submitted', 'When an IBR needs executive approval.', 'Inter-branch requests', ['Executive']),
   item('ibr_approved', 'Inter-branch request approved', 'When an IBR is approved.', 'Inter-branch requests', ['Warehouse', 'Logistics']),
@@ -101,8 +109,16 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
   item('ibr_fulfilled', 'Inter-branch request fulfilled', 'When an IBR is fully fulfilled.', 'Inter-branch requests', ['Executive', 'Warehouse']),
   item('ibr_cancelled', 'Inter-branch request cancelled', 'When an IBR is cancelled.', 'Inter-branch requests', ['Warehouse']),
   item('ibr_rejected', 'Inter-branch request rejected', 'When your IBR is rejected.', 'Inter-branch requests', ['Agent', 'Warehouse', 'Logistics']),
+  item('inter_branch_request_deleted_by_executive', 'IBR deleted by executive', 'When an executive deletes an inter-branch request.', 'Inter-branch requests', ['Warehouse', 'Logistics']),
+  item('inter_branch_request_deleted_by_creator', 'IBR deleted by creator', 'When the creator deletes an inter-branch request.', 'Inter-branch requests', ['Executive', 'Warehouse', 'Logistics']),
 
   item('chat_message', 'Chat messages', 'New internal chat messages.', 'Messages', ALL_STAFF_ROLES, { in_app: true, email: false }),
+
+  item('customer_created_by_agent', 'Customer added by agent', 'When an agent adds a new customer.', 'Customers', ['Executive']),
+  item('customer_deleted_by_agent', 'Customer deleted by agent', 'When an agent deletes a customer.', 'Customers', ['Executive']),
+  item('customer_deleted_by_executive', 'Customer deleted by executive', 'When an executive deletes a customer.', 'Customers', ['Agent']),
+
+  item('supplier_deleted', 'Supplier deleted', 'When a supplier is removed from the directory.', 'Suppliers', ['Executive']),
 ];
 
 export const NOTIFICATION_CATALOG_BY_KEY = new Map(

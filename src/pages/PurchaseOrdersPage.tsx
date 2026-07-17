@@ -387,7 +387,7 @@ export function PurchaseOrdersPage() {
       }
       const actor = employeeName || session?.user?.email || 'User';
       const logRole = poLogRoleMap[role] ?? 'System';
-      const { id } = await createDraftPurchaseOrder({ branchId, actor, logRole });
+      const { id } = await createDraftPurchaseOrder({ branchId, actor, logRole, createdByAuthUserId: session?.user?.id ?? null });
       navigate(`/purchase-orders/${id}`);
     } catch (e: unknown) {
       alert(e instanceof Error ? e.message : 'Failed to create purchase order');

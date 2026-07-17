@@ -170,13 +170,12 @@ const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
   };
 
   const handleDelete = async () => {
-    const confirmDelete = window.confirm(
-      `Are you sure you want to delete the material "${formData.name}"?\n\nThis action cannot be undone.`
-    );
-    if (!confirmDelete) return;
+    if (!onDelete) return;
+    // The caller owns confirmation (it knows whether the material is archived
+    // vs hard-deleted), so we don't double-prompt here.
     setSaving(true);
     try {
-      if (onDelete) await onDelete();
+      await onDelete();
     } finally {
       setSaving(false);
     }
@@ -526,7 +525,7 @@ const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
               <div className="text-sm text-gray-600">
                 <span className="text-red-600">*</span> Required fields
               </div>
-              {isEditMode && (
+              {isEditMode && onDelete && (
                 <button
                   onClick={handleDelete}
                   disabled={saving}

@@ -10,6 +10,7 @@ import {
   FolderPlus,
   Loader2,
   PlusCircle,
+  Trash2,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
 import { cn } from '@/src/lib/utils';
@@ -29,6 +30,7 @@ const PERMISSION_ICONS: Record<MaterialPermissionKey, LucideIcon> = {
   materialCreation: PlusCircle,
   purchaseOrdersHistory: ClipboardList,
   analyticsAccess: BarChart3,
+  deletion: Trash2,
 };
 
 export interface MaterialPermissionToggleGridProps {

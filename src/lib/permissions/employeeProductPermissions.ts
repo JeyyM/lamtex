@@ -9,8 +9,15 @@ import {
 
 const PERMISSION_KEYS = PRODUCT_PERMISSIONS.map((p) => p.key);
 
+/**
+ * Destructive permissions that must NOT be granted just because they are absent
+ * from an older stored row. These default to `false` unless explicitly enabled.
+ */
+const SECURE_DEFAULT_FALSE_KEYS: readonly ProductPermissionKey[] = ['deletion'];
+
 export function normalizeProductPermissionSet(raw: unknown): ProductPermissionSet {
   const base = { ...ALL_PRODUCT_PERMISSIONS_GRANTED };
+  for (const key of SECURE_DEFAULT_FALSE_KEYS) base[key] = false;
   if (!raw || typeof raw !== 'object') return base;
   const obj = raw as Record<string, unknown>;
   for (const key of PERMISSION_KEYS) {

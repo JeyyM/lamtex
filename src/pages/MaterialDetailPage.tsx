@@ -732,6 +732,7 @@ export function MaterialDetailPage() {
         quantity: 1,
         unitPrice: material.cost_per_unit,
         unitOfMeasure: material.unit_of_measure,
+        createdByAuthUserId: session?.user?.id ?? null,
       });
       navigate(`/purchase-orders/${id}`);
     } catch (e: unknown) {

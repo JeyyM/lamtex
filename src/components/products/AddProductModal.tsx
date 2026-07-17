@@ -16,6 +16,11 @@ interface AddProductModalProps {
   onClose: () => void;
   onSave?: (productData: ProductFormData) => void;
   onDelete?: () => void;
+  /**
+   * When set, deleting the family is blocked and this message is raised on click
+   * (e.g. the family still has selectable variants). The button stays enabled.
+   */
+  deleteBlockedReason?: string;
   initialData?: ProductFormData;
   isEditMode?: boolean;
   categoryName?: string;
@@ -37,6 +42,7 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
   onClose,
   onSave,
   onDelete,
+  deleteBlockedReason,
   initialData,
   isEditMode = false,
   categoryName = '',
@@ -155,10 +161,15 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
   };
 
   const handleDelete = () => {
+    if (deleteBlockedReason) {
+      window.alert(deleteBlockedReason);
+      return;
+    }
+
     const confirmDelete = window.confirm(
-      `Are you sure you want to delete the product family "${formData.name}"?\n\nThis action cannot be undone. All variants in this family will also be deleted.`
+      `Are you sure you want to delete the product family "${formData.name}"?\n\nThis action cannot be undone.`
     );
-    
+
     if (confirmDelete) {
       if (onDelete) {
         onDelete();
@@ -377,7 +388,7 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
               <div className="text-sm text-gray-600">
                 <span className="text-red-600">*</span> Required fields
               </div>
-              {isEditMode && (
+              {isEditMode && onDelete && (
                 <button
                   onClick={handleDelete}
                   className="px-4 py-2.5 rounded-lg border border-red-200 bg-white font-medium text-red-600 hover:bg-red-50 transition-all flex items-center gap-2"

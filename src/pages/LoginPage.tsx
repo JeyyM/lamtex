@@ -105,6 +105,18 @@ export default function LoginPage() {
     setError(null);
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
     if (authError) { setError(authError.message); setLoading(false); return; }
+    // Access gate: block revoked / deleted employees from entering.
+    try {
+      const { data: blocked, error: blockErr } = await supabase.rpc('my_access_revoked');
+      if (!blockErr && blocked === true) {
+        await supabase.auth.signOut();
+        setError('Your access has been revoked. Please contact an administrator.');
+        setLoading(false);
+        return;
+      }
+    } catch {
+      /* ignore — keep login working if the access RPC is missing */
+    }
     const account = ACCOUNTS.find((a) => a.email.toLowerCase() === email.trim().toLowerCase());
     if (account && account.branch !== 'Executive') {
       setSelectedBranch(account.branch);

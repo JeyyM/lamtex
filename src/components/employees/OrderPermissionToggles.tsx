@@ -13,6 +13,7 @@ import {
   PackageCheck,
   PlusCircle,
   Route,
+  Trash2,
   Upload,
   UserCircle,
   Wallet,
@@ -43,6 +44,7 @@ const PERMISSION_ICONS: Record<OrderPermissionKey, LucideIcon> = {
   commissionRelease: Wallet,
   activityLog: Clock,
   dataExport: Download,
+  deletion: Trash2,
 };
 
 export interface OrderPermissionToggleGridProps {

@@ -5538,3 +5538,140 @@ export async function notifyInterBranchSubmitterRejected(
     },
   );
 }
+
+// ── Delete / archive notifications ───────────────────────────────────────────
+
+async function fireDeletionNotifyRpc(
+  rpcName: string,
+  params: Record<string, unknown>,
+): Promise<void> {
+  try {
+    const { error } = await supabase.rpc(rpcName, params);
+    if (error) {
+      console.warn(`[notifications] ${rpcName} failed`, error);
+      return;
+    }
+    window.dispatchEvent(new Event('lamtex:notifications-refresh'));
+  } catch (e) {
+    console.warn(`[notifications] ${rpcName} unreachable`, e);
+  }
+}
+
+export type DeletionActorRole = 'executive' | 'agent' | 'warehouse' | 'creator';
+
+/** Map session context to the role string expected by delete-notification RPCs. */
+export function deletionActorRole(
+  isExecutive: boolean,
+  fallback: 'agent' | 'warehouse' | 'creator' = 'agent',
+): DeletionActorRole {
+  return isExecutive ? 'executive' : fallback;
+}
+
+export async function notifyOrderDeleted(params: {
+  orderId: string;
+  deletedBy: string;
+  deletedByRole: 'executive' | 'agent';
+}): Promise<void> {
+  await fireDeletionNotifyRpc('notify_order_deleted', {
+    p_order_id: params.orderId,
+    p_deleted_by_role: params.deletedByRole,
+    p_deleted_by: params.deletedBy,
+  });
+}
+
+export type InventoryEntityType =
+  | 'product_variant'
+  | 'product_family'
+  | 'product_category'
+  | 'raw_material'
+  | 'material_category';
+
+export async function notifyInventoryDeleted(params: {
+  entityType: InventoryEntityType;
+  entityId: string;
+  entityName: string;
+  deletedBy: string;
+  deletedByRole: 'executive' | 'warehouse';
+  branchId?: string | null;
+  actionUrl?: string | null;
+}): Promise<void> {
+  await fireDeletionNotifyRpc('notify_inventory_deleted', {
+    p_entity_type: params.entityType,
+    p_entity_id: params.entityId,
+    p_entity_name: params.entityName,
+    p_deleted_by_role: params.deletedByRole,
+    p_deleted_by: params.deletedBy,
+    p_branch_id: params.branchId ?? null,
+    p_action_url: params.actionUrl ?? null,
+  });
+}
+
+export async function notifyProductionRequestDeleted(params: {
+  requestId: string;
+  deletedBy: string;
+  deletedByRole: 'executive' | 'creator';
+}): Promise<void> {
+  await fireDeletionNotifyRpc('notify_production_request_deleted', {
+    p_request_id: params.requestId,
+    p_deleted_by_role: params.deletedByRole,
+    p_deleted_by: params.deletedBy,
+  });
+}
+
+export async function notifyPurchaseOrderDeleted(params: {
+  orderId: string;
+  deletedBy: string;
+  deletedByRole: 'executive' | 'creator';
+}): Promise<void> {
+  await fireDeletionNotifyRpc('notify_purchase_order_deleted', {
+    p_order_id: params.orderId,
+    p_deleted_by_role: params.deletedByRole,
+    p_deleted_by: params.deletedBy,
+  });
+}
+
+export async function notifyInterBranchRequestDeleted(params: {
+  requestId: string;
+  deletedBy: string;
+  deletedByRole: 'executive' | 'creator';
+}): Promise<void> {
+  await fireDeletionNotifyRpc('notify_inter_branch_request_deleted', {
+    p_request_id: params.requestId,
+    p_deleted_by_role: params.deletedByRole,
+    p_deleted_by: params.deletedBy,
+  });
+}
+
+export async function notifyCustomerCreated(params: {
+  customerId: string;
+  createdBy: string;
+}): Promise<void> {
+  await fireDeletionNotifyRpc('notify_customer_created', {
+    p_customer_id: params.customerId,
+    p_created_by: params.createdBy,
+  });
+}
+
+export async function notifyCustomerDeleted(params: {
+  customerId: string;
+  deletedBy: string;
+  deletedByRole: 'executive' | 'agent';
+}): Promise<void> {
+  await fireDeletionNotifyRpc('notify_customer_deleted', {
+    p_customer_id: params.customerId,
+    p_deleted_by_role: params.deletedByRole,
+    p_deleted_by: params.deletedBy,
+  });
+}
+
+export async function notifySupplierDeleted(params: {
+  supplierId: string;
+  deletedBy: string;
+  deletedByIsExecutive: boolean;
+}): Promise<void> {
+  await fireDeletionNotifyRpc('notify_supplier_deleted', {
+    p_supplier_id: params.supplierId,
+    p_deleted_by: params.deletedBy,
+    p_deleted_by_is_executive: params.deletedByIsExecutive,
+  });
+}

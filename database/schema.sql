@@ -1462,7 +1462,11 @@ CREATE TABLE IF NOT EXISTS orders (
   -- Cancellation
   cancelled_at        TIMESTAMPTZ,
   cancellation_reason TEXT,
-  
+
+  -- Soft delete: when set, the order is hidden from all staff lists/stats via
+  -- RLS but the row is kept so the customer's receipt/portal link still works.
+  deleted_at          TIMESTAMPTZ,
+
   created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -3188,6 +3192,10 @@ CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders(payment_status);
 CREATE INDEX IF NOT EXISTS idx_orders_order_date ON orders(order_date);
 CREATE INDEX IF NOT EXISTS idx_orders_required_date ON orders(required_date);
 CREATE INDEX IF NOT EXISTS idx_orders_number ON orders(order_number);
+
+-- 8a-i: Soft delete — Source: database/order_soft_delete.sql
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_orders_deleted_at ON orders(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_order_line_items_order ON order_line_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_order_line_items_variant ON order_line_items(variant_id);
 CREATE INDEX IF NOT EXISTS idx_order_logs_order ON order_logs(order_id);
@@ -3714,7 +3722,10 @@ CREATE INDEX IF NOT EXISTS idx_order_customer_portals_order ON order_customer_po
 -- Excludes Cancelled / Rejected / Draft orders. Resolves the agent via
 -- COALESCE(orders.agent_id, customers.assigned_agent_id) so orders missing an
 -- explicit agent still attribute to the customer's assigned agent.
-CREATE OR REPLACE VIEW public.agent_revenue_by_period AS
+-- DROP first: CREATE OR REPLACE cannot reorder/rename existing view columns,
+-- and older deployments have a different column order.
+DROP VIEW IF EXISTS public.agent_revenue_by_period;
+CREATE VIEW public.agent_revenue_by_period AS
 SELECT
   COALESCE(o.agent_id, cu.assigned_agent_id)             AS agent_id,
   COALESCE(o.agent_name, e.employee_name)               AS agent_name,
@@ -3739,6 +3750,7 @@ FROM orders o
 LEFT JOIN customers cu ON cu.id = o.customer_id
 LEFT JOIN employees e  ON e.id  = COALESCE(o.agent_id, cu.assigned_agent_id)
 WHERE o.status NOT IN ('Cancelled', 'Rejected', 'Draft')
+  AND o.deleted_at IS NULL
   AND COALESCE(o.agent_id, cu.assigned_agent_id) IS NOT NULL
 GROUP BY
   COALESCE(o.agent_id, cu.assigned_agent_id),
@@ -12845,6 +12857,1230 @@ CREATE TRIGGER trg_deny_employee_delete_commissions
   BEFORE DELETE ON employees
   FOR EACH ROW EXECUTE FUNCTION public.deny_employee_delete_with_commissions();
 
+-- ----------------------------------------------------------------------------
+-- Sanctioned order hard-delete (permission-gated escape hatch for the
+-- deny_authenticated_delete trigger). Mirrors database/order_delete.sql.
+-- Executives always allowed; others need the `deletion` order permission.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.delete_order(p_order_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_emp UUID;
+  v_can BOOLEAN;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_order_id IS NULL THEN
+    RAISE EXCEPTION 'Order id is required' USING ERRCODE = '22004';
+  END IF;
+
+  IF public.is_executive() THEN
+    v_can := TRUE;
+  ELSE
+    v_emp := public.current_employee_id();
+    IF v_emp IS NULL THEN
+      RAISE EXCEPTION 'No employee profile for current user' USING ERRCODE = '42501';
+    END IF;
+
+    SELECT COALESCE((p.permissions->>'deletion')::boolean, FALSE)
+      INTO v_can
+    FROM public.employee_order_permissions p
+    WHERE p.employee_id = v_emp;
+
+    v_can := COALESCE(v_can, FALSE);
+  END IF;
+
+  IF NOT v_can THEN
+    RAISE EXCEPTION 'You do not have permission to delete orders'
+      USING ERRCODE = '42501';
+  END IF;
+
+  -- Detach from any active trips so logistics load stays correct.
+  UPDATE public.trips
+     SET order_ids = array_remove(order_ids, p_order_id),
+         updated_at = NOW()
+   WHERE p_order_id = ANY(order_ids);
+
+  -- Soft delete: keep the row so the customer's receipt / portal link still
+  -- resolves (get_public_order_summary is SECURITY DEFINER and bypasses RLS),
+  -- while the auth_select_orders RLS policy hides it from every staff list,
+  -- dashboard, and statistic.
+  UPDATE public.orders
+     SET deleted_at = NOW(),
+         updated_at = NOW()
+   WHERE id = p_order_id
+     AND deleted_at IS NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_order(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_order(UUID) TO authenticated;
+
+-- ── 24n-i: Hide soft-deleted orders from all authenticated reads ───────────
+-- Source: database/order_soft_delete.sql
+-- Replaces the permissive blanket SELECT policy created by the global RLS loop
+-- so that deleted orders drop out of every client query (lists, dashboards,
+-- reports) at once. Must run AFTER that loop.
+DROP POLICY IF EXISTS auth_select_orders ON public.orders;
+CREATE POLICY auth_select_orders ON public.orders
+  FOR SELECT USING (auth.uid() IS NOT NULL AND deleted_at IS NULL);
+
+-- ── 24n-ii: Soft delete for production requests / purchase orders / IBRs ────
+-- Source: database/pr_po_ibr_soft_delete.sql
+-- Same soft-delete model as orders, but deletion is restricted to the creator
+-- or an executive (enforced by the RPCs below). Must run AFTER the blanket loop.
+ALTER TABLE public.production_requests   ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE public.purchase_orders       ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE public.purchase_orders       ADD COLUMN IF NOT EXISTS created_by_auth_user_id UUID;
+ALTER TABLE public.inter_branch_requests ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE public.inter_branch_requests ADD COLUMN IF NOT EXISTS created_by_auth_user_id UUID;
+
+CREATE INDEX IF NOT EXISTS idx_production_requests_deleted_at   ON public.production_requests(deleted_at);
+CREATE INDEX IF NOT EXISTS idx_purchase_orders_deleted_at       ON public.purchase_orders(deleted_at);
+CREATE INDEX IF NOT EXISTS idx_inter_branch_requests_deleted_at ON public.inter_branch_requests(deleted_at);
+
+DROP POLICY IF EXISTS auth_select_production_requests ON public.production_requests;
+CREATE POLICY auth_select_production_requests ON public.production_requests
+  FOR SELECT USING (auth.uid() IS NOT NULL AND deleted_at IS NULL);
+
+DROP POLICY IF EXISTS auth_select_purchase_orders ON public.purchase_orders;
+CREATE POLICY auth_select_purchase_orders ON public.purchase_orders
+  FOR SELECT USING (auth.uid() IS NOT NULL AND deleted_at IS NULL);
+
+DROP POLICY IF EXISTS auth_select_inter_branch_requests ON public.inter_branch_requests;
+CREATE POLICY auth_select_inter_branch_requests ON public.inter_branch_requests
+  FOR SELECT USING (auth.uid() IS NOT NULL AND deleted_at IS NULL);
+
+CREATE OR REPLACE FUNCTION public.delete_production_request(p_request_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid          UUID := auth.uid();
+  v_emp          UUID;
+  v_created_auth UUID;
+  v_created_emp  UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+  IF p_request_id IS NULL THEN
+    RAISE EXCEPTION 'Request id is required' USING ERRCODE = '22004';
+  END IF;
+
+  SELECT created_by_auth_user_id, created_by_employee_id
+    INTO v_created_auth, v_created_emp
+  FROM public.production_requests
+  WHERE id = p_request_id;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  v_emp := public.current_employee_id();
+
+  IF NOT (
+    public.is_executive()
+    OR (v_created_auth IS NOT NULL AND v_created_auth = v_uid)
+    OR (v_created_emp  IS NOT NULL AND v_created_emp  = v_emp)
+  ) THEN
+    RAISE EXCEPTION 'Only the creator or an executive can delete this production request'
+      USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.production_requests
+     SET deleted_at = NOW(), updated_at = NOW()
+   WHERE id = p_request_id AND deleted_at IS NULL;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.delete_purchase_order(p_order_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid            UUID := auth.uid();
+  v_emp            UUID;
+  v_created_auth   UUID;
+  v_submitted_auth UUID;
+  v_submitted_emp  UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+  IF p_order_id IS NULL THEN
+    RAISE EXCEPTION 'Order id is required' USING ERRCODE = '22004';
+  END IF;
+
+  SELECT created_by_auth_user_id, submitted_by_auth_user_id, submitted_by_employee_id
+    INTO v_created_auth, v_submitted_auth, v_submitted_emp
+  FROM public.purchase_orders
+  WHERE id = p_order_id;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  v_emp := public.current_employee_id();
+
+  IF NOT (
+    public.is_executive()
+    OR (v_created_auth   IS NOT NULL AND v_created_auth   = v_uid)
+    OR (v_submitted_auth IS NOT NULL AND v_submitted_auth = v_uid)
+    OR (v_submitted_emp  IS NOT NULL AND v_submitted_emp  = v_emp)
+  ) THEN
+    RAISE EXCEPTION 'Only the creator or an executive can delete this purchase order'
+      USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.purchase_orders
+     SET deleted_at = NOW(), updated_at = NOW()
+   WHERE id = p_order_id AND deleted_at IS NULL;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.delete_inter_branch_request(p_request_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid          UUID := auth.uid();
+  v_created_auth UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+  IF p_request_id IS NULL THEN
+    RAISE EXCEPTION 'Request id is required' USING ERRCODE = '22004';
+  END IF;
+
+  SELECT created_by_auth_user_id
+    INTO v_created_auth
+  FROM public.inter_branch_requests
+  WHERE id = p_request_id;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  IF NOT (
+    public.is_executive()
+    OR (v_created_auth IS NOT NULL AND v_created_auth = v_uid)
+  ) THEN
+    RAISE EXCEPTION 'Only the creator or an executive can delete this inter-branch request'
+      USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.inter_branch_requests
+     SET deleted_at = NOW(), updated_at = NOW()
+   WHERE id = p_request_id AND deleted_at IS NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_production_request(UUID)   FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.delete_purchase_order(UUID)       FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.delete_inter_branch_request(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_production_request(UUID)   TO authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_purchase_order(UUID)       TO authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_inter_branch_request(UUID) TO authenticated;
+
+-- ── 24n-iii: Soft delete for customers ─────────────────────────────────────
+-- Source: database/customer_soft_delete.sql
+-- Deletable only by the customer's assigned agent or an executive. Must run
+-- AFTER the blanket RLS loop.
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_customers_deleted_at ON public.customers(deleted_at);
+
+DROP POLICY IF EXISTS auth_select_customers ON public.customers;
+CREATE POLICY auth_select_customers ON public.customers
+  FOR SELECT USING (auth.uid() IS NOT NULL AND deleted_at IS NULL);
+
+CREATE OR REPLACE FUNCTION public.delete_customer(p_customer_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid   UUID := auth.uid();
+  v_emp   UUID;
+  v_agent UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+  IF p_customer_id IS NULL THEN
+    RAISE EXCEPTION 'Customer id is required' USING ERRCODE = '22004';
+  END IF;
+
+  SELECT assigned_agent_id
+    INTO v_agent
+  FROM public.customers
+  WHERE id = p_customer_id;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  v_emp := public.current_employee_id();
+
+  IF NOT (
+    public.is_executive()
+    OR (v_agent IS NOT NULL AND v_agent = v_emp)
+  ) THEN
+    RAISE EXCEPTION 'Only the assigned agent or an executive can delete this customer'
+      USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.customers
+     SET deleted_at = NOW(), updated_at = NOW()
+   WHERE id = p_customer_id AND deleted_at IS NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_customer(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_customer(UUID) TO authenticated;
+
+-- ── 24n-iv: Soft delete for suppliers ──────────────────────────────────────
+-- Source: database/supplier_soft_delete.sql
+-- Deletable by anyone with supplier page access or an executive. `suppliers`
+-- has no updated_at column, so only deleted_at is set. Must run AFTER the
+-- blanket RLS loop.
+ALTER TABLE public.suppliers ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_suppliers_deleted_at ON public.suppliers(deleted_at);
+
+DROP POLICY IF EXISTS auth_select_suppliers ON public.suppliers;
+CREATE POLICY auth_select_suppliers ON public.suppliers
+  FOR SELECT USING (auth.uid() IS NOT NULL AND deleted_at IS NULL);
+
+CREATE OR REPLACE FUNCTION public.delete_supplier(p_supplier_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid  UUID := auth.uid();
+  v_emp  UUID;
+  v_page BOOLEAN;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+  IF p_supplier_id IS NULL THEN
+    RAISE EXCEPTION 'Supplier id is required' USING ERRCODE = '22004';
+  END IF;
+
+  IF NOT public.is_executive() THEN
+    v_emp := public.current_employee_id();
+    IF v_emp IS NULL THEN
+      RAISE EXCEPTION 'You do not have permission to delete suppliers' USING ERRCODE = '42501';
+    END IF;
+
+    SELECT (permissions->>'pageAccess')::boolean
+      INTO v_page
+    FROM public.employee_supplier_permissions
+    WHERE employee_id = v_emp;
+
+    IF NOT COALESCE(v_page, TRUE) THEN
+      RAISE EXCEPTION 'You do not have permission to delete suppliers' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  UPDATE public.suppliers
+     SET deleted_at = NOW()
+   WHERE id = p_supplier_id AND deleted_at IS NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_supplier(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_supplier(UUID) TO authenticated;
+
+-- ── 24n-v: Employee access control (revoke access + delete) ─────────────────
+-- Source: database/employee_access_control.sql
+-- Executive-only, never-yourself actions:
+--   * access_revoked (reversible) blocks sign-in without touching the record.
+--   * deleted_at (soft delete) hides the employee from every list via RLS and
+--     also revokes access. Row is KEPT for history / commission records.
+-- Soft delete is an UPDATE, so the BEFORE DELETE commission-guard trigger does
+-- not fire. Must run AFTER the blanket RLS loop.
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS access_revoked BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_employees_deleted_at ON public.employees(deleted_at);
+
+DROP POLICY IF EXISTS auth_select_employees ON public.employees;
+CREATE POLICY auth_select_employees ON public.employees
+  FOR SELECT USING (auth.uid() IS NOT NULL AND deleted_at IS NULL);
+
+CREATE OR REPLACE FUNCTION public.my_access_revoked()
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.employees
+    WHERE auth_user_id = auth.uid()
+      AND (access_revoked IS TRUE OR deleted_at IS NOT NULL)
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.my_access_revoked() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.my_access_revoked() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.set_employee_access(p_employee_id UUID, p_revoked BOOLEAN)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_me  UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+  IF p_employee_id IS NULL THEN
+    RAISE EXCEPTION 'Employee id is required' USING ERRCODE = '22004';
+  END IF;
+  IF NOT public.is_executive() THEN
+    RAISE EXCEPTION 'Only an executive can change employee access' USING ERRCODE = '42501';
+  END IF;
+
+  v_me := public.current_employee_id();
+  IF v_me IS NOT NULL AND v_me = p_employee_id THEN
+    RAISE EXCEPTION 'You cannot change your own access' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.employees
+     SET access_revoked = COALESCE(p_revoked, FALSE),
+         updated_at = NOW()
+   WHERE id = p_employee_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.set_employee_access(UUID, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.set_employee_access(UUID, BOOLEAN) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.delete_employee(p_employee_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_me  UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+  IF p_employee_id IS NULL THEN
+    RAISE EXCEPTION 'Employee id is required' USING ERRCODE = '22004';
+  END IF;
+  IF NOT public.is_executive() THEN
+    RAISE EXCEPTION 'Only an executive can delete employees' USING ERRCODE = '42501';
+  END IF;
+
+  v_me := public.current_employee_id();
+  IF v_me IS NOT NULL AND v_me = p_employee_id THEN
+    RAISE EXCEPTION 'You cannot delete your own account' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.employees
+     SET deleted_at = COALESCE(deleted_at, NOW()),
+         access_revoked = TRUE,
+         updated_at = NOW()
+   WHERE id = p_employee_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_employee(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_employee(UUID) TO authenticated;
+
+-- ── 24n-vi: Delete / archive notifications ──────────────────────────────────
+-- Source: database/notifications_deletions.sql
+-- (Functions folded from migration; run database/notifications_deletions.sql on live DB.)
+
+-- ── Shared helpers ───────────────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION public._notify_insert(
+  p_user_id UUID,
+  p_title TEXT,
+  p_message TEXT,
+  p_action_url TEXT,
+  p_action_label TEXT,
+  p_branch_id UUID,
+  p_metadata JSONB,
+  p_event_type TEXT,
+  p_category notification_category DEFAULT 'System'::notification_category,
+  p_urgent BOOLEAN DEFAULT false
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF p_user_id IS NULL THEN
+    RETURN 0;
+  END IF;
+  INSERT INTO notifications (
+    user_id, category, title, message, urgent,
+    action_url, action_label, branch_id, metadata, event_type
+  ) VALUES (
+    p_user_id, p_category, p_title, p_message, p_urgent,
+    p_action_url, p_action_label, p_branch_id, p_metadata, p_event_type
+  );
+  RETURN 1;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._notify_all_executives(
+  p_title TEXT,
+  p_message TEXT,
+  p_action_url TEXT,
+  p_action_label TEXT,
+  p_branch_id UUID,
+  p_metadata JSONB,
+  p_event_type TEXT,
+  p_exclude_auth_user_id UUID DEFAULT NULL,
+  p_urgent BOOLEAN DEFAULT false
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  recipient UUID;
+  inserted INT := 0;
+BEGIN
+  FOR recipient IN
+    SELECT e.auth_user_id
+    FROM employees e
+    WHERE e.user_role = 'Executive'::user_role
+      AND e.auth_user_id IS NOT NULL
+      AND e.status = 'active'::employee_status
+      AND (p_exclude_auth_user_id IS NULL OR e.auth_user_id IS DISTINCT FROM p_exclude_auth_user_id)
+  LOOP
+    inserted := inserted + public._notify_insert(
+      recipient, p_title, p_message, p_action_url, p_action_label,
+      p_branch_id, p_metadata, p_event_type, 'System'::notification_category, p_urgent
+    );
+  END LOOP;
+  RETURN inserted;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._notify_all_warehouse(
+  p_title TEXT,
+  p_message TEXT,
+  p_action_url TEXT,
+  p_action_label TEXT,
+  p_branch_id UUID,
+  p_metadata JSONB,
+  p_event_type TEXT,
+  p_urgent BOOLEAN DEFAULT false
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  recipient UUID;
+  inserted INT := 0;
+BEGIN
+  FOR recipient IN
+    SELECT e.auth_user_id
+    FROM employees e
+    WHERE e.user_role = 'Warehouse'::user_role
+      AND e.auth_user_id IS NOT NULL
+      AND e.status = 'active'::employee_status
+  LOOP
+    inserted := inserted + public._notify_insert(
+      recipient, p_title, p_message, p_action_url, p_action_label,
+      COALESCE(p_branch_id, e.branch_id), p_metadata, p_event_type,
+      'Inventory'::notification_category, p_urgent
+    );
+  END LOOP;
+  RETURN inserted;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._notify_ibr_both_branches_staff(
+  p_ibr_id UUID,
+  p_title TEXT,
+  p_message TEXT,
+  p_event_type TEXT,
+  p_metadata JSONB,
+  p_requesting_branch_id UUID,
+  p_fulfilling_branch_id UUID
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  inserted INT := 0;
+BEGIN
+  inserted := inserted + ibr_notify_warehouse_branch(
+    p_requesting_branch_id, p_title, p_message, p_ibr_id, p_event_type, p_metadata,
+    'System'::notification_category, false
+  );
+  inserted := inserted + ibr_notify_warehouse_branch(
+    p_fulfilling_branch_id, p_title, p_message, p_ibr_id, p_event_type, p_metadata,
+    'System'::notification_category, false
+  );
+  inserted := inserted + ibr_notify_logistics_branch(
+    p_requesting_branch_id, p_title, p_message, p_ibr_id, p_event_type, p_metadata,
+    'System'::notification_category, false
+  );
+  inserted := inserted + ibr_notify_logistics_branch(
+    p_fulfilling_branch_id, p_title, p_message, p_ibr_id, p_event_type, p_metadata,
+    'System'::notification_category, false
+  );
+  RETURN inserted;
+END;
+$$;
+
+-- ── 1) Orders ────────────────────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION public.notify_order_deleted(
+  p_order_id UUID,
+  p_deleted_by_role TEXT,
+  p_deleted_by TEXT DEFAULT NULL
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  o RECORD;
+  agent_uid UUID;
+  branch_name TEXT;
+  msg TEXT;
+  meta JSONB;
+  inserted INT := 0;
+  role_norm TEXT := lower(trim(COALESCE(p_deleted_by_role, '')));
+BEGIN
+  SELECT * INTO o FROM orders WHERE id = p_order_id;
+  IF NOT FOUND THEN
+    RETURN 0;
+  END IF;
+
+  SELECT name INTO branch_name FROM branches WHERE id = o.branch_id;
+
+  msg := format(
+    'Order %s for %s was deleted%s',
+    o.order_number,
+    COALESCE(o.customer_name, 'Unknown customer'),
+    CASE WHEN p_deleted_by IS NOT NULL AND trim(p_deleted_by) <> ''
+      THEN format(' by %s', p_deleted_by) ELSE '' END
+  );
+
+  meta := jsonb_build_object(
+    'orderId', o.id,
+    'orderNumber', o.order_number,
+    'customerName', o.customer_name,
+    'agentName', o.agent_name,
+    'branchName', branch_name,
+    'deletedBy', p_deleted_by,
+    'deletedByRole', p_deleted_by_role,
+    'totalAmount', o.total_amount
+  );
+
+  IF role_norm = 'executive' THEN
+    IF o.agent_id IS NOT NULL THEN
+      SELECT e.auth_user_id INTO agent_uid
+      FROM employees e
+      WHERE e.id = o.agent_id
+        AND e.status = 'active'::employee_status
+        AND e.auth_user_id IS NOT NULL;
+      inserted := inserted + public._notify_insert(
+        agent_uid,
+        'Order deleted',
+        msg,
+        '/orders/' || o.id::text,
+        'View order',
+        o.branch_id,
+        meta,
+        'order_deleted_by_executive',
+        'System'::notification_category,
+        true
+      );
+    END IF;
+  ELSE
+    inserted := inserted + public._notify_all_executives(
+      'Order deleted by agent',
+      msg,
+      '/orders/' || o.id::text,
+      'View order',
+      o.branch_id,
+      meta,
+      'order_deleted_by_agent',
+      NULL,
+      false
+    );
+  END IF;
+
+  RETURN inserted;
+END;
+$$;
+
+-- ── 2) Inventory (products / materials / categories) ───────────────────────
+
+CREATE OR REPLACE FUNCTION public.notify_inventory_deleted(
+  p_entity_type TEXT,
+  p_entity_id UUID,
+  p_entity_name TEXT,
+  p_deleted_by_role TEXT,
+  p_deleted_by TEXT DEFAULT NULL,
+  p_branch_id UUID DEFAULT NULL,
+  p_action_url TEXT DEFAULT NULL
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  type_label TEXT;
+  msg TEXT;
+  meta JSONB;
+  inserted INT := 0;
+  role_norm TEXT := lower(trim(COALESCE(p_deleted_by_role, '')));
+  action_url TEXT := COALESCE(NULLIF(trim(p_action_url), ''), '/products');
+BEGIN
+  type_label := CASE lower(trim(COALESCE(p_entity_type, '')))
+    WHEN 'product_variant' THEN 'Product variant'
+    WHEN 'product_family' THEN 'Product family'
+    WHEN 'product_category' THEN 'Product category'
+    WHEN 'raw_material' THEN 'Raw material'
+    WHEN 'material_category' THEN 'Material category'
+    ELSE 'Catalog item'
+  END;
+
+  msg := format(
+    '%s "%s" was deleted%s',
+    type_label,
+    COALESCE(p_entity_name, 'Unknown'),
+    CASE WHEN p_deleted_by IS NOT NULL AND trim(p_deleted_by) <> ''
+      THEN format(' by %s', p_deleted_by) ELSE '' END
+  );
+
+  meta := jsonb_build_object(
+    'entityType', p_entity_type,
+    'entityId', p_entity_id,
+    'entityName', p_entity_name,
+    'deletedBy', p_deleted_by,
+    'deletedByRole', p_deleted_by_role
+  );
+
+  IF role_norm = 'executive' THEN
+    inserted := inserted + public._notify_all_warehouse(
+      type_label || ' deleted',
+      msg,
+      action_url,
+      'View catalog',
+      p_branch_id,
+      meta,
+      'inventory_deleted_by_executive',
+      false
+    );
+  ELSE
+    inserted := inserted + public._notify_all_executives(
+      type_label || ' deleted by warehouse',
+      msg,
+      action_url,
+      'View catalog',
+      p_branch_id,
+      meta,
+      'inventory_deleted_by_warehouse',
+      NULL,
+      false
+    );
+  END IF;
+
+  RETURN inserted;
+END;
+$$;
+
+-- ── 3) Production requests ───────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION public.notify_production_request_deleted(
+  p_request_id UUID,
+  p_deleted_by_role TEXT,
+  p_deleted_by TEXT DEFAULT NULL
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  pr RECORD;
+  branch_name TEXT;
+  creator_uid UUID;
+  msg TEXT;
+  meta JSONB;
+  inserted INT := 0;
+  role_norm TEXT := lower(trim(COALESCE(p_deleted_by_role, '')));
+BEGIN
+  SELECT * INTO pr FROM production_requests WHERE id = p_request_id;
+  IF NOT FOUND THEN RETURN 0; END IF;
+
+  SELECT name INTO branch_name FROM branches WHERE id = pr.branch_id;
+
+  creator_uid := pr.created_by_auth_user_id;
+  IF creator_uid IS NULL AND pr.created_by_employee_id IS NOT NULL THEN
+    SELECT e.auth_user_id INTO creator_uid
+    FROM employees e
+    WHERE e.id = pr.created_by_employee_id
+      AND e.auth_user_id IS NOT NULL
+      AND e.status = 'active'::employee_status;
+  END IF;
+
+  msg := format(
+    'Production request %s was deleted%s',
+    pr.pr_number,
+    CASE WHEN p_deleted_by IS NOT NULL AND trim(p_deleted_by) <> ''
+      THEN format(' by %s', p_deleted_by) ELSE '' END
+  );
+
+  meta := jsonb_build_object(
+    'productionRequestId', pr.id,
+    'prNumber', pr.pr_number,
+    'branchName', branch_name,
+    'deletedBy', p_deleted_by,
+    'deletedByRole', p_deleted_by_role
+  );
+
+  IF role_norm = 'executive' THEN
+    inserted := inserted + public._notify_insert(
+      creator_uid,
+      'Production request deleted',
+      msg,
+      '/production-requests/' || pr.id::text,
+      'View request',
+      pr.branch_id,
+      meta,
+      'production_request_deleted_by_executive',
+      'System'::notification_category,
+      true
+    );
+  ELSE
+    inserted := inserted + public._notify_all_executives(
+      'Production request deleted',
+      msg,
+      '/production-requests/' || pr.id::text,
+      'View request',
+      pr.branch_id,
+      meta,
+      'production_request_deleted_by_creator',
+      creator_uid,
+      false
+    );
+  END IF;
+
+  RETURN inserted;
+END;
+$$;
+
+-- ── 4) Purchase orders ───────────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION public.notify_purchase_order_deleted(
+  p_order_id UUID,
+  p_deleted_by_role TEXT,
+  p_deleted_by TEXT DEFAULT NULL
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  po RECORD;
+  branch_name TEXT;
+  creator_uid UUID;
+  msg TEXT;
+  meta JSONB;
+  inserted INT := 0;
+  role_norm TEXT := lower(trim(COALESCE(p_deleted_by_role, '')));
+BEGIN
+  SELECT * INTO po FROM purchase_orders WHERE id = p_order_id;
+  IF NOT FOUND THEN RETURN 0; END IF;
+
+  SELECT name INTO branch_name FROM branches WHERE id = po.branch_id;
+
+  creator_uid := po.created_by_auth_user_id;
+  IF creator_uid IS NULL THEN
+    creator_uid := po.submitted_by_auth_user_id;
+  END IF;
+  IF creator_uid IS NULL AND po.submitted_by_employee_id IS NOT NULL THEN
+    SELECT e.auth_user_id INTO creator_uid
+    FROM employees e
+    WHERE e.id = po.submitted_by_employee_id
+      AND e.auth_user_id IS NOT NULL
+      AND e.status = 'active'::employee_status;
+  END IF;
+
+  msg := format(
+    'Purchase order %s was deleted%s',
+    po.po_number,
+    CASE WHEN p_deleted_by IS NOT NULL AND trim(p_deleted_by) <> ''
+      THEN format(' by %s', p_deleted_by) ELSE '' END
+  );
+
+  meta := jsonb_build_object(
+    'purchaseOrderId', po.id,
+    'poNumber', po.po_number,
+    'branchName', branch_name,
+    'deletedBy', p_deleted_by,
+    'deletedByRole', p_deleted_by_role
+  );
+
+  IF role_norm = 'executive' THEN
+    inserted := inserted + public._notify_insert(
+      creator_uid,
+      'Purchase order deleted',
+      msg,
+      '/purchase-orders/' || po.id::text,
+      'View PO',
+      po.branch_id,
+      meta,
+      'purchase_order_deleted_by_executive',
+      'System'::notification_category,
+      true
+    );
+  ELSE
+    inserted := inserted + public._notify_all_executives(
+      'Purchase order deleted',
+      msg,
+      '/purchase-orders/' || po.id::text,
+      'View PO',
+      po.branch_id,
+      meta,
+      'purchase_order_deleted_by_creator',
+      creator_uid,
+      false
+    );
+  END IF;
+
+  RETURN inserted;
+END;
+$$;
+
+-- ── 5) Inter-branch requests ─────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION public.notify_inter_branch_request_deleted(
+  p_request_id UUID,
+  p_deleted_by_role TEXT,
+  p_deleted_by TEXT DEFAULT NULL
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  ibr RECORD;
+  req_name TEXT;
+  ful_name TEXT;
+  creator_uid UUID;
+  msg TEXT;
+  meta JSONB;
+  inserted INT := 0;
+  role_norm TEXT := lower(trim(COALESCE(p_deleted_by_role, '')));
+BEGIN
+  SELECT * INTO ibr FROM inter_branch_requests WHERE id = p_request_id;
+  IF NOT FOUND THEN RETURN 0; END IF;
+
+  SELECT name INTO req_name FROM branches WHERE id = ibr.requesting_branch_id;
+  SELECT name INTO ful_name FROM branches WHERE id = ibr.fulfilling_branch_id;
+
+  creator_uid := ibr.created_by_auth_user_id;
+  IF creator_uid IS NULL THEN
+    creator_uid := resolve_ibr_submitter_auth_user_id(p_request_id);
+  END IF;
+
+  msg := format(
+    'Inter-branch request %s was deleted%s — %s → %s',
+    ibr.ibr_number,
+    CASE WHEN p_deleted_by IS NOT NULL AND trim(p_deleted_by) <> ''
+      THEN format(' by %s', p_deleted_by) ELSE '' END,
+    COALESCE(req_name, 'Requesting branch'),
+    COALESCE(ful_name, 'Fulfilling branch')
+  );
+
+  meta := jsonb_build_object(
+    'interBranchRequestId', ibr.id,
+    'ibrNumber', ibr.ibr_number,
+    'requestingBranchId', ibr.requesting_branch_id,
+    'fulfillingBranchId', ibr.fulfilling_branch_id,
+    'requestingBranchName', req_name,
+    'fulfillingBranchName', ful_name,
+    'deletedBy', p_deleted_by,
+    'deletedByRole', p_deleted_by_role
+  );
+
+  IF role_norm = 'executive' THEN
+    inserted := inserted + public._notify_insert(
+      creator_uid,
+      'Inter-branch request deleted',
+      msg,
+      '/inter-branch-requests/' || ibr.id::text,
+      'View IBR',
+      ibr.requesting_branch_id,
+      meta,
+      'inter_branch_request_deleted_by_executive',
+      'System'::notification_category,
+      true
+    );
+  ELSE
+    inserted := inserted + public._notify_all_executives(
+      'Inter-branch request deleted',
+      msg,
+      '/inter-branch-requests/' || ibr.id::text,
+      'View IBR',
+      ibr.requesting_branch_id,
+      meta,
+      'inter_branch_request_deleted_by_creator',
+      creator_uid,
+      false
+    );
+  END IF;
+
+  inserted := inserted + public._notify_ibr_both_branches_staff(
+    ibr.id,
+    'Inter-branch request deleted',
+    msg,
+    CASE WHEN role_norm = 'executive'
+      THEN 'inter_branch_request_deleted_by_executive'
+      ELSE 'inter_branch_request_deleted_by_creator'
+    END,
+    meta,
+    ibr.requesting_branch_id,
+    ibr.fulfilling_branch_id
+  );
+
+  RETURN inserted;
+END;
+$$;
+
+-- ── 6) Customers ─────────────────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION public.notify_customer_created(
+  p_customer_id UUID,
+  p_created_by TEXT DEFAULT NULL
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  c RECORD;
+  branch_name TEXT;
+  agent_name TEXT;
+  msg TEXT;
+  meta JSONB;
+BEGIN
+  SELECT * INTO c FROM customers WHERE id = p_customer_id;
+  IF NOT FOUND THEN RETURN 0; END IF;
+
+  SELECT name INTO branch_name FROM branches WHERE id = c.branch_id;
+  IF c.assigned_agent_id IS NOT NULL THEN
+    SELECT e.employee_name INTO agent_name FROM employees e WHERE e.id = c.assigned_agent_id;
+  END IF;
+
+  msg := format(
+    'New customer "%s" was added%s',
+    COALESCE(c.name, 'Unknown'),
+    CASE WHEN p_created_by IS NOT NULL AND trim(p_created_by) <> ''
+      THEN format(' by %s', p_created_by) ELSE '' END
+  );
+
+  meta := jsonb_build_object(
+    'customerId', c.id,
+    'customerName', c.name,
+    'branchName', branch_name,
+    'assignedAgentName', agent_name,
+    'createdBy', p_created_by
+  );
+
+  RETURN public._notify_all_executives(
+    'New customer added',
+    msg,
+    '/customers/' || c.id::text,
+    'View customer',
+    c.branch_id,
+    meta,
+    'customer_created_by_agent',
+    NULL,
+    false
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.notify_customer_deleted(
+  p_customer_id UUID,
+  p_deleted_by_role TEXT,
+  p_deleted_by TEXT DEFAULT NULL
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  c RECORD;
+  branch_name TEXT;
+  agent_uid UUID;
+  msg TEXT;
+  meta JSONB;
+  inserted INT := 0;
+  role_norm TEXT := lower(trim(COALESCE(p_deleted_by_role, '')));
+BEGIN
+  SELECT * INTO c FROM customers WHERE id = p_customer_id;
+  IF NOT FOUND THEN RETURN 0; END IF;
+
+  SELECT name INTO branch_name FROM branches WHERE id = c.branch_id;
+
+  msg := format(
+    'Customer "%s" was deleted%s',
+    COALESCE(c.name, 'Unknown'),
+    CASE WHEN p_deleted_by IS NOT NULL AND trim(p_deleted_by) <> ''
+      THEN format(' by %s', p_deleted_by) ELSE '' END
+  );
+
+  meta := jsonb_build_object(
+    'customerId', c.id,
+    'customerName', c.name,
+    'branchName', branch_name,
+    'deletedBy', p_deleted_by,
+    'deletedByRole', p_deleted_by_role
+  );
+
+  IF role_norm = 'executive' THEN
+    IF c.assigned_agent_id IS NOT NULL THEN
+      SELECT e.auth_user_id INTO agent_uid
+      FROM employees e
+      WHERE e.id = c.assigned_agent_id
+        AND e.auth_user_id IS NOT NULL
+        AND e.status = 'active'::employee_status;
+      inserted := inserted + public._notify_insert(
+        agent_uid,
+        'Customer deleted',
+        msg,
+        '/customers',
+        'View customers',
+        c.branch_id,
+        meta,
+        'customer_deleted_by_executive',
+        'System'::notification_category,
+        true
+      );
+    END IF;
+  ELSE
+    inserted := inserted + public._notify_all_executives(
+      'Customer deleted by agent',
+      msg,
+      '/customers',
+      'View customers',
+      c.branch_id,
+      meta,
+      'customer_deleted_by_agent',
+      NULL,
+      false
+    );
+  END IF;
+
+  RETURN inserted;
+END;
+$$;
+
+-- ── 7) Suppliers ─────────────────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION public.notify_supplier_deleted(
+  p_supplier_id UUID,
+  p_deleted_by TEXT DEFAULT NULL,
+  p_deleted_by_is_executive BOOLEAN DEFAULT false
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  s RECORD;
+  msg TEXT;
+  meta JSONB;
+  exclude_uid UUID := NULL;
+BEGIN
+  SELECT * INTO s FROM suppliers WHERE id = p_supplier_id;
+  IF NOT FOUND THEN RETURN 0; END IF;
+
+  IF COALESCE(p_deleted_by_is_executive, false) THEN
+    exclude_uid := auth.uid();
+  END IF;
+
+  msg := format(
+    'Supplier "%s" was deleted%s',
+    COALESCE(s.name, 'Unknown'),
+    CASE WHEN p_deleted_by IS NOT NULL AND trim(p_deleted_by) <> ''
+      THEN format(' by %s', p_deleted_by) ELSE '' END
+  );
+
+  meta := jsonb_build_object(
+    'supplierId', s.id,
+    'supplierName', s.name,
+    'deletedBy', p_deleted_by,
+    'deletedByIsExecutive', COALESCE(p_deleted_by_is_executive, false)
+  );
+
+  RETURN public._notify_all_executives(
+    'Supplier deleted',
+    msg,
+    '/suppliers',
+    'View suppliers',
+    NULL,
+    meta,
+    'supplier_deleted',
+    exclude_uid,
+    false
+  );
+END;
+$$;
+
+-- ── Grants ───────────────────────────────────────────────────────────────────
+
+REVOKE ALL ON FUNCTION public._notify_insert(UUID, TEXT, TEXT, TEXT, TEXT, UUID, JSONB, TEXT, notification_category, BOOLEAN) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public._notify_all_executives(TEXT, TEXT, TEXT, TEXT, UUID, JSONB, TEXT, UUID, BOOLEAN) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public._notify_all_warehouse(TEXT, TEXT, TEXT, TEXT, UUID, JSONB, TEXT, BOOLEAN) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public._notify_ibr_both_branches_staff(UUID, TEXT, TEXT, TEXT, JSONB, UUID, UUID) FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION public.notify_order_deleted(UUID, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.notify_inventory_deleted(TEXT, UUID, TEXT, TEXT, TEXT, UUID, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.notify_production_request_deleted(UUID, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.notify_purchase_order_deleted(UUID, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.notify_inter_branch_request_deleted(UUID, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.notify_customer_created(UUID, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.notify_customer_deleted(UUID, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.notify_supplier_deleted(UUID, TEXT, BOOLEAN) TO authenticated;
 
 -- ============================================================================
 -- SCHEMA COMPLETE

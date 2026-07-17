@@ -486,6 +486,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [isExecutiveUser]);
 
   const fetchEmployeeSession = async (userId: string, email: string) => {
+    // Access gate: a revoked or soft-deleted employee must not be able to enter.
+    // Sign them out so onAuthStateChange('SIGNED_OUT') resets back to login.
+    // Fail open if the RPC is unavailable (e.g. migration not applied yet).
+    try {
+      const { data: blocked, error: blockErr } = await supabase.rpc('my_access_revoked');
+      if (!blockErr && blocked === true) {
+        await supabase.auth.signOut();
+        return;
+      }
+    } catch {
+      /* ignore — keep login working if the access RPC is missing */
+    }
+
     const showBlockingLoad = !profileHydratedRef.current;
     if (showBlockingLoad) {
       setProfileLoaded(false);

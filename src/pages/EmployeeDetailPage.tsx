@@ -27,6 +27,8 @@ import {
   Phone,
   Plus,
   Shield,
+  ShieldCheck,
+  ShieldOff,
   Star,
   TrendingUp,
   Award,
@@ -43,6 +45,8 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
+import { Card, CardContent } from '@/src/components/ui/Card';
+import { DeleteRecordSection } from '@/src/components/shared/DeleteRecordSection';
 import { PortalModalOverlay } from '@/src/components/ui/PortalModalOverlay';
 import { Badge } from '@/src/components/ui/Badge';
 import { cn } from '@/src/lib/utils';
@@ -758,7 +762,7 @@ function emptyProfileState(): EmployeeFullProfile {
 export default function EmployeeDetailPage() {
   const { employeeId: routeParam } = useParams<{ employeeId: string }>();
   const navigate = useNavigate();
-  const { employeeName, session, addAuditLog, employeeId: sessionEmployeeId, refreshWarehouseScope, refreshOrderPermissions, refreshProductPermissions, refreshMaterialPermissions, refreshWarehousePermissions, refreshProductionRequestPermissions, refreshPurchaseOrderPermissions, refreshInterBranchRequestPermissions, refreshLogisticsPermissions, refreshSupplierPermissions, refreshCustomerPermissions, refreshFinancePermissions, refreshEmployeesPermissions, refreshAgentAnalyticsPermissions, refreshReportsPermissions, refreshSettingsPermissions } = useAppContext();
+  const { employeeName, session, addAuditLog, isExecutiveUser, employeeId: sessionEmployeeId, refreshWarehouseScope, refreshOrderPermissions, refreshProductPermissions, refreshMaterialPermissions, refreshWarehousePermissions, refreshProductionRequestPermissions, refreshPurchaseOrderPermissions, refreshInterBranchRequestPermissions, refreshLogisticsPermissions, refreshSupplierPermissions, refreshCustomerPermissions, refreshFinancePermissions, refreshEmployeesPermissions, refreshAgentAnalyticsPermissions, refreshReportsPermissions, refreshSettingsPermissions } = useAppContext();
   const employeesModulePerms = useEmployeesPermissions();
   const [employee, setEmployee] = useState<EmployeePerfRow | null | undefined>(undefined);
   const [employeeDashboardRoles, setEmployeeDashboardRoles] = useState<UserRole[]>([]);
@@ -789,6 +793,7 @@ export default function EmployeeDetailPage() {
   const [assetSaving, setAssetSaving] = useState(false);
 
   const [savingSection, setSavingSection] = useState<string | null>(null);
+  const [accessSubmitting, setAccessSubmitting] = useState(false);
   const [editOverview, setEditOverview] = useState(false);
   const [editContact, setEditContact] = useState(false);
   const [editEmployment, setEditEmployment] = useState(false);
@@ -1175,6 +1180,50 @@ export default function EmployeeDetailPage() {
     },
     [employee, addAuditLog],
   );
+
+  const handleToggleAccess = useCallback(async () => {
+    if (!employee || accessSubmitting) return;
+    const next = !employee.accessRevoked;
+    const confirmMsg = next
+      ? `Revoke app access for ${employee.employeeName}? They will be signed out and unable to log in until access is restored.`
+      : `Restore app access for ${employee.employeeName}? They will be able to log in again.`;
+    if (!window.confirm(confirmMsg)) return;
+    setAccessSubmitting(true);
+    try {
+      const { error: rpcErr } = await supabase.rpc('set_employee_access', {
+        p_employee_id: employee.id,
+        p_revoked: next,
+      });
+      if (rpcErr) {
+        window.alert(rpcErr.message);
+        return;
+      }
+      setEmployee((prev) =>
+        prev && prev.id === employee.id ? { ...prev, accessRevoked: next } : prev,
+      );
+      addAuditLog(
+        next ? 'Employee access revoked' : 'Employee access restored',
+        'Employee',
+        `${next ? 'Revoked' : 'Restored'} app access for ${employee.employeeName} (${employee.employeeId})`,
+      );
+    } finally {
+      setAccessSubmitting(false);
+    }
+  }, [employee, accessSubmitting, addAuditLog]);
+
+  const handleDeleteEmployee = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!employee) return { ok: false, error: 'No employee loaded' };
+    const { error: rpcErr } = await supabase.rpc('delete_employee', {
+      p_employee_id: employee.id,
+    });
+    if (rpcErr) return { ok: false, error: rpcErr.message };
+    addAuditLog(
+      'Employee deleted',
+      'Employee',
+      `Deleted employee ${employee.employeeName} (${employee.employeeId})`,
+    );
+    return { ok: true };
+  }, [employee, addAuditLog]);
 
   const handleEmployeeDocPdfInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const list = e.target.files;
@@ -6727,6 +6776,12 @@ export default function EmployeeDetailPage() {
               <Badge variant={statusBadgeVariant(employee.status)}>
                 {employee.status.replace(/-/g, ' ')}
               </Badge>
+              {employee.accessRevoked ? (
+                <Badge variant="warning" className="inline-flex items-center gap-1">
+                  <ShieldOff className="w-3.5 h-3.5" />
+                  No access
+                </Badge>
+              ) : null}
             </div>
             <p className="text-sm text-gray-500 mt-1 font-mono">{employee.employeeId}</p>
             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-600">
@@ -6773,6 +6828,65 @@ export default function EmployeeDetailPage() {
       </div>
 
       <div>{renderTabContent()}</div>
+
+      {isExecutiveUser && employee.id !== sessionEmployeeId ? (
+        <div className="space-y-6">
+          <Card className={employee.accessRevoked ? 'border-amber-200' : 'border-gray-200'}>
+            <CardContent className="p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                      employee.accessRevoked ? 'bg-amber-100' : 'bg-blue-100'
+                    }`}
+                  >
+                    {employee.accessRevoked ? (
+                      <ShieldOff className="h-5 w-5 text-amber-600" />
+                    ) : (
+                      <ShieldCheck className="h-5 w-5 text-blue-600" />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-gray-900">App Access</h3>
+                    <p className="mt-0.5 text-sm text-gray-500">
+                      {employee.accessRevoked
+                        ? 'Access is revoked — this employee cannot sign in. Restoring lets them log in again.'
+                        : 'This employee can sign in to the dashboard. Revoking blocks sign-in without deleting the record, and can be restored anytime.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleAccess()}
+                  disabled={accessSubmitting}
+                  className={`inline-flex min-h-[2.5rem] shrink-0 items-center justify-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    employee.accessRevoked
+                      ? 'bg-green-600 hover:bg-green-700'
+                      : 'bg-amber-600 hover:bg-amber-700'
+                  }`}
+                >
+                  {accessSubmitting ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  ) : employee.accessRevoked ? (
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <ShieldOff className="h-4 w-4 shrink-0" />
+                  )}
+                  {employee.accessRevoked ? 'Restore Access' : 'Revoke Access'}
+                </button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <DeleteRecordSection
+            entityName="Employee"
+            recordName={`${employee.employeeName} · ${employee.employeeId}`}
+            onDelete={handleDeleteEmployee}
+            onDeleted={() => navigate('/employees')}
+            description="Remove this employee from the directory and every list. They will be signed out and can no longer log in. The record and its history are kept behind the scenes, so it can be restored if needed."
+          />
+        </div>
+      ) : null}
 
       {showDocGallery && employee?.id ? (
         <ImageGalleryModal

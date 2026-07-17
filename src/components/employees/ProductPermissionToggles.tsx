@@ -13,6 +13,7 @@ import {
   Package,
   PlusCircle,
   Tag,
+  Trash2,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
 import { cn } from '@/src/lib/utils';
@@ -34,6 +35,7 @@ const PERMISSION_ICONS: Record<ProductPermissionKey, LucideIcon> = {
   dataAndStatistics: BarChart3,
   activityLog: Clock,
   productionRequestsHistory: ClipboardList,
+  deletion: Trash2,
 };
 
 export interface ProductPermissionToggleGridProps {

@@ -17,6 +17,7 @@ export async function createDraftPurchaseOrder(params: {
   branchId: string | null;
   actor: string;
   logRole: string;
+  createdByAuthUserId?: string | null;
 }): Promise<{ id: string; poNumber: string }> {
   const poNumber = `PO-${Date.now()}`;
   const { data, error: insErr } = await supabase
@@ -28,6 +29,7 @@ export async function createDraftPurchaseOrder(params: {
       order_date: new Date().toISOString().split('T')[0],
       total_amount: 0,
       created_by: params.actor,
+      created_by_auth_user_id: params.createdByAuthUserId ?? null,
     })
     .select('id')
     .single();
@@ -57,12 +59,14 @@ export async function createDraftPurchaseOrderWithInitialLine(params: {
   quantity: number;
   unitPrice: number;
   unitOfMeasure: string;
+  createdByAuthUserId?: string | null;
 }): Promise<{ id: string; poNumber: string }> {
   const logRole = poLogRoleMap[params.roleKey] ?? 'System';
   const { id, poNumber } = await createDraftPurchaseOrder({
     branchId: params.branchId,
     actor: params.actor,
     logRole,
+    createdByAuthUserId: params.createdByAuthUserId ?? null,
   });
 
   const { error: itemErr } = await supabase.from('purchase_order_items').insert({

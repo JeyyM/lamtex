@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { PortalModalOverlay } from '../components/ui/PortalModalOverlay';
+import { notifyInventoryDeleted } from '@/src/lib/notifications/notificationsData';
 import { useAppContext } from '../store/AppContext';
 import ImageGalleryModal from '../components/ImageGalleryModal';
 import StockAdjustmentModal from '../components/warehouse/StockAdjustmentModal';
@@ -302,7 +303,7 @@ const availablePVCMaterials = [
 export default function ProductFamilyPage() {
   const navigate = useNavigate();
   const { categoryName, familyId } = useParams<{ categoryName: string; familyId: string }>();
-  const { selectedBranch: globalBranch, setHideBranchSelector, branch, employeeName, employeeId, role, session, addAuditLog } =
+  const { selectedBranch: globalBranch, setHideBranchSelector, branch, employeeName, employeeId, role, session, addAuditLog, isExecutiveUser } =
     useAppContext();
   const perms = useProductPermissions();
   const prPerms = useProductionRequestPermissions();
@@ -412,9 +413,11 @@ export default function ProductFamilyPage() {
       if (vars && vars.length > 0) {
         const p = prod as unknown as ProductRow | null;
         const branchKeyForStock = (p?.branch?.trim() || globalBranch || '').trim();
-        const display = (vars as unknown as VariantRow[]).map(v => toDisplayVariant(v, branchKeyForStock));
+        const display = (vars as unknown as VariantRow[])
+          .filter(v => v.status !== 'Discontinued')
+          .map(v => toDisplayVariant(v, branchKeyForStock));
         setVariants(display);
-        setSelectedVariant(display[0]);
+        setSelectedVariant(display[0] ?? null);
       }
       setLoading(false);
     })();
@@ -867,11 +870,11 @@ export default function ProductFamilyPage() {
       if (varFetchErr) throw varFetchErr;
 
       if (vars) {
-        const display = (vars as unknown as VariantRow[]).map(v =>
-          toDisplayVariant(v, branchKeyForStockRef.current),
-        );
+        const display = (vars as unknown as VariantRow[])
+          .filter(v => v.status !== 'Discontinued')
+          .map(v => toDisplayVariant(v, branchKeyForStockRef.current));
         setVariants(display);
-        const updated = display.find(d => d.sku === savedSku) ?? display[0];
+        const updated = display.find(d => d.sku === savedSku) ?? display[0] ?? null;
         setSelectedVariant(updated);
         const { error: tvErr } = await supabase
           .from('products')
@@ -938,6 +941,14 @@ export default function ProductFamilyPage() {
           oldValue: { variant_id: deletedId, sku: deletedSku },
           newValue: { status: 'Discontinued', is_hidden: true },
         });
+        void notifyInventoryDeleted({
+          entityType: 'product_variant',
+          entityId: deletedId,
+          entityName: deletedLabel,
+          deletedBy: actorName,
+          deletedByRole: isExecutiveUser ? 'executive' : 'warehouse',
+          actionUrl: '/products',
+        });
         void fetchProductLogs();
         setSaving(false);
         return;
@@ -969,6 +980,14 @@ export default function ProductFamilyPage() {
         oldValue: { variant_id: deletedId, sku: deletedSku },
         newValue: null,
         metadata: { remaining_variants: remaining.length },
+      });
+      void notifyInventoryDeleted({
+        entityType: 'product_variant',
+        entityId: deletedId,
+        entityName: deletedLabel,
+        deletedBy: actorName,
+        deletedByRole: isExecutiveUser ? 'executive' : 'warehouse',
+        actionUrl: '/products',
       });
       void fetchProductLogs();
     } catch (err: any) {
@@ -1066,7 +1085,9 @@ export default function ProductFamilyPage() {
       }
       if (data) {
         const branchKey = branchKeyForStockRef.current;
-        const mapped = (data as unknown as VariantRow[]).map(v => toDisplayVariant(v, branchKey));
+        const mapped = (data as unknown as VariantRow[])
+          .filter(v => v.status !== 'Discontinued')
+          .map(v => toDisplayVariant(v, branchKey));
         setVariants(mapped);
         setSelectedVariant(prev => {
           const keepId = result?.variantId ?? prev?.id ?? mapped[0]?.id;
@@ -2340,7 +2361,7 @@ export default function ProductFamilyPage() {
       )}
 
       {/* Delete Variant Section */}
-      {isEditingVariant && perms.productCreation && selectedVariant && !selectedVariant.id.startsWith('NEW-') && (
+      {isEditingVariant && perms.deletion && selectedVariant && !selectedVariant.id.startsWith('NEW-') && (
         <Card className="border-red-200 bg-red-50">
           <CardContent className="py-6">
             <div className="flex items-start justify-between">

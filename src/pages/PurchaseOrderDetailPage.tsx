@@ -13,6 +13,7 @@ import {
   sumPurchaseOrderLineItemsTotal,
 } from '@/src/lib/purchaseOrderTotals';
 import { poLogCardHeadline, PoActivityLogHumanDetails } from '@/src/components/purchaseOrders/PoActivityLogHuman';
+import { DeleteRecordSection } from '@/src/components/shared/DeleteRecordSection';
 import { useAppContext } from '@/src/store/AppContext';
 import { usePurchaseOrderPermissions } from '@/src/lib/permissions/purchaseOrderPermissions';
 import { ModuleAccessDenied } from '@/src/components/permissions/ModuleAccessDenied';
@@ -38,6 +39,7 @@ import {
   notifyPurchaseOrderSubmitterAccepted,
   notifyPurchaseOrderSubmitterCancelled,
   notifyPurchaseOrderSubmitterRejected,
+  notifyPurchaseOrderDeleted,
 } from '@/src/lib/notifications/notificationsData';
 import {
   ArrowLeft,
@@ -125,7 +127,10 @@ interface PORow {
   currency: string;
   notes: string | null;
   created_by: string | null;
+  created_by_auth_user_id: string | null;
   submitted_by: string | null;
+  submitted_by_auth_user_id: string | null;
+  submitted_by_employee_id: string | null;
   submitted_at: string | null;
   accepted_by: string | null;
   accepted_at: string | null;
@@ -227,7 +232,7 @@ const logRoleMap: Record<string, string> = {
 export function PurchaseOrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { branch, role, session, employeeName, employeeId, addAuditLog } = useAppContext();
+  const { branch, role, session, employeeName, employeeId, addAuditLog, isExecutiveUser } = useAppContext();
   const perms = usePurchaseOrderPermissions();
 
   const [po, setPO]               = useState<PORow | null>(null);
@@ -1319,6 +1324,26 @@ export function PurchaseOrderDetailPage() {
   const poTotalAmount = po ? effectivePurchaseOrderTotal(po.total_amount, totalItemValue) : 0;
   const poWorkflowBusy = workflowSaving || approvalLoading || cancelPoLoading;
 
+  // Deletable only by the creator or an executive (DB RPC enforces this too).
+  const isPoCreator =
+    (!!po?.created_by_auth_user_id && po.created_by_auth_user_id === session?.user?.id) ||
+    (!!po?.submitted_by_auth_user_id && po.submitted_by_auth_user_id === session?.user?.id) ||
+    (!!po?.submitted_by_employee_id && po.submitted_by_employee_id === employeeId);
+  const canDeletePo = !!po && (isExecutiveUser || isPoCreator);
+
+  const handleDeletePo = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!id) return { ok: false, error: 'Missing purchase order id' };
+    const { error: rpcErr } = await supabase.rpc('delete_purchase_order', { p_order_id: id });
+    if (rpcErr) return { ok: false, error: rpcErr.message };
+    void notifyPurchaseOrderDeleted({
+      orderId: id,
+      deletedBy: employeeName || session?.user?.email || 'User',
+      deletedByRole: isExecutiveUser ? 'executive' : 'creator',
+    });
+    addAuditLog('Deleted Purchase Order', 'Purchase Order', `Deleted ${po?.po_number ?? id}`);
+    return { ok: true };
+  };
+
   // ── Loading / Error ───────────────────────────────────────
   if (loading) {
     return (
@@ -2251,6 +2276,15 @@ export function PurchaseOrderDetailPage() {
           )}
         </CardContent>
       </Card>
+      )}
+
+      {canDeletePo && (
+        <DeleteRecordSection
+          entityName="Purchase Order"
+          recordName={po.po_number}
+          onDelete={handleDeletePo}
+          onDeleted={() => navigate('/purchase-orders')}
+        />
       )}
 
       {/* Material picker modal */}

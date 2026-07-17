@@ -133,7 +133,7 @@ const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
 
   const handleDelete = () => {
     const confirmDelete = window.confirm(
-      `Are you sure you want to delete the category "${formData.name}"?\n\nThis action cannot be undone. All products in this category will be moved to "Unassigned Items".`
+      `Are you sure you want to delete the category "${formData.name}"?\n\nThis action cannot be undone. All product families in this category will be moved to "Uncategorized".`
     );
     
     if (confirmDelete) {

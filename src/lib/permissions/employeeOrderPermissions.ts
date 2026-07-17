@@ -9,9 +9,20 @@ import {
 
 const PERMISSION_KEYS = ORDER_PERMISSIONS.map((p) => p.key);
 
-/** Merge stored JSON with defaults — missing keys stay granted for backward compatibility. */
+/**
+ * Destructive permissions that must NOT be granted just because they are absent
+ * from an older stored row. These default to `false` unless explicitly enabled.
+ */
+const SECURE_DEFAULT_FALSE_KEYS: readonly OrderPermissionKey[] = ['deletion'];
+
+/**
+ * Merge stored JSON with defaults. Missing keys stay granted for backward
+ * compatibility, EXCEPT destructive keys (see SECURE_DEFAULT_FALSE_KEYS) which
+ * default to false so existing employees don't silently gain delete rights.
+ */
 export function normalizeOrderPermissionSet(raw: unknown): OrderPermissionSet {
   const base = { ...ALL_ORDER_PERMISSIONS_GRANTED };
+  for (const key of SECURE_DEFAULT_FALSE_KEYS) base[key] = false;
   if (!raw || typeof raw !== 'object') return base;
   const obj = raw as Record<string, unknown>;
   for (const key of PERMISSION_KEYS) {

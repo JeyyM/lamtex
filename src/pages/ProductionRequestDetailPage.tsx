@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { PortalModalOverlay } from '@/src/components/ui/PortalModalOverlay';
+import { DeleteRecordSection } from '@/src/components/shared/DeleteRecordSection';
 import { useAppContext } from '@/src/store/AppContext';
 import { useProductionRequestPermissions } from '@/src/lib/permissions/productionRequestPermissions';
 import { useInterBranchRequestPermissions } from '@/src/lib/permissions/interBranchRequestPermissions';
@@ -28,6 +29,7 @@ import {
   notifyWarehouseAndExecutivesProductionRequestStarted,
   notifyWarehouseProductionRequestInventoryAdded,
   notifyWarehouseAndExecutivesProductionRequestCompleted,
+  notifyProductionRequestDeleted,
 } from '@/src/lib/notifications/notificationsData';
 import type { PRStatus } from '@/src/pages/ProductionRequestsPage';
 import {
@@ -103,6 +105,8 @@ interface PRHeader {
   expected_completion_date: string | null;
   notes: string | null;
   created_by: string | null;
+  created_by_auth_user_id: string | null;
+  created_by_employee_id: string | null;
   submitted_by: string | null;
   accepted_by: string | null;
   accepted_at: string | null;
@@ -404,7 +408,7 @@ function workflowFieldsForPrStatus(
 export function ProductionRequestDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { role, session, employeeName, employeeId, addAuditLog, branch: branchName } = useAppContext();
+  const { role, session, employeeName, employeeId, addAuditLog, branch: branchName, isExecutiveUser } = useAppContext();
 
   const [pr, setPr] = useState<PRHeader | null>(null);
   const [items, setItems] = useState<PRItemRow[]>([]);
@@ -537,7 +541,7 @@ export function ProductionRequestDetailPage() {
       const { data, error: qErr } = await supabase
         .from('production_requests')
         .select(
-          'id, pr_number, branch_id, status, request_date, expected_completion_date, notes, created_by, submitted_by, accepted_by, accepted_at, rejected_by, rejection_reason, created_at, is_transfer_request, transfer_requesting_branch_id, inter_branch_request_id, branches:branches!branch_id(name), tr_branch:branches!transfer_requesting_branch_id(name), inter_branch:inter_branch_requests!inter_branch_request_id(id, ibr_number, status), production_request_items(id, product_id, product_variant_id, quantity, quantity_completed, product_variants(sku, size, reorder_point, products(id, name, product_categories(slug))))',
+          'id, pr_number, branch_id, status, request_date, expected_completion_date, notes, created_by, created_by_auth_user_id, created_by_employee_id, submitted_by, accepted_by, accepted_at, rejected_by, rejection_reason, created_at, is_transfer_request, transfer_requesting_branch_id, inter_branch_request_id, branches:branches!branch_id(name), tr_branch:branches!transfer_requesting_branch_id(name), inter_branch:inter_branch_requests!inter_branch_request_id(id, ibr_number, status), production_request_items(id, product_id, product_variant_id, quantity, quantity_completed, product_variants(sku, size, reorder_point, products(id, name, product_categories(slug))))',
         )
         .eq('id', id)
         .single();
@@ -558,6 +562,9 @@ export function ProductionRequestDetailPage() {
         expected_completion_date: string | null;
         notes: string | null;
         created_by: string | null;
+        created_by_auth_user_id: string | null;
+        created_by_employee_id: string | null;
+        submitted_by: string | null;
         accepted_by: string | null;
         accepted_at: string | null;
         rejected_by: string | null;
@@ -582,6 +589,9 @@ export function ProductionRequestDetailPage() {
         expected_completion_date: raw.expected_completion_date,
         notes: raw.notes,
         created_by: raw.created_by,
+        created_by_auth_user_id: raw.created_by_auth_user_id ?? null,
+        created_by_employee_id: raw.created_by_employee_id ?? null,
+        submitted_by: raw.submitted_by ?? null,
         accepted_by: raw.accepted_by,
         accepted_at: raw.accepted_at,
         rejected_by: raw.rejected_by,
@@ -1503,6 +1513,25 @@ export function ProductionRequestDetailPage() {
     [logs, prLogPage],
   );
 
+  // Deletable only by the creator or an executive (DB RPC enforces this too).
+  const isCreator =
+    (!!pr?.created_by_auth_user_id && pr.created_by_auth_user_id === session?.user?.id) ||
+    (!!pr?.created_by_employee_id && pr.created_by_employee_id === employeeId);
+  const canDeletePr = !!pr && (isExecutiveUser || isCreator);
+
+  const handleDeletePr = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!id) return { ok: false, error: 'Missing request id' };
+    const { error: rpcErr } = await supabase.rpc('delete_production_request', { p_request_id: id });
+    if (rpcErr) return { ok: false, error: rpcErr.message };
+    void notifyProductionRequestDeleted({
+      requestId: id,
+      deletedBy: employeeName || session?.user?.email || 'User',
+      deletedByRole: isExecutiveUser ? 'executive' : 'creator',
+    });
+    addAuditLog('Deleted Production Request', 'Production Request', `Deleted ${pr?.pr_number ?? id}`);
+    return { ok: true };
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-96">
@@ -2405,6 +2434,15 @@ export function ProductionRequestDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      {canDeletePr && (
+        <DeleteRecordSection
+          entityName="Production Request"
+          recordName={pr.pr_number}
+          onDelete={handleDeletePr}
+          onDeleted={() => navigate('/production-requests')}
+        />
+      )}
 
       {showAccept && (
         <PortalModalOverlay open={showAccept} onClose={() => { if (!saving) setShowAccept(false); }} zIndex={100}>

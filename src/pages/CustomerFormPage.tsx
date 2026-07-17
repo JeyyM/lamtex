@@ -18,6 +18,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { supabase } from '@/src/lib/supabase';
+import { notifyCustomerCreated } from '@/src/lib/notifications/notificationsData';
 import { useAppContext } from '@/src/store/AppContext';
 import { useCustomerPermissions } from '@/src/lib/permissions/customerPermissions';
 import { ModuleAccessDenied } from '@/src/components/permissions/ModuleAccessDenied';
@@ -91,7 +92,7 @@ export function CustomerFormPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const isEditMode = !!id;
-  const { branch: contextBranch } = useAppContext();
+  const { branch: contextBranch, isExecutiveUser, employeeName, session } = useAppContext();
   const customerPerms = useCustomerPermissions();
 
   const [formData, setFormData] = useState<CustomerFormData>({
@@ -403,8 +404,14 @@ export function CustomerFormPage() {
         if (error) throw error;
         navigate(`/customers/${id}`);
       } else {
-        const { error } = await supabase.from('customers').insert(payload);
+        const { data: created, error } = await supabase.from('customers').insert(payload).select('id').single();
         if (error) throw error;
+        if (!isExecutiveUser && created?.id) {
+          void notifyCustomerCreated({
+            customerId: created.id,
+            createdBy: employeeName || session?.user?.email || 'User',
+          });
+        }
         navigate('/customers');
       }
     } catch (err: any) {
