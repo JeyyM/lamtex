@@ -5545,9 +5545,9 @@ export function OrderDetailPage() {
       {/* Product Selector Modal — same e-commerce style as CreateOrderModal */}
       {showProductModal && (
         <PortalModalOverlay open={showProductModal} onClose={handleCloseProductModal} zIndex={50} mobileBottomSheet>
-          <div className="bg-white w-full h-full max-h-screen overflow-hidden flex flex-col lg:rounded-lg lg:h-auto lg:max-w-5xl lg:max-h-[90vh]">
+          <div className="bg-white w-full max-h-[85dvh] overflow-hidden flex flex-col rounded-t-2xl shadow-xl sm:rounded-lg sm:max-w-5xl sm:max-h-[90vh]">
             {/* Header */}
-            <div className="px-4 md:px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+            <div className="px-4 md:px-6 py-4 border-b border-gray-200 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
                 <ShoppingCart className="w-6 h-6 text-red-600" />
                 <div>
@@ -5560,7 +5560,7 @@ export function OrderDetailPage() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
               {/* Search */}
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
@@ -5681,28 +5681,29 @@ export function OrderDetailPage() {
               )}
             </div>
 
-            <div className="px-4 md:px-6 py-4 border-t border-gray-200 flex justify-end">
+            <div className="px-4 md:px-6 py-4 border-t border-gray-200 flex justify-end shrink-0">
               <Button variant="outline" onClick={handleCloseProductModal}>Cancel</Button>
             </div>
           </div>
         </PortalModalOverlay>
       )}
 
-      {/* Product Detail Modal — e-commerce style, overlays the product browser */}
+      {/* Product Detail Modal — quantity, discounts */}
       {showProductModal && selectedProduct && selectedVariant && (
         <PortalModalOverlay
           open={Boolean(selectedProduct && selectedVariant)}
           onClose={() => { setSelectedProduct(null); setSelectedVariant(null); setVariantQtyInput('1'); setVariantPriceInput('0'); setVariantDiscounts([]); }}
           zIndex={60}
           mobileBottomSheet
+          mobileFullHeight
         >
-          <div className="bg-white rounded-none lg:rounded-lg shadow-2xl w-full h-full lg:h-auto lg:max-w-4xl lg:max-h-[85vh] overflow-hidden flex flex-col relative">
+          <div className="bg-white rounded-none lg:rounded-lg shadow-2xl w-full h-full max-h-[100dvh] lg:h-auto lg:max-w-4xl lg:max-h-[85vh] overflow-hidden flex flex-col relative min-h-0">
             <button onClick={() => { setSelectedProduct(null); setSelectedVariant(null); setVariantQtyInput('1'); setVariantPriceInput('0'); setVariantDiscounts([]); }}
               className="absolute top-4 right-4 z-20 p-2 bg-white rounded-full shadow-lg hover:bg-gray-100">
               <X className="w-5 h-5 text-gray-600" />
             </button>
 
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 p-4 md:p-8">
                 {/* Left: Image + Price input */}
                 <div className="space-y-4">
@@ -5722,6 +5723,7 @@ export function OrderDetailPage() {
                           inputMode="decimal"
                           autoComplete="off"
                           value={variantPriceInput}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => {
                             const v = e.target.value;
                             if (v === '') {
@@ -5794,6 +5796,7 @@ export function OrderDetailPage() {
                           inputMode="numeric"
                           autoComplete="off"
                           value={variantQtyInput}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => {
                             const v = e.target.value;
                             if (v === '') {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ChevronLeft, ChevronRight, Download, ZoomIn, ZoomOut } from 'lucide-react';
+import { useBodyScrollLock } from '@/src/lib/bodyScrollLock';
 
 export interface LightboxImage {
   url: string;
@@ -46,14 +47,11 @@ export function ChatLightbox({ images, startIndex = 0, onClose }: ChatLightboxPr
     [onClose, prev, next, images.length, isVideo],
   );
 
+  useBodyScrollLock(true);
+
   useEffect(() => {
     document.addEventListener('keydown', handleKeyDown);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-    };
+    return () => document.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
 
   // Reset zoom when navigating

@@ -845,7 +845,7 @@ export function OrderProductSelectionModal({
   const overlay = (
     <>
       <PortalModalOverlay open={open} onClose={handleClose} zIndex={200} mobileBottomSheet>
-        <div className="bg-white w-full h-full max-h-screen overflow-hidden flex flex-col lg:rounded-lg lg:h-auto lg:max-w-5xl lg:max-h-[90vh]">
+        <div className="bg-white w-full h-full max-h-screen overflow-hidden flex flex-col relative lg:rounded-lg lg:h-auto lg:max-w-5xl lg:max-h-[90vh]">
           <div className="px-4 md:px-6 py-4 border-b border-gray-200 flex items-center justify-between">
             <div className="flex items-center gap-3">
               {purpose === 'order' ? (
@@ -887,7 +887,7 @@ export function OrderProductSelectionModal({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
@@ -1057,12 +1057,13 @@ export function OrderProductSelectionModal({
               Cancel
             </Button>
           </div>
-        </div>
-      </PortalModalOverlay>
 
-      {selectedProduct && selectedVariant && (
-        <PortalModalOverlay open={Boolean(selectedProduct && selectedVariant)} onClose={backFromProductDetail} zIndex={210} mobileBottomSheet>
-          <div className="bg-white rounded-none lg:rounded-lg shadow-2xl w-full h-full lg:h-auto lg:max-w-4xl lg:max-h-[85vh] overflow-hidden flex flex-col relative">
+          {selectedProduct && selectedVariant && (
+            <div className="absolute inset-0 z-10 flex items-stretch sm:items-center justify-center bg-black/70 p-0 sm:p-4">
+              <div
+                className="bg-white rounded-none lg:rounded-lg shadow-2xl w-full h-full lg:h-auto lg:max-w-4xl lg:max-h-[85vh] overflow-hidden flex flex-col relative min-h-0"
+                onClick={(e) => e.stopPropagation()}
+              >
             <button
               type="button"
               onClick={backFromProductDetail}
@@ -1072,7 +1073,7 @@ export function OrderProductSelectionModal({
               <X className="w-5 h-5 text-gray-600" />
             </button>
 
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 p-4 md:p-8">
                 <div className="space-y-4">
                   <div className="aspect-square bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl flex items-center justify-center border-2 border-gray-200 overflow-hidden">
@@ -1092,6 +1093,7 @@ export function OrderProductSelectionModal({
                           inputMode="decimal"
                           autoComplete="off"
                           value={variantPriceInput}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => {
                             const v = e.target.value;
                             if (v === '') {
@@ -1271,6 +1273,7 @@ export function OrderProductSelectionModal({
                           inputMode="numeric"
                           autoComplete="off"
                           value={variantQtyInput}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => {
                             const v = e.target.value;
                             if (v === '') {
@@ -1398,9 +1401,11 @@ export function OrderProductSelectionModal({
                 </div>
               </div>
             </div>
-          </div>
-        </PortalModalOverlay>
-      )}
+              </div>
+            </div>
+          )}
+        </div>
+      </PortalModalOverlay>
     </>
   );
 

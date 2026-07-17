@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X } from 'lucide-react';
 import { MODAL_BACKDROP_TRANSITION, modalPanelMotion } from '@/src/components/ui/modalMotion';
+import { useBodyScrollLock } from '@/src/lib/bodyScrollLock';
 
 interface AnimatedModalProps {
   isOpen: boolean;
@@ -34,17 +35,7 @@ export function AnimatedModal({
   maxWidth = '2xl',
   showCloseButton = true,
 }: AnimatedModalProps) {
-  // Lock body scroll when modal is open
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
-    }
-    return () => {
-      document.body.style.overflow = 'unset';
-    };
-  }, [isOpen]);
+  useBodyScrollLock(isOpen);
 
   // Close on Escape key
   useEffect(() => {

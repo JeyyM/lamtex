@@ -2,6 +2,7 @@ import React, { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { MODAL_BACKDROP_TRANSITION, modalPanelMotion } from '@/src/components/ui/modalMotion';
+import { useBodyScrollLock } from '@/src/lib/bodyScrollLock';
 
 export interface ModalPortalProps {
   open: boolean;
@@ -27,14 +28,7 @@ export function ModalPortal({
   mobileBottomSheet = false,
   drawerFromRight = false,
 }: ModalPortalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [open]);
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (!open || !onBackdropClick) return;

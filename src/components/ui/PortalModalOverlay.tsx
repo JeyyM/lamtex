@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { MODAL_BACKDROP_TRANSITION, modalPanelMotion } from '@/src/components/ui/modalMotion';
+import { useBodyScrollLock } from '@/src/lib/bodyScrollLock';
 
 type Props = {
   open: boolean;
@@ -10,6 +11,8 @@ type Props = {
   zIndex?: number;
   /** Slide up from bottom on small screens (default false = centered). */
   mobileBottomSheet?: boolean;
+  /** With mobileBottomSheet: fill viewport height (dense forms). Default false = capped sheet at bottom. */
+  mobileFullHeight?: boolean;
 };
 
 /**
@@ -22,15 +25,9 @@ export function PortalModalOverlay({
   children,
   zIndex = 200,
   mobileBottomSheet = false,
+  mobileFullHeight = false,
 }: Props): React.ReactElement | null {
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
@@ -46,6 +43,14 @@ export function PortalModalOverlay({
     : 'items-center p-4';
 
   const panelMotion = modalPanelMotion(mobileBottomSheet);
+
+  const panelWrapClass = mobileBottomSheet && mobileFullHeight
+    ? 'relative z-10 w-full h-full max-h-[100dvh] flex justify-center pointer-events-none'
+    : 'relative z-10 w-full flex justify-center pointer-events-none';
+
+  const innerWrapClass = mobileBottomSheet && mobileFullHeight
+    ? 'pointer-events-auto w-full h-full max-h-[100dvh] flex justify-center min-h-0'
+    : 'pointer-events-auto w-full flex justify-center';
 
   return createPortal(
     <AnimatePresence>
@@ -65,10 +70,10 @@ export function PortalModalOverlay({
             aria-hidden
           />
           <motion.div
-            className="relative z-10 w-full flex justify-center pointer-events-none"
+            className={panelWrapClass}
             {...panelMotion}
           >
-            <div className="pointer-events-auto w-full flex justify-center" onClick={(e) => e.stopPropagation()}>
+            <div className={innerWrapClass} onClick={(e) => e.stopPropagation()}>
               {children}
             </div>
           </motion.div>
