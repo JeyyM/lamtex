@@ -140,9 +140,9 @@ export function TruckFormModal({
     : isContainer ? 'Edit shipping container' : 'Edit truck';
 
   return (
-    <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={100} mobileBottomSheet>
-      <div className="bg-white w-full max-w-full h-full max-h-screen sm:h-auto sm:max-w-3xl sm:max-h-[90vh] sm:rounded-lg shadow-xl flex flex-col relative overflow-hidden">
-        <div className="sticky top-0 bg-white border-b border-gray-200 sm:rounded-t-lg px-4 sm:px-6 py-4 flex items-start justify-between gap-3 z-10">
+    <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={100}>
+      <div className="bg-white w-full max-w-3xl max-h-[90vh] rounded-xl shadow-xl flex flex-col relative overflow-hidden">
+        <div className="sticky top-0 bg-white border-b border-gray-200 rounded-t-xl px-4 sm:px-6 py-4 flex items-start justify-between gap-3 z-10">
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-gray-900">{title}</h2>
             <p className="text-sm text-gray-500 mt-0.5">
@@ -173,7 +173,7 @@ export function TruckFormModal({
               <>
                 <section>
                   <h3 className="text-sm font-semibold text-gray-900 mb-3">Identity</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-2 max-[400px]:grid-cols-1 gap-4">
                     <div>
                       <label className="block text-xs font-medium text-gray-600 mb-1">
                         {isContainer ? 'Container code' : 'Vehicle code'}
@@ -216,7 +216,7 @@ export function TruckFormModal({
                   <h3 className="text-sm font-semibold text-gray-900 mb-3">
                     {isContainer ? 'Container specifications' : 'Vehicle specifications'}
                   </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="grid grid-cols-2 max-[400px]:grid-cols-1 gap-6">
                     {!isContainer && (
                       <div>
                         <p className="text-xs text-gray-500 mb-3">Basic information</p>
@@ -376,9 +376,9 @@ export function TruckFormModal({
 
                 <section>
                   <h3 className="text-sm font-semibold text-gray-900 mb-3">Operations</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-2 max-[400px]:grid-cols-1 gap-4">
                     {mode === 'edit' && (
-                      <div className="sm:col-span-2">
+                      <div className="col-span-2 max-[400px]:col-span-1">
                         <label className="block text-xs font-medium text-gray-600 mb-1">Status</label>
                         <select
                           className={inputClass()}
@@ -422,7 +422,7 @@ export function TruckFormModal({
                   <h3 className="text-sm font-semibold text-gray-900 mb-3">
                     {isContainer ? 'Branch' : 'Registration & acquisition'}
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-2 max-[400px]:grid-cols-1 gap-4">
                     {!isContainer && (
                       <>
                         <div>
@@ -463,7 +463,7 @@ export function TruckFormModal({
                         </div>
                       </>
                     )}
-                    <div className="sm:col-span-2">
+                    <div className="col-span-2 max-[400px]:col-span-1">
                       <label className="block text-xs font-medium text-gray-600 mb-1">Branch</label>
                       <input
                         type="text"
@@ -489,7 +489,7 @@ export function TruckFormModal({
             )}
           </div>
 
-          <div className="border-t border-gray-200 px-4 sm:px-6 py-4 flex flex-col-reverse sm:flex-row justify-end gap-2 bg-gray-50">
+          <div className="border-t border-gray-200 rounded-b-xl px-4 sm:px-6 py-4 flex flex-col-reverse sm:flex-row justify-end gap-2 bg-gray-50">
             <Button type="button" variant="outline" onClick={onClose} disabled={saving} className="w-full sm:w-auto">
               Cancel
             </Button>

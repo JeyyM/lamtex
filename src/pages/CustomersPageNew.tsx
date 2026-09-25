@@ -12,7 +12,7 @@ import {
   isCustomerDormantByLastOrder,
   syncCustomerDormantStatuses,
 } from '@/src/lib/customerDormancy';
-import { employeeProfilePathFromAgent } from '@/src/lib/agentAnalytics';
+import { employeeProfilePathFromAgent, formatCurrencyShort } from '@/src/lib/agentAnalytics';
 import {
   User,
   Building2,
@@ -44,8 +44,6 @@ import {
   Save,
   Send,
   Loader2,
-  ArrowUp,
-  ArrowDown,
   ArrowUpDown,
 } from 'lucide-react';
 import {
@@ -124,6 +122,15 @@ function CustomerRowLink({
 }
 
 const customerRowCellContentClass = 'relative z-[1] pointer-events-none';
+
+function CustomerCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
 
 type CustomerTab = 'all' | 'active' | 'atrisk' | 'dormant';
 
@@ -253,15 +260,6 @@ export function CustomersPage() {
 
   const activeFilterCount = [filterType, filterStatus, filterRisk, filterPayment].filter(Boolean).length;
 
-  const handleSort = (key: string) => {
-    if (sortKey === key) {
-      setSortDir(d => d === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
-  };
-
   const getTypeStyle = (type: string): string => {
     switch (type) {
       case 'Hardware Store':       return 'bg-blue-100 text-blue-700 border border-blue-200';
@@ -272,13 +270,6 @@ export function CustomersPage() {
       case 'Wholesaler':           return 'bg-indigo-100 text-indigo-700 border border-indigo-200';
       default:                     return 'bg-gray-100 text-gray-700 border border-gray-200';
     }
-  };
-
-  const sortIcon = (col: string) => {
-    if (sortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-40" />;
-    return sortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-red-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-red-600" />;
   };
 
   const sortedCustomers = useMemo(
@@ -349,6 +340,27 @@ export function CustomersPage() {
     dormant: allCustomers.filter((c) => isCustomerDormantByLastOrder(c.last_order_date)).length,
   };
 
+  const handleExportCustomers = async () => {
+    if (exportingCustomers || loading || sortedCustomers.length === 0) return;
+    setExportingCustomers(true);
+    try {
+      const rows = await fetchCustomersExportByIds(sortedCustomers.map((c) => c.id));
+      await downloadCustomersWorkbook(branch ?? 'All branches', rows);
+      addAuditLog(
+        'Exported customers workbook',
+        'Customer',
+        `${rows.length} customer${rows.length !== 1 ? 's' : ''} (${branch ?? 'All branches'})`,
+      );
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      setExportingCustomers(false);
+    }
+  };
+
+  const exportToolbarButtonClass =
+    'gap-2 shrink-0 max-[450px]:px-2.5 max-[450px]:gap-0';
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -363,9 +375,9 @@ export function CustomersPage() {
         </Button>
       </div>
 
-      {/* Tabs - Desktop view (≥475px) */}
-      <div className="border-b border-gray-200 hidden min-[475px]:block">
-        <nav className="flex gap-6">
+      {/* Tabs — 2×2 grid at ≤600px; single row from 601px+ */}
+      <div className="border-b border-gray-200">
+        <nav className="grid grid-cols-2 gap-x-3 gap-y-1 min-[601px]:flex min-[601px]:flex-nowrap min-[601px]:gap-6">
           {[
             { key: 'all', label: 'All Customers', icon: Building2 },
             { key: 'active', label: 'Active & Healthy', icon: CheckCircle },
@@ -375,15 +387,15 @@ export function CustomersPage() {
             <button
               key={key}
               onClick={() => setActiveTab(key as CustomerTab)}
-              className={`flex items-center gap-2 px-1 py-3 border-b-2 text-sm font-medium transition-colors ${
+              className={`flex items-center justify-center gap-2 px-1 py-3 border-b-2 text-sm font-medium transition-colors min-[601px]:justify-start ${
                 activeTab === key
                   ? 'border-red-600 text-red-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
               }`}
             >
-              <Icon className="w-4 h-4" />
-              {label}
-              <span className={`px-2 py-0.5 rounded-full text-xs ${
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="truncate">{label}</span>
+              <span className={`px-2 py-0.5 rounded-full text-xs shrink-0 ${
                 activeTab === key ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'
               }`}>
                 {tabCounts[key as keyof typeof tabCounts]}
@@ -393,36 +405,11 @@ export function CustomersPage() {
         </nav>
       </div>
 
-      {/* Tabs - Mobile dropdown (<475px) */}
-      <div className="min-[475px]:hidden">
-        <div className="relative">
-          <select
-            value={activeTab}
-            onChange={(e) => setActiveTab(e.target.value as CustomerTab)}
-            className="w-full px-4 py-3 pr-10 border border-gray-300 rounded-lg text-sm font-medium focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none appearance-none bg-white"
-          >
-            {[
-              { key: 'all', label: 'All Customers' },
-              { key: 'active', label: 'Active & Healthy' },
-              { key: 'atrisk', label: 'At Risk' },
-              { key: 'dormant', label: 'Dormant' },
-            ].map(({ key, label }) => (
-              <option key={key} value={key}>
-                {label} ({tabCounts[key as keyof typeof tabCounts]})
-              </option>
-            ))}
-          </select>
-          <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-            <Filter className="w-4 h-4 text-gray-400" />
-          </div>
-        </div>
-      </div>
-
       {/* Search and Filters */}
       <Card>
         <CardHeader>
-          <div className="flex flex-col md:flex-row md:items-center gap-3 md:gap-4">
-            <div className="relative flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-3 max-[400px]:grid max-[400px]:grid-cols-[minmax(0,1fr)_auto] max-[400px]:gap-x-2 max-[400px]:gap-y-3">
+            <div className="relative flex-1 min-w-[200px] max-[400px]:min-w-0 max-[400px]:col-start-1 max-[400px]:row-start-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
@@ -432,45 +419,80 @@ export function CustomersPage() {
                 className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
               />
             </div>
-            <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto flex-shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              className={`${exportToolbarButtonClass} hidden max-[400px]:inline-flex max-[400px]:col-start-2 max-[400px]:row-start-1`}
+              aria-label={exportingCustomers ? 'Exporting customers' : 'Export customers'}
+              disabled={exportingCustomers || loading || sortedCustomers.length === 0}
+              onClick={handleExportCustomers}
+            >
+              {exportingCustomers ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span className="max-[450px]:sr-only">
+                {exportingCustomers ? 'Exporting…' : 'Export'}
+              </span>
+            </Button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0 max-[400px]:col-span-2 max-[400px]:row-start-2 max-[400px]:w-full">
+              <div className="relative min-w-[10.5rem]">
+                <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <select
+                  aria-label="Sort customers by"
+                  value={sortKey}
+                  onChange={(e) => setSortKey(e.target.value)}
+                  className="w-full min-w-[10.5rem] pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-red-500"
+                >
+                  <option value="name">Customer</option>
+                  <option value="type">Type</option>
+                  <option value="contact">Contact</option>
+                  <option value="ytd">YTD Sales</option>
+                  <option value="outstanding">Outstanding</option>
+                  <option value="risk">Risk</option>
+                  <option value="last_order">Last Order</option>
+                </select>
+              </div>
+              <select
+                aria-label="Sort direction"
+                value={sortDir}
+                onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')}
+                className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-red-500 shrink-0"
+              >
+                <option value="asc">Ascending</option>
+                <option value="desc">Descending</option>
+              </select>
               <Button
                 variant="outline"
                 size="sm"
-                className="gap-2 w-full sm:w-auto"
+                className={`${exportToolbarButtonClass} max-[400px]:hidden`}
+                aria-label={exportingCustomers ? 'Exporting customers' : 'Export customers'}
                 disabled={exportingCustomers || loading || sortedCustomers.length === 0}
-                onClick={async () => {
-                  if (exportingCustomers || loading || sortedCustomers.length === 0) return;
-                  setExportingCustomers(true);
-                  try {
-                    const rows = await fetchCustomersExportByIds(sortedCustomers.map((c) => c.id));
-                    await downloadCustomersWorkbook(branch ?? 'All branches', rows);
-                    addAuditLog(
-                      'Exported customers workbook',
-                      'Customer',
-                      `${rows.length} customer${rows.length !== 1 ? 's' : ''} (${branch ?? 'All branches'})`,
-                    );
-                  } catch (err) {
-                    window.alert(err instanceof Error ? err.message : 'Export failed.');
-                  } finally {
-                    setExportingCustomers(false);
-                  }
-                }}
+                onClick={handleExportCustomers}
               >
                 {exportingCustomers ? (
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
                 ) : (
                   <Download className="w-4 h-4" />
                 )}
-                {exportingCustomers ? 'Exporting…' : 'Export'}
+                <span className="max-[450px]:sr-only">
+                  {exportingCustomers ? 'Exporting…' : 'Export'}
+                </span>
               </Button>
               <Button
                 variant={activeFilterCount > 0 ? 'primary' : 'outline'}
                 size="sm"
-                className="gap-2 w-full sm:w-auto"
+                className="gap-2 shrink-0 max-[450px]:px-2.5 max-[450px]:gap-1"
+                aria-label={
+                  activeFilterCount > 0
+                    ? `Filters, ${activeFilterCount} active`
+                    : 'Filters'
+                }
                 onClick={() => setShowFilters(v => !v)}
               >
                 <Filter className="w-4 h-4" />
-                Filters
+                <span className="max-[450px]:hidden">Filters</span>
                 {activeFilterCount > 0 && (
                   <span className="bg-white text-red-600 rounded-full text-xs px-1.5 font-bold leading-none py-0.5">
                     {activeFilterCount}
@@ -559,210 +581,102 @@ export function CustomersPage() {
             </div>
           )}
         </CardHeader>
-        <CardContent className="p-0">
-          {/* Loading state */}
-          {loading && (
+        <CardContent className="p-4">
+          {loading ? (
             <div className="flex items-center justify-center py-16 gap-3 text-gray-500">
               <Loader2 className="w-5 h-5 animate-spin" />
               <span className="text-sm">Loading customers…</span>
             </div>
-          )}
-
-          {/* Desktop Table View */}
-          {!loading && (
-          <>
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b border-gray-200">
-                <tr>
-                  <th onClick={() => handleSort('name')} className="px-6 py-3 text-left font-medium max-[474px]:border-r max-[474px]:border-gray-200 cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                    <span className="flex items-center">Customer{sortIcon('name')}</span>
-                  </th>
-                  <th onClick={() => handleSort('type')} className="px-6 py-3 text-left font-medium hidden min-[1556px]:table-cell cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                    <span className="flex items-center">Type{sortIcon('type')}</span>
-                  </th>
-                  <th onClick={() => handleSort('contact')} className="px-6 py-3 text-left font-medium hidden min-[475px]:table-cell cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                    <span className="flex items-center">Contact{sortIcon('contact')}</span>
-                  </th>
-                  <th onClick={() => handleSort('ytd')} className="px-6 py-3 text-right font-medium hidden min-[1330px]:table-cell cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                    <span className="flex items-center justify-end">YTD Sales{sortIcon('ytd')}</span>
-                  </th>
-                  <th onClick={() => handleSort('outstanding')} className="px-6 py-3 text-right font-medium max-[474px]:border-r max-[474px]:border-gray-200 cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                    <span className="flex items-center justify-end">Outstanding{sortIcon('outstanding')}</span>
-                  </th>
-                  <th onClick={() => handleSort('risk')} className="px-6 py-3 text-center font-medium hidden min-[1211px]:table-cell cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                    <span className="flex items-center justify-center">Risk{sortIcon('risk')}</span>
-                  </th>
-                  <th onClick={() => handleSort('last_order')} className="px-6 py-3 text-left font-medium hidden min-[1100px]:table-cell cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                    <span className="flex items-center">Last Order{sortIcon('last_order')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
+          ) : filteredCustomers.length === 0 ? (
+            <div className="px-4 py-12 text-center text-gray-500">
+              <Building2 className="w-12 h-12 mx-auto mb-3 text-gray-400" />
+              <p className="font-medium">No customers found</p>
+              <p className="text-sm mt-1">Try adjusting your search or filters</p>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3">
                 {pagedCustomers.map((customer) => (
-                  <tr
+                  <div
                     key={customer.id}
-                    className="hover:bg-gray-50 relative"
+                    className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm"
                   >
-                    <td className="relative px-6 py-4 max-[474px]:border-r max-[474px]:border-gray-200">
-                      <CustomerRowLink customerId={customer.id} customerName={customer.name} primary />
-                      <div className={customerRowCellContentClass}>
-                        <div className="font-medium text-gray-900">{customer.name}</div>
-                        {customer.customer_code ? (
-                          <div className="text-xs text-gray-500 font-mono mt-0.5">{customer.customer_code}</div>
-                        ) : null}
-                        <div className="mt-1 min-[1556px]:hidden">
-                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold text-center leading-tight ${getTypeStyle(customer.type)}`}>
-                            {customer.type}
-                          </span>
-                        </div>
-                        <div className="max-[474px]:block hidden">
-                          <hr className="my-2 border-gray-200" />
-                          <div className="text-sm">
-                            <div className="font-medium text-gray-900">{customer.contact_person}</div>
-                            <div className="text-xs text-gray-500">{customer.phone}</div>
-                            <div className="mt-2 min-[1100px]:hidden">
-                              <div className="text-xs font-bold text-gray-700">Last Order</div>
-                              <div className="text-xs text-gray-600">{customer.last_order_date || 'Never'}</div>
+                    <CustomerRowLink customerId={customer.id} customerName={customer.name} primary />
+                    <div className="space-y-3">
+                      <div className="flex flex-row items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className={`${customerRowCellContentClass} flex items-start gap-2 min-w-0`}>
+                            <Building2 className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex min-w-0 flex-col min-[601px]:flex-row min-[601px]:flex-wrap min-[601px]:items-center gap-x-2 gap-y-1">
+                                <span className="font-semibold text-gray-900 break-words">{customer.name}</span>
+                                {customer.type ? (
+                                  <span className={`inline-flex w-fit px-2.5 py-0.5 rounded-full text-xs font-semibold leading-tight ${getTypeStyle(customer.type)}`}>
+                                    {customer.type}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500">
+                                {customer.customer_code ? (
+                                  <span className="font-mono tracking-tight">{customer.customer_code}</span>
+                                ) : null}
+                                {customer.customer_code && (customer.contact_person || customer.phone) ? (
+                                  <span aria-hidden className="text-gray-300">·</span>
+                                ) : null}
+                                {customer.contact_person ? (
+                                  <span className="truncate">{customer.contact_person}</span>
+                                ) : null}
+                                {customer.contact_person && customer.phone ? (
+                                  <span aria-hidden className="text-gray-300">·</span>
+                                ) : null}
+                                {customer.phone ? <span className="truncate">{customer.phone}</span> : null}
+                              </div>
                             </div>
                           </div>
+                          <div className="pl-6">
+                            <AssignedAgentLine customer={customer} />
+                          </div>
                         </div>
-                      </div>
-                      <AssignedAgentLine customer={customer} />
-                    </td>
-                    <td className="relative px-6 py-4 hidden min-[1556px]:table-cell">
-                      <CustomerRowLink customerId={customer.id} customerName={customer.name} />
-                      <div className={customerRowCellContentClass}>
-                        <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold text-center leading-tight max-w-[120px] break-words ${getTypeStyle(customer.type)}`}>
-                          {customer.type}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="relative px-6 py-4 hidden min-[475px]:table-cell">
-                      <CustomerRowLink customerId={customer.id} customerName={customer.name} />
-                      <div className={`${customerRowCellContentClass} text-sm`}>
-                        <div className="font-medium text-gray-900">{customer.contact_person}</div>
-                        <div className="text-xs text-gray-500">{customer.phone}</div>
-                        <div className="mt-2 min-[1100px]:hidden">
-                          <div className="text-xs font-bold text-gray-700">Last Order</div>
-                          <div className="text-xs text-gray-600">{customer.last_order_date || 'Never'}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="relative px-6 py-4 text-right hidden min-[1330px]:table-cell">
-                      <CustomerRowLink customerId={customer.id} customerName={customer.name} />
-                      <div className={customerRowCellContentClass}>
-                        <div className="font-medium text-gray-900">₱{(customer.total_purchases_ytd / 1000000).toFixed(1)}M</div>
-                        <div className="text-xs text-gray-500">{customer.order_count} orders</div>
-                      </div>
-                    </td>
-                    <td className="relative px-6 py-4 text-right max-[474px]:border-r max-[474px]:border-gray-200">
-                      <CustomerRowLink customerId={customer.id} customerName={customer.name} />
-                      <div className={customerRowCellContentClass}>
-                        <div className={`font-medium ${customer.overdue_amount > 0 ? 'text-red-600' : 'text-gray-900'}`}>
-                          ₱{(customer.outstanding_balance / 1000).toFixed(0)}K
-                        </div>
-                        {customer.overdue_amount > 0 && (
-                          <div className="text-xs text-red-600">₱{(customer.overdue_amount / 1000).toFixed(0)}K overdue</div>
-                        )}
-                        <div className="mt-1 min-[1211px]:hidden flex justify-end">
+                        <div className={`${customerRowCellContentClass} shrink-0 flex flex-col items-end gap-1.5`}>
                           <Badge variant={getRiskBadgeVariant(customer.risk_level)}>
                             {customer.risk_level}
                           </Badge>
+                          {customer.overdue_amount > 0 && (
+                            <Badge variant="danger">Overdue</Badge>
+                          )}
                         </div>
                       </div>
-                    </td>
-                    <td className="relative px-6 py-4 text-center hidden min-[1211px]:table-cell">
-                      <CustomerRowLink customerId={customer.id} customerName={customer.name} />
-                      <div className={customerRowCellContentClass}>
-                        <Badge variant={getRiskBadgeVariant(customer.risk_level)}>
-                          {customer.risk_level}
-                        </Badge>
+                      <div className={`${customerRowCellContentClass} grid gap-3 pt-3 border-t border-gray-100 grid-cols-3`}>
+                        <CustomerCardMeta label="YTD Sales">
+                          <span className="tabular-nums">{formatCurrencyShort(customer.total_purchases_ytd)}</span>
+                          <span className="block text-xs text-gray-500 font-normal">
+                            {customer.order_count} order{customer.order_count !== 1 ? 's' : ''}
+                          </span>
+                        </CustomerCardMeta>
+                        <CustomerCardMeta label="Outstanding">
+                          <span className={`tabular-nums ${customer.overdue_amount > 0 ? 'text-red-600 font-medium' : ''}`}>
+                            {formatCurrencyShort(customer.outstanding_balance)}
+                          </span>
+                          {customer.overdue_amount > 0 && (
+                            <span className="block text-xs text-red-600 font-normal">
+                              {formatCurrencyShort(customer.overdue_amount)} overdue
+                            </span>
+                          )}
+                        </CustomerCardMeta>
+                        <CustomerCardMeta label="Last Order">
+                          <span className="tabular-nums">{customer.last_order_date || 'Never'}</span>
+                        </CustomerCardMeta>
                       </div>
-                    </td>
-                    <td className="relative px-6 py-4 text-gray-600 hidden min-[1100px]:table-cell">
-                      <CustomerRowLink customerId={customer.id} customerName={customer.name} />
-                      <div className={customerRowCellContentClass}>
-                        {customer.last_order_date || 'Never'}
-                      </div>
-                    </td>
-                  </tr>
+                    </div>
+                  </div>
                 ))}
-                {filteredCustomers.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
-                      <Building2 className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-                      <p className="font-medium">No customers found</p>
-                      <p className="text-sm mt-1">Try adjusting your search or filters</p>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile Card View */}
-          <div className="md:hidden divide-y divide-gray-200">
-            {pagedCustomers.map((customer) => (
-              <div key={customer.id} className="relative p-4 space-y-3 hover:bg-gray-50">
-                <CustomerRowLink customerId={customer.id} customerName={customer.name} primary />
-                <div className={`${customerRowCellContentClass} space-y-3`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium text-gray-900 break-words">{customer.name}</p>
-                      <AssignedAgentLine customer={customer} />
-                    </div>
-                    <Badge variant={getRiskBadgeVariant(customer.risk_level)} className="flex-shrink-0">
-                      {customer.risk_level}
-                    </Badge>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Badge variant="default">{customer.type}</Badge>
-                    {customer.overdue_amount > 0 && (
-                      <Badge variant="danger">Overdue</Badge>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div>
-                      <p className="text-xs text-gray-500">Contact Person</p>
-                      <p className="text-gray-900 font-medium">{customer.contact_person}</p>
-                      <p className="text-xs text-gray-600">{customer.phone}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500">Outstanding</p>
-                      <p className={`font-semibold ${customer.overdue_amount > 0 ? 'text-red-600' : 'text-gray-900'}`}>
-                        ₱{(customer.outstanding_balance / 1000).toFixed(0)}K
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500">YTD Sales</p>
-                      <p className="text-gray-900 font-medium">₱{(customer.total_purchases_ytd / 1000000).toFixed(1)}M</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500">Last Order</p>
-                      <p className="text-gray-900">{customer.last_order_date || 'Never'}</p>
-                    </div>
-                  </div>
-                </div>
               </div>
-            ))}
-            {filteredCustomers.length === 0 && (
-              <div className="px-4 py-12 text-center text-gray-500">
-                <Building2 className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-                <p className="font-medium">No customers found</p>
-                <p className="text-sm mt-1">Try adjusting your search or filters</p>
-              </div>
-            )}
-          </div>
-
-          <TablePagination
-            page={tablePage}
-            total={sortedCustomers.length}
-            onPageChange={setTablePage}
-          />
-          </>
+              <TablePagination
+                page={tablePage}
+                total={sortedCustomers.length}
+                onPageChange={setTablePage}
+              />
+            </>
           )}
         </CardContent>
       </Card>

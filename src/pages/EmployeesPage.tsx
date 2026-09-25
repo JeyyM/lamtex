@@ -278,14 +278,14 @@ const EmployeesPage: React.FC = () => {
   return (
     <div className="p-3 sm:p-4 md:p-6 space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
+      <div className="flex flex-nowrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Employees</h1>
           <p className="text-gray-600 mt-1">Manage all company employees across departments</p>
         </div>
         <Link
           to={newEmployeeHref}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-gray-900 text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 px-4 py-2.5 text-sm font-medium transition-colors w-full sm:w-auto"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-gray-900 text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 px-4 py-2.5 text-sm font-medium transition-colors shrink-0 whitespace-nowrap"
         >
           <Plus className="w-4 h-4 flex-shrink-0" />
           Add employee
@@ -293,7 +293,7 @@ const EmployeesPage: React.FC = () => {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 max-[450px]:grid-cols-1 lg:grid-cols-4 gap-4">
         <StatKpiCard label="Sales Agents" value={String(roleStats['Sales Agent'])} tone="blue" icon={<UserCheck />} />
         <StatKpiCard label="Logistics Mgrs" value={String(roleStats['Logistics Manager'])} tone="violet" icon={<Briefcase />} />
         <StatKpiCard label="Warehouse Mgrs" value={String(roleStats['Warehouse Manager'])} tone="emerald" icon={<Package />} />
@@ -302,70 +302,66 @@ const EmployeesPage: React.FC = () => {
 
       {/* Filters */}
       <div className="bg-white rounded-xl border border-gray-200 p-4">
-        <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
-          {/* Search */}
-          <div className="flex-1 relative min-w-0">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-            <input
-              type="text"
-              placeholder="Search employees by name, ID, or email..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            />
-          </div>
-
-          <div className="flex flex-col sm:flex-row flex-wrap gap-3 lg:shrink-0">
-          {/* Role Filter */}
-          <div className="relative w-full sm:w-auto">
-            <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-            <select
-              value={selectedRole}
-              onChange={(e) => setSelectedRole(e.target.value as EmployeeRole | 'all')}
-              className="w-full sm:w-auto pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 appearance-none bg-white sm:min-w-[200px]"
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-nowrap items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+              <input
+                type="text"
+                placeholder="Search employees by name, ID, or email..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-2 h-[42px] shrink-0 whitespace-nowrap"
+              disabled={exportingEmployees || loading || filteredEmployees.length === 0}
+              onClick={() => void handleExportEmployees()}
             >
-              <option value="all">All Roles</option>
-              <option value="Sales Agent">Sales Agents</option>
-              <option value="Logistics Manager">Logistics Managers</option>
-              <option value="Warehouse Manager">Warehouse Managers</option>
-              <option value="Truck Driver">Truck Drivers</option>
-            </select>
-            <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
+              {exportingEmployees ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+              ) : (
+                <Download className="w-4 h-4" aria-hidden />
+              )}
+              {exportingEmployees ? 'Exporting…' : 'Export'}
+            </Button>
           </div>
-
-          {/* Branch Filter */}
-          <div className="relative w-full sm:w-auto">
-            <MapPin className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-            <select
-              value={selectedBranchId || effectiveBranchId}
-              onChange={(e) => setSelectedBranchId(e.target.value)}
-              className="w-full sm:w-auto pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 appearance-none bg-white sm:min-w-[180px]"
-            >
-              <option value="all">All Branches</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-2 h-[42px] w-full sm:w-auto whitespace-nowrap"
-            disabled={exportingEmployees || loading || filteredEmployees.length === 0}
-            onClick={() => void handleExportEmployees()}
-          >
-            {exportingEmployees ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
-            ) : (
-              <Download className="w-4 h-4" aria-hidden />
-            )}
-            {exportingEmployees ? 'Exporting…' : 'Export'}
-          </Button>
+          <div className="flex flex-nowrap items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+              <select
+                value={selectedRole}
+                onChange={(e) => setSelectedRole(e.target.value as EmployeeRole | 'all')}
+                className="w-full pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 appearance-none bg-white"
+              >
+                <option value="all">All Roles</option>
+                <option value="Sales Agent">Sales Agents</option>
+                <option value="Logistics Manager">Logistics Managers</option>
+                <option value="Warehouse Manager">Warehouse Managers</option>
+                <option value="Truck Driver">Truck Drivers</option>
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
+            </div>
+            <div className="relative min-w-0 flex-1">
+              <MapPin className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+              <select
+                value={selectedBranchId || effectiveBranchId}
+                onChange={(e) => setSelectedBranchId(e.target.value)}
+                className="w-full pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 appearance-none bg-white"
+              >
+                <option value="all">All Branches</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
+            </div>
           </div>
         </div>
 
@@ -417,7 +413,7 @@ const EmployeesPage: React.FC = () => {
                   </div>
 
                   {/* Employee Cards */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  <div className="grid grid-cols-2 max-[550px]:grid-cols-1 min-[1200px]:grid-cols-3 min-[1600px]:grid-cols-4 gap-4">
                     {list.map((employee) => (
                       <Link
                         key={employee.id}

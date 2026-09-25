@@ -175,35 +175,61 @@ function isPersistedOrderLineId(id: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 }
 
-async function resolveProductHrefsForLineItems(items: OrderLineItem[]): Promise<Record<string, string>> {
+function OrderItemThumb({ imageUrl, productName }: { imageUrl?: string; productName: string }) {
+  const [broken, setBroken] = useState(false);
+  const showImg = Boolean(imageUrl && !broken);
+  return showImg ? (
+    <img
+      src={imageUrl}
+      alt={productName}
+      className="h-14 w-14 shrink-0 rounded-lg border border-gray-200 bg-white object-cover"
+      onError={() => setBroken(true)}
+    />
+  ) : (
+    <div
+      className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-gray-100"
+      aria-hidden
+    >
+      <Package className="h-6 w-6 text-gray-400" />
+    </div>
+  );
+}
+
+async function resolveProductHrefsForLineItems(items: OrderLineItem[]): Promise<{
+  hrefs: Record<string, string>;
+  imageByLineId: Record<string, string>;
+}> {
   const hrefs: Record<string, string> = {};
-  if (!items.length) return hrefs;
+  const imageByLineId: Record<string, string> = {};
+  if (!items.length) return { hrefs, imageByLineId };
 
   const variantUuids = [
     ...(items.map((i) => i.variantId).filter(Boolean) as string[]),
     ...items.filter((i) => !i.variantId && i.sku).map((i) => i.sku),
   ].filter(Boolean);
 
-  const variantToProduct = new Map<string, { productId: string; categorySlug?: string }>();
+  const variantToProduct = new Map<string, { productId: string; categorySlug?: string; imageUrl?: string }>();
   if (variantUuids.length) {
     const { data: variantRows } = await supabase
       .from('product_variants')
-      .select('id, product_id, products(product_categories(slug))')
+      .select('id, product_id, products(image_url, product_categories(slug))')
       .in('id', variantUuids);
     for (const raw of variantRows ?? []) {
       const row = raw as {
         id?: string;
         product_id?: string;
-        products?: { product_categories?: { slug?: string } | { slug?: string }[] | null } | null;
+        products?: { image_url?: string | null; product_categories?: { slug?: string } | { slug?: string }[] | null } | { image_url?: string | null; product_categories?: { slug?: string } | { slug?: string }[] | null }[] | null;
       };
       if (!row.id || !row.product_id) continue;
       const prod = Array.isArray(row.products) ? row.products[0] : row.products;
       const cat = prod?.product_categories;
       const catRow = Array.isArray(cat) ? cat[0] : cat;
       const slug = typeof catRow?.slug === 'string' ? catRow.slug.trim() : '';
+      const imageUrl = typeof prod?.image_url === 'string' && prod.image_url ? prod.image_url : undefined;
       variantToProduct.set(row.id, {
         productId: row.product_id,
         categorySlug: slug || undefined,
+        imageUrl,
       });
     }
   }
@@ -214,6 +240,7 @@ async function resolveProductHrefsForLineItems(items: OrderLineItem[]): Promise<
     const linked = variantUuid ? variantToProduct.get(variantUuid) : undefined;
     if (linked) {
       hrefs[item.id] = finishedGoodProductHref(linked.productId, linked.categorySlug);
+      if (linked.imageUrl) imageByLineId[item.id] = linked.imageUrl;
     } else if (item.productName) {
       unresolvedNames.add(item.productName);
     }
@@ -222,13 +249,14 @@ async function resolveProductHrefsForLineItems(items: OrderLineItem[]): Promise<
   if (unresolvedNames.size) {
     const { data: productsByName } = await supabase
       .from('products')
-      .select('id, name, product_categories(slug)')
+      .select('id, name, image_url, product_categories(slug)')
       .in('name', [...unresolvedNames]);
-    const nameToProduct = new Map<string, { productId: string; categorySlug?: string }>();
+    const nameToProduct = new Map<string, { productId: string; categorySlug?: string; imageUrl?: string }>();
     for (const raw of productsByName ?? []) {
       const row = raw as {
         id?: string;
         name?: string;
+        image_url?: string | null;
         product_categories?: { slug?: string } | { slug?: string }[] | null;
       };
       if (!row.id || !row.name) continue;
@@ -238,16 +266,19 @@ async function resolveProductHrefsForLineItems(items: OrderLineItem[]): Promise<
       nameToProduct.set(row.name, {
         productId: row.id,
         categorySlug: slug || undefined,
+        imageUrl: typeof row.image_url === 'string' && row.image_url ? row.image_url : undefined,
       });
     }
     for (const item of items) {
-      if (hrefs[item.id]) continue;
+      if (hrefs[item.id] && imageByLineId[item.id]) continue;
       const linked = nameToProduct.get(item.productName);
-      if (linked) hrefs[item.id] = finishedGoodProductHref(linked.productId, linked.categorySlug);
+      if (!linked) continue;
+      if (!hrefs[item.id]) hrefs[item.id] = finishedGoodProductHref(linked.productId, linked.categorySlug);
+      if (linked.imageUrl && !imageByLineId[item.id]) imageByLineId[item.id] = linked.imageUrl;
     }
   }
 
-  return hrefs;
+  return { hrefs, imageByLineId };
 }
 
 export function OrderDetailPage() {
@@ -567,7 +598,11 @@ export function OrderDetailPage() {
         quantityDelivered: item.quantity_delivered != null ? Number(item.quantity_delivered) : undefined,
       }));
 
-      setProductHrefByLineId(await resolveProductHrefsForLineItems(lineItems));
+      const { hrefs, imageByLineId } = await resolveProductHrefsForLineItems(lineItems);
+      setProductHrefByLineId(hrefs);
+      for (const item of lineItems) {
+        if (!item.imageUrl && imageByLineId[item.id]) item.imageUrl = imageByLineId[item.id];
+      }
 
       const mappedOrder: OrderDetail = {
         id: (row as any).order_number,
@@ -2673,7 +2708,7 @@ export function OrderDetailPage() {
     const product: DBProductDet = cachedProduct ?? {
       id: item.id,
       name: item.productName,
-      image_url: null,
+      image_url: item.imageUrl ?? null,
       variants: [{
         id: variantUuid || item.id,
         size: item.variantDescription,
@@ -2786,6 +2821,7 @@ export function OrderDetailPage() {
       sku: selectedVariant.id.toUpperCase(),
       variantId: selectedVariant.id,
       productName: selectedProduct.name,
+      imageUrl: selectedProduct.image_url ?? undefined,
       variantDescription: `${selectedVariant.size}${selectedVariant.description ? ' - ' + selectedVariant.description : ''}`,
       quantity: parsedQty,
       unitPrice: variantPrice,
@@ -3678,80 +3714,98 @@ export function OrderDetailPage() {
   return (
     <div className="p-4 md:p-6 lg:p-8 space-y-6">
       {showLogisticsBadges && (
-        <div className="flex min-w-0 flex-wrap items-center justify-center gap-y-2 gap-x-0.5 sm:justify-start">
+        <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-1 gap-y-2 sm:justify-start max-[500px]:justify-start max-[500px]:gap-x-1.5">
           {LOGISTICS_FLOW_STEPS.map((step, i) => {
             const st = logisticsStepState(i);
+            const badgeClass =
+              st === 'complete'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                : st === 'current'
+                  ? 'border-amber-300 bg-amber-50 text-amber-900'
+                  : 'border-gray-200 bg-gray-50 text-gray-400';
             return (
-              <span key={step} className="inline-flex max-w-full items-center">
+              <React.Fragment key={step}>
                 {i > 0 && (
-                  <span className="px-0.5 text-gray-300 sm:px-1" aria-hidden>
+                  <span className="hidden px-0.5 text-gray-300 min-[501px]:inline sm:px-1" aria-hidden>
                     →
                   </span>
                 )}
                 <span
-                  className={`shrink-0 rounded-full border px-2 py-0.5 text-left text-[10px] font-medium leading-tight sm:text-xs ${
-                    st === 'complete'
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                      : st === 'current'
-                        ? 'border-amber-300 bg-amber-50 text-amber-900'
-                        : 'border-gray-200 bg-gray-50 text-gray-400'
-                  }`}
+                  className={`shrink-0 rounded-full border px-2 py-0.5 text-left text-[10px] font-medium leading-tight sm:text-xs ${badgeClass}`}
                 >
                   {step}
                 </span>
-              </span>
+              </React.Fragment>
             );
           })}
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-center gap-4">
+      {/* Header — actions below title below 1450px; compact card below 500px */}
+      <div
+        className={`flex flex-row flex-wrap items-start justify-between gap-3 sm:items-center min-[1450px]:flex-nowrap min-[1450px]:items-center max-[1449px]:flex-col max-[1449px]:items-stretch max-[1449px]:gap-3 max-[500px]:gap-0 max-[500px]:rounded-xl max-[500px]:border max-[500px]:border-gray-200 max-[500px]:bg-white max-[500px]:p-3 max-[500px]:shadow-sm ${
+          isEditing ? 'max-[500px]:ring-1 max-[500px]:ring-amber-200' : ''
+        }`}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4 max-[1449px]:w-full max-[1449px]:flex-none max-[500px]:flex-row max-[500px]:items-start max-[500px]:gap-2 max-[500px]:border-b max-[500px]:border-gray-100 max-[500px]:pb-3">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => navigate('/orders')}
-            className="gap-2 flex-shrink-0"
+            className="gap-2 flex-shrink-0 max-[500px]:-ml-2 max-[500px]:mt-0.5 max-[500px]:h-8 max-[500px]:shrink-0 max-[500px]:px-2"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 shrink-0" />
             <span className="hidden sm:inline">Back to Orders</span>
             <span className="sm:hidden">Back</span>
           </Button>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-400 max-[500px]:mb-1 min-[501px]:hidden">
+              {isEditing ? 'Editing order' : 'Order details'}
+            </p>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="text-xl md:text-2xl font-bold text-gray-900 truncate">{order.id}</h1>
+              <h1 className="text-xl md:text-2xl font-bold text-gray-900 truncate max-[500px]:text-lg max-[500px]:leading-snug max-[500px]:whitespace-normal max-[500px]:break-all">
+                {order.id}
+              </h1>
               <Badge
                 variant={getUrgencyBadgeVariant((isEditing && editedOrder ? editedOrder : order).urgency)}
-                className="shrink-0 text-xs font-semibold md:text-sm"
+                className="shrink-0 text-xs font-semibold md:text-sm max-[500px]:hidden min-[501px]:inline-flex"
               >
                 {(isEditing && editedOrder ? editedOrder : order).urgency ?? 'Medium'}
               </Badge>
             </div>
-            <p className="text-sm text-gray-500 mt-1">Order Details</p>
+            <p className="mt-1 hidden text-sm text-gray-500 min-[501px]:block">Order Details</p>
           </div>
         </div>
-        <div className="flex min-h-[2.75rem] flex-wrap items-center justify-end gap-2 self-center md:gap-3">
+        <div
+          className="flex min-h-[2.75rem] shrink-0 flex-wrap items-center justify-end gap-2 ml-auto sm:gap-3 max-[1449px]:ml-0 max-[1449px]:w-full max-[1449px]:min-h-0 max-[1449px]:justify-start max-[1449px]:border-t max-[1449px]:border-gray-100 max-[1449px]:pt-3 min-[501px]:max-[1449px]:gap-2 max-[500px]:grid max-[500px]:grid-cols-2 max-[500px]:gap-2 max-[500px]:border-t-0 max-[500px]:pt-3 max-[500px]:[&>*]:min-w-0 max-[500px]:[&>*]:w-full max-[500px]:[&>*]:justify-center max-[500px]:[&>*:only-child]:col-span-2 max-[500px]:[&>button]:min-h-[2.75rem]"
+        >
           {isEditing ? (
             <>
-              <Button variant="outline" onClick={handleCancelEdit} disabled={saveSubmitting}>
+              <Button
+                variant="outline"
+                onClick={handleCancelEdit}
+                disabled={saveSubmitting}
+                className="max-[500px]:w-full max-[500px]:justify-center"
+              >
                 Cancel
               </Button>
               <Button
                 variant="primary"
                 onClick={() => void handleSave()}
                 disabled={saveSubmitting}
-                className="gap-2 min-w-[9.5rem]"
+                className="gap-2 min-w-[9.5rem] max-[500px]:min-w-0 max-[500px]:w-full max-[500px]:justify-center"
               >
                 {saveSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Saving…
+                    <span className="max-[500px]:hidden min-[501px]:inline">Saving…</span>
+                    <span className="max-[500px]:inline min-[501px]:hidden">Saving</span>
                   </>
                 ) : (
                   <>
-                    <Save className="w-4 h-4" />
-                    Save Changes
+                    <Save className="w-4 h-4 shrink-0" />
+                    <span className="max-[500px]:hidden min-[501px]:inline">Save Changes</span>
+                    <span className="max-[500px]:inline min-[501px]:hidden">Save</span>
                   </>
                 )}
               </Button>
@@ -4135,16 +4189,96 @@ export function OrderDetailPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Customer Information */}
-        <Card>
+      <div className="grid grid-cols-1 gap-6 min-[1200px]:grid-cols-2">
+        {/* Customer + agent & branch */}
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <User className="w-5 h-5" />
-              Customer
+              <User className="w-5 h-5 shrink-0" />
+              Customer &amp; branch
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-5">
+            {isEditing && editedOrder && (
+              <section className="space-y-3 text-sm">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Agent &amp; branch</p>
+                {perms.agentBranchSelection ? (
+                  <>
+                    <div className="space-y-1">
+                      <label className="text-xs text-gray-500">Branch</label>
+                      <select
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none bg-white"
+                        value={editedOrder.branchId || ''}
+                        onChange={(e) => {
+                          const bid = e.target.value;
+                          const b = branchList.find((x) => x.id === bid);
+                          patchEditedOrder({
+                            branchId: bid || undefined,
+                            branch: b?.name ?? '',
+                            agentId: '',
+                            agent: '',
+                            customerId: '',
+                            customer: '',
+                          });
+                        }}
+                      >
+                        <option value="">— Select branch —</option>
+                        {branchList.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-gray-500">Agent</label>
+                      <select
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none bg-white"
+                        value={editedOrder.agentId || ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          const a = agentList.find((x) => x.id === v);
+                          patchEditedOrder({
+                            agentId: v,
+                            agent: a?.employee_name ?? '',
+                            customerId: '',
+                            customer: '',
+                          });
+                          setCustomerSearchQuery('');
+                          setShowCustomerDropdown(Boolean(v));
+                        }}
+                      >
+                        <option value="">— No agent assigned —</option>
+                        {agentList.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.branch_name ? `${a.branch_name} — ` : ''}
+                            {a.employee_name} ({a.employee_id})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="space-y-1">
+                      <label className="text-xs text-gray-500">Branch</label>
+                      <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-sm font-medium text-gray-900">
+                        {editedOrder.branch || branch || '—'}
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-gray-500">Assigned agent</label>
+                      <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-sm font-medium text-gray-900">
+                        {editedOrder.agent || employeeName || '—'}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+
+            <section className={isEditing && editedOrder ? 'space-y-3 border-t border-gray-100 pt-5' : 'space-y-3'}>
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Customer</p>
             {isEditing && editedOrder && perms.customerSetup ? (
               <div className="space-y-3">
                 <div className="relative" ref={customerSearchRef}>
@@ -4248,7 +4382,7 @@ export function OrderDetailPage() {
 
                 {!customersLoading && !editedOrder.agentId?.trim() && (
                   <p className="text-xs text-amber-700">
-                    Choose an agent in Agent &amp; Branch before selecting a customer.
+                    Choose an agent above before selecting a customer.
                   </p>
                 )}
                 {!customersLoading && editedOrder.agentId?.trim() && customerList.length === 0 && (
@@ -4319,11 +4453,26 @@ export function OrderDetailPage() {
                 )}
               </div>
             )}
+            </section>
+
+            {!(isEditing && editedOrder) && (
+              <section className="space-y-3 border-t border-gray-100 pt-5 text-sm">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Agent &amp; branch</p>
+                <div className="flex justify-between gap-4">
+                  <span className="text-gray-600">Branch:</span>
+                  <span className="font-medium text-gray-900 text-right">{order.branch || '—'}</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-gray-600">Agent:</span>
+                  <span className="font-medium text-gray-900 text-right">{order.agent || '—'}</span>
+                </div>
+              </section>
+            )}
           </CardContent>
         </Card>
 
         {/* Order Information */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FileText className="w-5 h-5" />
@@ -4332,7 +4481,7 @@ export function OrderDetailPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3 text-sm">
-              <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-center">
+              <div className="flex flex-row items-center justify-between gap-2">
                 <span className="text-gray-600">Order Date:</span>
                 {isEditing && editedOrder ? (
                   <input
@@ -4345,7 +4494,7 @@ export function OrderDetailPage() {
                   <span className="font-medium text-gray-900">{order.orderDate || '—'}</span>
                 )}
               </div>
-              <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-center">
+              <div className="flex flex-row items-center justify-between gap-2">
                 <span className="text-gray-600">Required Date:</span>
                 {isEditing && editedOrder && canEditOrderDeliveryFields ? (
                   <input
@@ -4358,7 +4507,7 @@ export function OrderDetailPage() {
                   <span className="font-medium text-gray-900">{order.requiredDate || '—'}</span>
                 )}
               </div>
-              <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-center">
+              <div className="flex flex-row items-center justify-between gap-2">
                 <span className="text-gray-600">Urgency:</span>
                 {isEditing && editedOrder ? (
                   <select
@@ -4378,7 +4527,7 @@ export function OrderDetailPage() {
                   <span className="font-medium text-gray-900">{order.urgency ?? 'Medium'}</span>
                 )}
               </div>
-              <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-center">
+              <div className="flex flex-row items-center justify-between gap-2">
                 <span className="text-gray-600">Actual Delivery:</span>
                 {isEditing && editedOrder ? (
                   <input
@@ -4395,7 +4544,7 @@ export function OrderDetailPage() {
                   </span>
                 )}
               </div>
-              <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-center">
+              <div className="flex flex-row items-center justify-between gap-2">
                 <span className="text-gray-600">Delivery Type:</span>
                 {isEditing && editedOrder && canEditOrderDeliveryFields ? (
                   branchHasShips === false ? (
@@ -4425,7 +4574,7 @@ export function OrderDetailPage() {
                   Ship delivery is unavailable — this branch has no shipping containers in fleet.
                 </p>
               )}
-              <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-center">
+              <div className="flex flex-row items-center justify-between gap-2">
                 <span className="text-gray-600">Payment Terms:</span>
                 {isEditing && editedOrder && perms.payment ? (
                   <select
@@ -4446,105 +4595,6 @@ export function OrderDetailPage() {
             </div>
           </CardContent>
         </Card>
-
-        {/* Agent Information */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Building className="w-5 h-5" />
-              Agent & Branch
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {isEditing && editedOrder ? (
-              <div className="space-y-3 text-sm">
-                {perms.agentBranchSelection ? (
-                  <>
-                    <div className="space-y-1">
-                      <label className="text-xs text-gray-500">Branch</label>
-                      <select
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none bg-white"
-                        value={editedOrder.branchId || ''}
-                        onChange={(e) => {
-                          const bid = e.target.value;
-                          const b = branchList.find((x) => x.id === bid);
-                          patchEditedOrder({
-                            branchId: bid || undefined,
-                            branch: b?.name ?? '',
-                            agentId: '',
-                            agent: '',
-                            customerId: '',
-                            customer: '',
-                          });
-                        }}
-                      >
-                        <option value="">— Select branch —</option>
-                        {branchList.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-gray-500">Agent</label>
-                      <select
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none bg-white"
-                        value={editedOrder.agentId || ''}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          const a = agentList.find((x) => x.id === v);
-                          patchEditedOrder({
-                            agentId: v,
-                            agent: a?.employee_name ?? '',
-                            customerId: '',
-                            customer: '',
-                          });
-                          setCustomerSearchQuery('');
-                          setShowCustomerDropdown(Boolean(v));
-                        }}
-                      >
-                        <option value="">— No agent assigned —</option>
-                        {agentList.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.branch_name ? `${a.branch_name} — ` : ''}
-                            {a.employee_name} ({a.employee_id})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="space-y-1">
-                      <label className="text-xs text-gray-500">Branch</label>
-                      <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-sm font-medium text-gray-900">
-                        {editedOrder.branch || branch || '—'}
-                      </div>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-gray-500">Assigned agent</label>
-                      <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-sm font-medium text-gray-900">
-                        {editedOrder.agent || employeeName || '—'}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Branch:</span>
-                  <span className="font-medium text-gray-900">{order.branch || '—'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Agent:</span>
-                  <span className="font-medium text-gray-900">{order.agent || '—'}</span>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
       </div>
 
       {/* Order Items - Full Width */}
@@ -4558,7 +4608,7 @@ export function OrderDetailPage() {
             </Button>
           )}
         </CardHeader>
-        <CardContent className={isEditing ? 'p-4 space-y-3' : 'p-0'}>
+        <CardContent className="p-4 space-y-3">
 
           {/* ── Edit mode: same card style as CreateOrderModal ── */}
           {isEditing && (
@@ -4574,9 +4624,11 @@ export function OrderDetailPage() {
                   {displayOrder.items.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer group"
+                      className="flex flex-row max-[550px]:flex-col items-center max-[550px]:items-stretch gap-4 max-[550px]:gap-3 p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer group"
                       onClick={() => handleEditItem(item)}
                     >
+                      <div className="flex flex-1 min-w-0 items-start gap-4 w-full">
+                      <OrderItemThumb imageUrl={item.imageUrl} productName={item.productName} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-gray-900 group-hover:text-red-600 transition-colors">
@@ -4641,9 +4693,14 @@ export function OrderDetailPage() {
                           <span className="text-xs text-gray-400">/ {item.quantity}</span>
                         </div>
                       </div>
+                      </div>
 
+                      <div
+                        className="flex items-center gap-3 shrink-0 max-[550px]:w-full max-[550px]:justify-between max-[550px]:border-t max-[550px]:border-gray-200 max-[550px]:pt-3"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                       {perms.payment && (
-                        <div className="w-32 text-right flex-shrink-0">
+                        <div className="w-32 text-right flex-shrink-0 max-[550px]:w-auto max-[550px]:flex-1 max-[550px]:text-left">
                           <div className="text-sm text-gray-600 font-medium mb-1">Total</div>
                           {effectiveDiscountPct(item) > 0 && (
                             <div className="text-xs text-gray-400 line-through mb-0.5">
@@ -4659,10 +4716,12 @@ export function OrderDetailPage() {
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); handleRemoveItem(item.id); }}
-                        className="text-red-600 hover:text-red-700 transition-colors flex-shrink-0"
+                        className="text-red-600 hover:text-red-700 transition-colors flex-shrink-0 max-[550px]:p-2"
+                        aria-label="Remove item"
                       >
                         <Trash2 className="w-5 h-5" />
                       </button>
+                      </div>
                     </div>
                   ))}
 
@@ -4702,180 +4761,122 @@ export function OrderDetailPage() {
             </>
           )}
 
-          {/* ── View mode: read-only table ── */}
+          {/* ── View mode: stacked item cards ── */}
           {!isEditing && (
-            <>
-              {/* Mobile Card View */}
-              <div className="md:hidden divide-y divide-gray-200">
-                {displayOrder.items.map((item, index) => (
-                  <div key={index} className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        {productHrefByLineId[item.id] ? (
-                          <Link
-                            to={productHrefByLineId[item.id]}
-                            className="font-medium text-blue-600 hover:text-blue-800 hover:underline break-words"
-                          >
-                            {item.productName}
-                          </Link>
-                        ) : (
-                          <div className="font-medium text-gray-900 break-words">{item.productName}</div>
+            displayOrder.items.length === 0 ? (
+              <div className="py-12 text-center text-gray-500">
+                <Package className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                <p className="font-medium">No items in this order</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {displayOrder.items.map((item) => {
+                  const discountPct = effectiveDiscountPct(item);
+                  const isNegotiated =
+                    Boolean(item.negotiatedPrice && item.originalPrice && item.negotiatedPrice < item.originalPrice);
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-gray-200 bg-white p-4"
+                    >
+                      <div className="flex items-start gap-3">
+                        <OrderItemThumb imageUrl={item.imageUrl} productName={item.productName} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-col gap-2 min-[550px]:flex-row min-[550px]:items-start min-[550px]:justify-between">
+                            <div className="min-w-0">
+                              {productHrefByLineId[item.id] ? (
+                                <Link
+                                  to={productHrefByLineId[item.id]}
+                                  className="font-semibold text-blue-700 hover:text-blue-900 hover:underline break-words"
+                                >
+                                  {item.productName}
+                                </Link>
+                              ) : (
+                                <div className="font-semibold text-gray-900 break-words">{item.productName}</div>
+                              )}
+                              {item.variantDescription && (
+                                <div className="text-xs text-gray-500 mt-0.5 break-words">{item.variantDescription}</div>
+                              )}
+                              {item.sku && (
+                                <div className="mt-0.5 font-mono text-xs text-gray-600 tabular-nums truncate" title={item.sku}>
+                                  {item.sku}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 min-[550px]:justify-end shrink-0">
+                              {isNegotiated && <Badge variant="danger">Negotiated</Badge>}
+                              <Badge variant={item.stockHint === 'Available' ? 'success' : 'warning'}>
+                                {item.stockHint}
+                              </Badge>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        className={`grid gap-3 pt-3 mt-3 border-t border-gray-100 ${
+                          perms.payment
+                            ? 'grid-cols-2 min-[600px]:grid-cols-3 min-[900px]:grid-cols-6'
+                            : 'grid-cols-2'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Qty</div>
+                          <div className="mt-0.5 text-sm font-medium text-gray-900 tabular-nums">{item.quantity}</div>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Delivered</div>
+                          <div className="mt-0.5 text-sm text-gray-900 tabular-nums">
+                            <span className="font-medium">{item.quantityDelivered ?? 0}</span>
+                            <span className="text-xs text-gray-400"> / {item.quantity}</span>
+                          </div>
+                        </div>
+                        {perms.payment && (
+                          <>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">List Price</div>
+                              <div className="mt-0.5 text-sm text-gray-900 tabular-nums">
+                                {item.originalPrice && item.negotiatedPrice && item.originalPrice !== item.negotiatedPrice ? (
+                                  <>
+                                    <span className="line-through text-gray-400 text-xs">₱{item.originalPrice.toLocaleString()}</span>
+                                    <div>₱{item.unitPrice.toLocaleString()}</div>
+                                  </>
+                                ) : (
+                                  <>₱{item.unitPrice.toLocaleString()}</>
+                                )}
+                              </div>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Final Price</div>
+                              <div className="mt-0.5 text-sm font-medium text-gray-900 tabular-nums">
+                                ₱{item.unitPrice.toLocaleString()}
+                              </div>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Discount</div>
+                              <div className="mt-0.5 text-sm text-gray-900">
+                                {discountPct > 0 ? `${discountPct.toFixed(1)}%` : '—'}
+                              </div>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Total</div>
+                              <div className="mt-0.5 text-sm font-semibold text-gray-900 tabular-nums">
+                                ₱{item.lineTotal.toLocaleString()}
+                              </div>
+                            </div>
+                          </>
                         )}
-                        <div className="text-xs text-gray-500 mt-1">{item.variantDescription}</div>
-                        <div className="text-xs text-gray-600 mt-1">SKU: {item.sku}</div>
-                        <div className="flex gap-2 mt-2 flex-wrap">
-                          {item.negotiatedPrice && item.originalPrice && item.negotiatedPrice < item.originalPrice && (
-                            <Badge variant="danger" className="text-xs">Negotiated</Badge>
-                          )}
-                          <Badge variant={item.stockHint === 'Available' ? 'success' : 'warning'} className="text-xs">
-                            {item.stockHint}
-                          </Badge>
-                        </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-3 text-sm">
-                      <div>
-                        <div className="text-xs text-gray-500">Quantity</div>
-                        <div className="font-medium text-gray-900">{item.quantity}</div>
-                      </div>
-                      <div>
-                        <div className="text-xs text-gray-500">Delivered</div>
-                        <div className="font-medium text-gray-900">
-                          {item.quantityDelivered ?? 0}
-                          <span className="text-xs font-normal text-gray-400"> / {item.quantity}</span>
-                        </div>
-                      </div>
-                      {perms.payment && (
-                        <>
-                          <div>
-                            <div className="text-xs text-gray-500">Unit Price</div>
-                            <div className="font-medium text-gray-900">₱{item.unitPrice}</div>
-                          </div>
-                          <div>
-                            <div className="text-xs text-gray-500">Discount</div>
-                            <div className="font-medium text-gray-900">{effectiveDiscountPct(item) > 0 ? `${effectiveDiscountPct(item).toFixed(1)}%` : '-'}</div>
-                          </div>
-                          <div>
-                            <div className="text-xs text-gray-500">Line Total</div>
-                            <div className="font-semibold text-gray-900">₱{item.lineTotal.toLocaleString()}</div>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
                 {perms.payment && (
-                  <div className="p-4 bg-gray-50 border-t-2 border-gray-200">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-gray-700">Subtotal:</span>
-                      <span className="font-bold text-gray-900 text-lg">₱{displayOrder.totalAmount.toLocaleString()}</span>
-                    </div>
+                  <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
+                    <span className="font-semibold text-gray-700">Subtotal</span>
+                    <span className="font-bold text-gray-900 tabular-nums">₱{displayOrder.totalAmount.toLocaleString()}</span>
                   </div>
                 )}
               </div>
-
-              {/* Desktop Table View */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-sm table-fixed">
-                  <colgroup>
-                    <col className="w-[9rem]" />
-                    <col className="w-[32%]" />
-                  </colgroup>
-                  <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b border-gray-200">
-                    <tr>
-                      <th className="px-3 py-3 text-left font-medium">SKU</th>
-                      <th className="px-4 py-3 text-left font-medium">Product</th>
-                      <th className="px-6 py-3 text-center font-medium">Qty</th>
-                      <th className="px-6 py-3 text-center font-medium">Delivered</th>
-                      {perms.payment && (
-                        <>
-                          <th className="px-6 py-3 text-right font-medium">List Price</th>
-                          <th className="px-6 py-3 text-right font-medium">Final Price</th>
-                          <th className="px-6 py-3 text-center font-medium">Discount</th>
-                          <th className="px-6 py-3 text-right font-medium">Total</th>
-                        </>
-                      )}
-                      <th className="px-6 py-3 text-center font-medium">Stock</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {displayOrder.items.map((item, index) => (
-                      <tr key={index} className="hover:bg-gray-50">
-                        <td className="px-3 py-4 text-gray-600 align-top">
-                          <span className="block truncate font-mono text-xs" title={item.sku}>
-                            {item.sku}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 align-top">
-                          {productHrefByLineId[item.id] ? (
-                            <Link
-                              to={productHrefByLineId[item.id]}
-                              className="font-medium text-blue-600 hover:text-blue-800 hover:underline break-words"
-                            >
-                              {item.productName}
-                            </Link>
-                          ) : (
-                            <div className="font-medium text-gray-900 break-words">{item.productName}</div>
-                          )}
-                          <div className="text-xs text-gray-500 break-words">{item.variantDescription}</div>
-                          {item.negotiatedPrice && item.originalPrice && item.negotiatedPrice < item.originalPrice && (
-                            <Badge variant="danger" className="mt-1">Negotiated</Badge>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 text-center font-medium">{item.quantity}</td>
-                        <td className="px-6 py-4 text-center">
-                          <span className="font-medium text-gray-900">{item.quantityDelivered ?? 0}</span>
-                          <span className="text-xs text-gray-400"> / {item.quantity}</span>
-                        </td>
-                        {perms.payment && (
-                          <>
-                            <td className="px-6 py-4 text-right">
-                              {item.originalPrice && item.negotiatedPrice && item.originalPrice !== item.negotiatedPrice ? (
-                                <div>
-                                  <div className="line-through text-gray-400 text-xs">₱{item.originalPrice}</div>
-                                  <div className="text-gray-900">₱{item.unitPrice}</div>
-                                </div>
-                              ) : (
-                                <div className="text-gray-900">₱{item.unitPrice}</div>
-                              )}
-                            </td>
-                            <td className="px-6 py-4 text-right font-medium text-gray-900">₱{item.unitPrice}</td>
-                            <td className="px-6 py-4 text-center">
-                              {effectiveDiscountPct(item) > 0 ? `${effectiveDiscountPct(item).toFixed(1)}%` : '-'}
-                            </td>
-                            <td className="px-6 py-4 text-right font-medium text-gray-900">
-                              ₱{item.lineTotal.toLocaleString()}
-                            </td>
-                          </>
-                        )}
-                        <td className="px-6 py-4 text-center">
-                          <Badge variant={item.stockHint === 'Available' ? 'success' : 'warning'}>
-                            {item.stockHint}
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))}
-                    {displayOrder.items.length === 0 && (
-                      <tr>
-                        <td colSpan={perms.payment ? 9 : 5} className="px-6 py-12 text-center text-gray-500">
-                          <Package className="w-12 h-12 mx-auto mb-3 text-gray-300" />
-                          <p className="font-medium">No items in this order</p>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                  {perms.payment && (
-                    <tfoot className="bg-gray-50 border-t border-gray-200">
-                      <tr>
-                        <td colSpan={7} className="px-6 py-4 text-right font-semibold text-gray-700">Subtotal:</td>
-                        <td className="px-6 py-4 text-right font-bold text-gray-900">₱{displayOrder.totalAmount.toLocaleString()}</td>
-                        <td></td>
-                      </tr>
-                    </tfoot>
-                  )}
-                </table>
-              </div>
-            </>
+            )
           )}
         </CardContent>
       </Card>
@@ -4993,14 +4994,14 @@ export function OrderDetailPage() {
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-            <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-              <FileText className="w-5 h-5" />
-              Documents & Proofs
+          <div className="flex flex-row items-center justify-between gap-3 mb-6">
+            <h3 className="text-lg font-semibold text-gray-900 flex min-w-0 flex-1 items-center gap-2">
+              <FileText className="w-5 h-5 shrink-0" />
+              <span className="truncate">Documents & Proofs</span>
             </h3>
-            <div className="flex gap-2 flex-wrap">
+            <div className="flex gap-2 shrink-0">
               {perms.documents && (
-                <Button variant="outline" size="sm" onClick={openProofDocumentModal} className="gap-2 flex-1 sm:flex-none">
+                <Button variant="outline" size="sm" onClick={openProofDocumentModal} className="gap-2">
                   <Upload className="w-4 h-4" />
                   <span className="hidden sm:inline">Upload Proof</span>
                   <span className="sm:hidden">Upload</span>
@@ -5544,8 +5545,8 @@ export function OrderDetailPage() {
 
       {/* Product Selector Modal — same e-commerce style as CreateOrderModal */}
       {showProductModal && (
-        <PortalModalOverlay open={showProductModal} onClose={handleCloseProductModal} zIndex={50} mobileBottomSheet>
-          <div className="bg-white w-full h-full max-h-screen overflow-hidden flex flex-col lg:rounded-lg lg:h-auto lg:max-w-5xl lg:max-h-[90vh]">
+        <PortalModalOverlay open={showProductModal} onClose={handleCloseProductModal} zIndex={50}>
+          <div className="bg-white mx-auto rounded-lg shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
             {/* Header */}
             <div className="px-4 md:px-6 py-4 border-b border-gray-200 flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -5560,7 +5561,7 @@ export function OrderDetailPage() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
               {/* Search */}
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
@@ -5694,26 +5695,34 @@ export function OrderDetailPage() {
           open={Boolean(selectedProduct && selectedVariant)}
           onClose={() => { setSelectedProduct(null); setSelectedVariant(null); setVariantQtyInput('1'); setVariantPriceInput('0'); setVariantDiscounts([]); }}
           zIndex={60}
-          mobileBottomSheet
         >
-          <div className="bg-white rounded-none lg:rounded-lg shadow-2xl w-full h-full lg:h-auto lg:max-w-4xl lg:max-h-[85vh] overflow-hidden flex flex-col relative">
-            <button onClick={() => { setSelectedProduct(null); setSelectedVariant(null); setVariantQtyInput('1'); setVariantPriceInput('0'); setVariantDiscounts([]); }}
-              className="absolute top-4 right-4 z-20 p-2 bg-white rounded-full shadow-lg hover:bg-gray-100">
-              <X className="w-5 h-5 text-gray-600" />
-            </button>
+          <div className="bg-white mx-auto rounded-lg shadow-2xl w-full max-w-4xl max-h-[min(85dvh,900px)] overflow-hidden flex flex-col relative">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 sm:px-6 sm:py-4">
+              <div className="min-w-0 pr-2">
+                <h2 className="text-lg font-bold text-gray-900 truncate sm:text-xl">{selectedProduct.name}</h2>
+                <p className="text-sm text-gray-500 truncate">{selectedVariant.description || selectedVariant.size}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setSelectedProduct(null); setSelectedVariant(null); setVariantQtyInput('1'); setVariantPriceInput('0'); setVariantDiscounts([]); }}
+                className="shrink-0 rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-            <div className="flex-1 overflow-y-auto">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 p-4 md:p-8">
-                {/* Left: Image + Price input */}
-                <div className="space-y-4">
-                  <div className="aspect-square bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl flex items-center justify-center border-2 border-gray-200 overflow-hidden">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+              <div className="space-y-5 min-w-0">
+                <div className="flex items-stretch gap-3 sm:gap-4">
+                  <div className="aspect-square w-[8.25rem] shrink-0 sm:w-36 md:w-44 bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl flex items-center justify-center border-2 border-gray-200 overflow-hidden">
                     {selectedProduct.image_url
                       ? <img src={selectedProduct.image_url} alt={selectedProduct.name} className="w-full h-full object-cover" />
-                      : <Package className="w-32 h-32 text-gray-300" />
+                      : <Package className="w-12 h-12 sm:w-16 sm:h-16 text-gray-300" />
                     }
                   </div>
-                  {perms.payment && (
-                    <div className="bg-gray-50 rounded-lg p-4">
+                  {perms.payment ? (
+                    <div className="bg-gray-50 rounded-lg p-3 sm:p-4 flex-1 min-w-0 flex flex-col justify-center">
                       <div className="text-sm text-gray-600 mb-2">Price per unit</div>
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-lg font-bold text-gray-900 flex-shrink-0">₱</span>
@@ -5738,26 +5747,29 @@ export function OrderDetailPage() {
                               return prev;
                             });
                           }}
-                          className="min-w-0 w-full text-xl font-bold text-gray-900 bg-white px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                          className="min-w-0 w-full text-lg sm:text-xl font-bold text-gray-900 bg-white px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
                         />
                       </div>
                       <p className="text-xs text-gray-500 mt-2">Base price: ₱{selectedVariant.unit_price.toLocaleString()}</p>
                     </div>
+                  ) : (
+                    <div className="flex-1 min-w-0 flex flex-col justify-center text-sm text-gray-600">
+                      <span className="font-medium">Available Stock: </span>
+                      <span className={`text-lg font-bold ${selectedVariant.stock > 50 ? 'text-green-600' : selectedVariant.stock > 0 ? 'text-yellow-600' : 'text-red-600'}`}>
+                        {selectedVariant.stock} Units
+                      </span>
+                    </div>
                   )}
                 </div>
 
-                {/* Right: Details */}
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-3xl font-bold text-gray-900 mb-2">{selectedProduct.name}</h2>
-                    <p className="text-gray-600">{selectedVariant.description}</p>
-                  </div>
+                {perms.payment && (
                   <div className="text-sm text-gray-600">
                     <span className="font-medium">Available Stock: </span>
                     <span className={`font-bold ${selectedVariant.stock > 50 ? 'text-green-600' : selectedVariant.stock > 0 ? 'text-yellow-600' : 'text-red-600'}`}>
                       {selectedVariant.stock} Units
                     </span>
                   </div>
+                )}
 
                   {/* Variant selector */}
                   <div>
@@ -5916,7 +5928,6 @@ export function OrderDetailPage() {
                 </div>
               </div>
             </div>
-          </div>
         </PortalModalOverlay>
       )}
 

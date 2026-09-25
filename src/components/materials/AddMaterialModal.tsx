@@ -520,38 +520,38 @@ const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="p-6 border-t border-gray-200 bg-gray-50 flex items-center justify-between rounded-b-xl">
-            <div className="flex items-center gap-4">
-              <div className="text-sm text-gray-600">
-                <span className="text-red-600">*</span> Required fields
-              </div>
+          <div className="px-4 md:px-6 py-4 md:py-6 border-t border-gray-200 bg-gray-50 md:rounded-b-xl space-y-3">
+            <div className="text-sm text-gray-600">
+              <span className="text-red-600">*</span> Required fields
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               {isEditMode && onDelete && (
                 <button
                   onClick={handleDelete}
                   disabled={saving}
-                  className="px-4 py-2.5 rounded-lg border border-red-200 bg-white font-medium text-red-600 hover:bg-red-50 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto order-2 sm:order-1 px-4 py-2.5 rounded-lg border border-red-200 bg-white font-medium text-red-600 hover:bg-red-50 transition-all flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                   Delete Material
                 </button>
               )}
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={handleClose}
-                disabled={saving}
-                className="px-5 py-2.5 rounded-lg border border-gray-300 bg-white font-medium text-gray-700 hover:bg-gray-50 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSubmit}
-                disabled={saving}
-                className="px-5 py-2.5 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                {isEditMode ? 'Update Material' : 'Create Material'}
-              </button>
+              <div className="flex gap-2 md:gap-3 order-1 sm:order-2 w-full sm:w-auto sm:ml-auto">
+                <button
+                  onClick={handleClose}
+                  disabled={saving}
+                  className="flex-1 sm:flex-none px-4 md:px-5 py-2.5 rounded-lg border border-gray-300 bg-white font-medium text-gray-700 hover:bg-gray-50 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSubmit}
+                  disabled={saving}
+                  className="flex-1 sm:flex-none px-4 md:px-5 py-2.5 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-all flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                  {isEditMode ? 'Update Material' : 'Create Material'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

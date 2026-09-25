@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lamtex ERP Software Quotation</title>
+  <link rel="icon" type="image/png" href="lamtex-favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --red: #c4161c;
+      --red-dark: #9a1015;
+      --ink: #1a1a1a;
+      --muted: #5c5c5c;
+      --line: #e4e4e4;
+      --paper: #ffffff;
+      --wash: #f7f7f7;
+      --soft: #f3f0ee;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { font-size: 15px; }
+
+    body {
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      color: var(--ink);
+      background: #e8e6e3;
+      line-height: 1.55;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 20px;
+      background: #2a2a2a;
+      color: #fff;
+    }
+
+    .print-hint {
+      font-size: 12px;
+      color: #d0d0d0;
+      margin-right: auto;
+    }
+
+    .toolbar button,
+    .toolbar a.btn {
+      font: inherit;
+      font-weight: 600;
+      font-size: 13px;
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 14px;
+      cursor: pointer;
+      background: #fff;
+      color: #111;
+      text-decoration: none;
+    }
+
+    .toolbar button.ghost {
+      background: transparent;
+      color: #fff;
+      border: 1px solid #666;
+    }
+
+    .page {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 24px auto;
+      background: var(--paper);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+      padding: 18mm 18mm 16mm;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .page + .page { page-break-before: always; }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      padding-bottom: 18px;
+      border-bottom: 3px solid var(--red);
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .brand img { height: 42px; width: auto; }
+
+    .brand-sub {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .doc-title {
+      margin: 22px 0 6px;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .lede {
+      font-size: 14.5px;
+      color: var(--muted);
+      max-width: 62ch;
+    }
+
+    h2 {
+      margin: 26px 0 10px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--red);
+    }
+
+    p { margin: 0 0 10px; }
+
+    .goal {
+      background: var(--soft);
+      border-left: 4px solid var(--red);
+      padding: 14px 16px;
+      margin: 14px 0 4px;
+    }
+
+    .goal p { margin: 0; font-weight: 500; }
+
+    .commitment {
+      background: #fef8f8;
+      border: 1px solid #f0c8ca;
+      border-left: 4px solid var(--red);
+      padding: 14px 16px;
+      margin: 14px 0 4px;
+    }
+
+    .commitment p { margin: 0 0 8px; }
+    .commitment p:last-child { margin: 0; }
+    .commitment strong { color: var(--red-dark); }
+
+    ul.plain {
+      margin: 0 0 10px 18px;
+    }
+
+    ul.plain li { margin: 4px 0; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 8px 0 4px;
+    }
+
+    th, td {
+      border: 1px solid var(--line);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    thead th {
+      background: var(--ink);
+      color: #fff;
+      font-size: 11.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    tbody tr:nth-child(even) { background: var(--wash); }
+
+    td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    tr.total td {
+      background: var(--soft) !important;
+      font-weight: 700;
+    }
+
+    tr.grand td {
+      background: var(--red) !important;
+      color: #fff;
+      font-weight: 800;
+    }
+
+    .modules {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 18px;
+      margin: 8px 0 4px;
+      font-size: 13.5px;
+    }
+
+    .modules div {
+      padding: 7px 10px;
+      background: var(--wash);
+      border: 1px solid var(--line);
+    }
+
+    .modules strong { display: block; font-size: 13px; }
+
+    .modules span { color: var(--muted); font-size: 12.5px; }
+
+    .timeline {
+      border: 1px solid var(--line);
+      margin: 8px 0;
+    }
+
+    .tl-row {
+      display: grid;
+      grid-template-columns: 132px 1fr;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .tl-row:last-child { border-bottom: 0; }
+
+    .tl-when {
+      background: var(--ink);
+      color: #fff;
+      font-weight: 700;
+      font-size: 12.5px;
+      padding: 12px 12px;
+      display: flex;
+      align-items: center;
+    }
+
+    .tl-what { padding: 12px 14px; }
+
+    .tl-what h3 {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .tl-what p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    .note {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      padding: 14px 16px;
+    }
+
+    .card h3 {
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .card .fig {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+
+    .card .fig-sub { font-size: 13px; color: var(--muted); }
+
+    footer {
+      margin-top: auto;
+      padding-top: 10px;
+      flex-shrink: 0;
+      border-top: 1px solid var(--line);
+      font-size: 11.5px;
+      color: var(--muted);
+      text-align: right;
+    }
+
+    h3.ss-title {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      text-transform: none;
+      color: var(--ink);
+    }
+
+    .ss-intro {
+      color: var(--muted);
+      font-size: 14px;
+      max-width: 68ch;
+      margin-bottom: 16px;
+    }
+
+    .shots-toc {
+      margin: 8px 0 4px 18px;
+      columns: 2;
+      column-gap: 24px;
+      font-size: 13.5px;
+    }
+
+    .shots-toc li { margin: 4px 0; break-inside: avoid; }
+
+    .shot-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 0 0 4px;
+    }
+
+    .shot-grid .shot {
+      margin: 0;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .shot-grid .shot img {
+      width: 100%;
+      height: auto;
+      max-height: 92mm;
+      object-fit: contain;
+      object-position: top center;
+      display: block;
+      border: 1px solid var(--line);
+      background: var(--wash);
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    @media print {
+      html { font-size: 13.5px; }
+      body { background: #fff; margin: 0; }
+      .toolbar { display: none !important; }
+      .page {
+        display: flex;
+        flex-direction: column;
+        width: 210mm;
+        min-height: 277mm;
+        height: auto;
+        max-height: none;
+        overflow: visible;
+        margin: 0;
+        box-shadow: none;
+        padding: 12mm 14mm 12mm;
+        break-after: page;
+        page-break-after: always;
+      }
+      .page:first-of-type {
+        break-before: auto;
+        page-break-before: auto;
+      }
+      .page:last-of-type {
+        break-after: auto;
+        page-break-after: auto;
+      }
+      header { padding-bottom: 8px; }
+      .brand img { height: 34px; }
+      .doc-title { margin: 12px 0 4px; font-size: 21px; }
+      h2 { margin: 12px 0 6px; }
+      p { margin: 0 0 7px; }
+      .goal, .commitment { margin: 8px 0 4px; padding: 10px 12px; }
+      .modules { gap: 5px 12px; }
+      .modules div { padding: 5px 8px; }
+      .tl-when, .tl-what { padding: 8px 10px; }
+      table { font-size: 12.5px; margin: 6px 0 4px; }
+      th, td { padding: 6px 8px; }
+      footer {
+        position: static;
+        margin-top: auto;
+        padding-top: 10px;
+      }
+      .page + .page {
+        break-before: page;
+        page-break-before: always;
+      }
+      a { color: inherit; text-decoration: none; }
+      .shot-grid { gap: 5px; }
+      .shot-grid .shot img { max-height: 50mm; }
+      .shot-grid .shot { break-inside: avoid; page-break-inside: avoid; }
+    }
+
+    @page { size: A4 portrait; margin: 0; }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span class="print-hint">Use Download PDF. Browser Save (Ctrl+S) will store this page as HTML.</span>
+    <a class="btn" href="Lamtex-ERP-Software-Quotation.pdf" download="Lamtex ERP Software Quotation.pdf">Download PDF</a>
+    <button type="button" class="ghost" onclick="printQuotation()">Print</button>
+  </div>
+
+  <article class="page">
+    <header>
+      <div class="brand">
+        <img src="lamtex-logo.png" alt="Lamtex" />
+        <div class="brand-sub">Software quotation</div>
+      </div>
+    </header>
+
+    <h1 class="doc-title">Lamtex ERP Company-Wide System</h1>
+    <p class="lede">
+      A working operations system for Lamtex and its branches. Leadership and staff
+      use it together for four months while we fit it to how the company actually works.
+    </p>
+
+    <h2>1. The offer</h2>
+    <p>
+      We are offering Lamtex a complete ERP built around your operations: procurement,
+      production, inventory, sales, logistics, payment tracking, commissions, customers,
+      suppliers, employees, and internal communication.
+    </p>
+    <p>
+      You and your employees all get to try the live system. If we got something wrong,
+      or if a workflow needs to change, we will modify it. Software like this often fails
+      when staff are asked to live with a tool they did not like. Our job during the first
+      four months is to keep adjusting it until the whole company is comfortable using it.
+    </p>
+    <div class="goal">
+      <p>
+        Goal: by the end of the fourth month, the system is tailor-fitted to Lamtex.
+        Not a generic product the company has to work around.
+      </p>
+    </div>
+
+    <h2>2. What is included in the system</h2>
+    <div class="modules">
+      <div><strong>Orders &amp; Customers</strong><span>Sales orders, proofs, customer portal, location tracking</span></div>
+      <div><strong>Products &amp; Materials</strong><span>Catalogue, variants, raw materials, stock alerts</span></div>
+      <div><strong>Warehouse</strong><span>Loading, stock adjustments, movements, production requests</span></div>
+      <div><strong>Logistics &amp; Trips</strong><span>Dispatch, vehicles, driver assignment, deliveries</span></div>
+      <div><strong>Purchasing</strong><span>Purchase orders, suppliers, inter-branch requests</span></div>
+      <div><strong>Finance</strong><span>Payment tracking, statistics, agent commissions, overdue tracking</span></div>
+      <div><strong>People</strong><span>Employees, roles, permissions, branch access</span></div>
+      <div><strong>Reports</strong><span>Sales, agents, products, inventory, branch comparison, exportable</span></div>
+      <div><strong>Operations Extras</strong><span>Internal chat, notifications, settings</span></div>
+      <div><strong>Product Catalogue Website</strong><span>Public landing page connected to the ERP database, always up to date</span></div>
+    </div>
+    <p class="note">
+      The ERP and product catalogue website include full mobile support. Staff can use the
+      system on phones, tablets, and desktops without a separate app.
+    </p>
+
+    <footer>Page 1 of 3</footer>
+  </article>
+
+  <article class="page">
+    <h2 style="margin-top: 0;">3. Four-month tailoring period</h2>
+    <p>
+      The first four months are a free period: full system access, no monthly billing.
+      This is the adjustment and feedback window. We will add pages and features as needed
+      so staff can work the way they prefer.
+    </p>
+    <p>
+      Fixes, wording changes, and small workflow tweaks on pages that already exist
+      are included at no charge. A new page, a new module, or a change that redesigns
+      how a department works is a larger request. We will say so before work starts,
+      agree any extra cost in writing, and only then proceed. No surprise increases.
+    </p>
+
+    <div class="timeline">
+      <div class="tl-row">
+        <div class="tl-when">Weeks 1-3</div>
+        <div class="tl-what">
+          <h3>Inputting company data into the system</h3>
+          <p>Products, customers, records, and related data for each branch. So the system is running on official information, not placeholders.</p>
+        </div>
+      </div>
+      <div class="tl-row">
+        <div class="tl-when">Weeks 4-5</div>
+        <div class="tl-what">
+          <h3>Meetings and Demos</h3>
+          <p>Introduce the system to staff, branch by branch. Zoom onboarding sessions scheduled per branch.</p>
+        </div>
+      </div>
+      <div class="tl-row">
+        <div class="tl-when">Weeks 6-7</div>
+        <div class="tl-what">
+          <h3>Training and Feedback</h3>
+          <p>Live, role-based training with staff. They try their daily work in the system and tell us what is wrong or missing.</p>
+        </div>
+      </div>
+      <div class="tl-row">
+        <div class="tl-when">Weeks 8-16</div>
+        <div class="tl-what">
+          <h3>Adjust, Fix, and Add</h3>
+          <p>The remaining weeks are for changes, fixes, and extra features until the company as a whole is comfortable by the end of month four. When the system is finalized, we deliver a library of demo YouTube videos (one per role and module) as a permanent reference manual for staff.</p>
+        </div>
+      </div>
+    </div>
+
+    <footer>Page 2 of 3</footer>
+  </article>
+
+  <article class="page">
+    <h2 style="margin-top: 0;">4. Investment</h2>
+
+    <div class="commitment">
+      <p><strong>Try first. Pay only if satisfied.</strong></p>
+      <p>
+        The first four months are completely free: full system access, no monthly fees,
+        and no contract or long-term commitment. Lamtex pays the setup fee and ongoing
+        monthly fees only if management is satisfied with the system at the end of the
+        fourth month. If it is not a fit, there is nothing to pay and no obligation to continue.
+      </p>
+      <p>
+        If Lamtex chooses not to continue, we will provide all data they encoded in the
+        system (CSV or SQL) at no cost within two weeks of exit.
+      </p>
+    </div>
+
+    <p><strong>One-time setup</strong></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Basis</th>
+          <th class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>First (HQ) branch</td>
+          <td>Base price</td>
+          <td class="num">₱500,000</td>
+        </tr>
+        <tr>
+          <td>3 additional full branches</td>
+          <td>3 × ₱100,000 (20% of base)</td>
+          <td class="num">₱300,000</td>
+        </tr>
+        <tr>
+          <td>2 warehouse-only branches</td>
+          <td>2 × ₱50,000 (10% of base)</td>
+          <td class="num">₱100,000</td>
+        </tr>
+        <tr class="total">
+          <td colspan="2">Total one-time setup</td>
+          <td class="num">₱900,000</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p style="margin-top: 16px;"><strong>Monthly after the free period</strong></p>
+    <p class="note" style="margin-top: 0; margin-bottom: 8px;">
+      Months 1-4: no monthly fee. Monthly billing begins only if Lamtex accepts the system
+      at the end of the four-month period.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Basis</th>
+          <th class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>4 full branches</td>
+          <td>4 × ₱15,000</td>
+          <td class="num">₱60,000</td>
+        </tr>
+        <tr>
+          <td>2 warehouse-only branches</td>
+          <td>2 × ₱7,500</td>
+          <td class="num">₱15,000</td>
+        </tr>
+        <tr class="total">
+          <td colspan="2">Total monthly (all branches)</td>
+          <td class="num">₱75,000</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h2 style="margin-top: 0;">5. Inclusions</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Inclusion</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Unlimited user accounts</td>
+          <td>No per-seat fees, ever.</td>
+        </tr>
+        <tr>
+          <td>4-month free period</td>
+          <td>Full system access, no billing. Adjustment and feedback period.</td>
+        </tr>
+        <tr>
+          <td>Minor / small change requests</td>
+          <td>Included when it is a fix or a small change to an existing page. A new page or module is priced first, in writing.</td>
+        </tr>
+        <tr>
+          <td>Mobile support</td>
+          <td>Full responsive design for the ERP and catalogue website. Usable on any device size (phone, tablet, desktop).</td>
+        </tr>
+        <tr>
+          <td>Live product catalogue website</td>
+          <td>Database-connected, always up to date with the ERP.</td>
+        </tr>
+        <tr>
+          <td>Data export on exit</td>
+          <td>Full CSV/SQL export of their data, free, within two weeks of exit.</td>
+        </tr>
+        <tr>
+          <td>Training video library (YouTube)</td>
+          <td>Demo videos for each role and module, produced and delivered when the system is finalized at the end of the tailoring period. A permanent manual for staff.</td>
+        </tr>
+        <tr>
+          <td>Zoom onboarding sessions</td>
+          <td>Scheduled per branch.</td>
+        </tr>
+        <tr>
+          <td>Bug reporting</td>
+          <td>Google Form open to all users.</td>
+        </tr>
+        <tr>
+          <td>Support acknowledgement</td>
+          <td>Within 48 business hours during student availability.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h2 style="margin-top: 0;">6. Not in this quote (billed separately if pursued)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Large new pages or major feature additions</td>
+          <td>
+            Fixes and small changes to existing pages are included. A new page or
+            module is discussed first; any extra cost is agreed in writing before work begins.
+          </td>
+        </tr>
+        <tr>
+          <td>Online payment collection</td>
+          <td>
+            Can be offered later, subject to BIR compliance. Pricing to be determined at that time.
+          </td>
+        </tr>
+        <tr>
+          <td>Statistical analysis and forecasting</td>
+          <td>
+            Can be offered later, once company data is in the system. Not confirmed until
+            the data is reliable enough to support it.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>7. Other company problems and automation</h2>
+    <p>
+      We are open to solving other problems of the company and automating other processes
+      upon request, not only the modules listed above. If that work is larger than a
+      small change, it may add to the cost. Any increase will be communicated clearly
+      before we start, with enough time for management to decide.
+    </p>
+
+    <h2>8. Summary</h2>
+    <div class="summary">
+      <div class="card">
+        <h3>To go live</h3>
+        <div class="fig">₱900,000</div>
+        <div class="fig-sub">One-time · 6 locations · catalogue site included</div>
+      </div>
+      <div class="card">
+        <h3>After month 4</h3>
+        <div class="fig">₱75,000<span style="font-size: 14px; font-weight: 600;"> / month, all branches</span></div>
+        <div class="fig-sub">Months 1-4 billed at ₱0</div>
+      </div>
+    </div>
+
+    <footer>Page 3 of 3</footer>
+  </article>
+
+  <article class="page">
+    <header>
+      <div class="brand">
+        <img src="lamtex-logo.png" alt="Lamtex" />
+        <div class="brand-sub">Software quotation</div>
+      </div>
+    </header>
+
+    <h2 style="margin-top: 22px;">9. Website screenshots</h2>
+    <p class="lede">
+      Live screens from the working system, captured in the order the modules were walked through.
+      Each group below is one part of daily work. The pictures follow that walkthrough.
+    </p>
+    <ol class="shots-toc">
+      <li>Role dashboards</li>
+      <li>Orders and customers</li>
+      <li>Products and materials</li>
+      <li>Warehouse</li>
+      <li>Logistics and trips</li>
+      <li>Purchasing</li>
+      <li>Finance</li>
+      <li>People</li>
+      <li>Agent analytics</li>
+      <li>Reports</li>
+      <li>Internal operations</li>
+      <li>Product catalogue website</li>
+    </ol>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Role dashboards</h3>
+    <p class="ss-intro">
+      Each role opens to a home screen with the numbers and actions for that job.
+      Leadership sees company KPIs and pending approvals. Agents, warehouse, logistics,
+      and drivers each see their own queue instead of a generic landing page.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/executive-dashboard.png" alt="Executive dashboard" /></figure>
+      <figure class="shot"><img src="screenshots/agent-dashboard.png" alt="Agent dashboard" /></figure>
+      <figure class="shot"><img src="screenshots/warehouse-dashboard.png" alt="Warehouse dashboard" /></figure>
+      <figure class="shot"><img src="screenshots/logistics-dashboard.png" alt="Logistics dashboard" /></figure>
+      <figure class="shot"><img src="screenshots/driver-dashboard.png" alt="Driver dashboard" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Orders and customers</h3>
+    <p class="ss-intro">
+      Sales orders from create through delivery, tied to the customer record.
+      Staff search and filter the directory, open an order for line items, proofs, and location,
+      and keep customer files in the same system. Customers can also view their own orders through the portal.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/order-directory.png" alt="Orders directory" /></figure>
+      <figure class="shot"><img src="screenshots/order-page.png" alt="Order detail page" /></figure>
+      <figure class="shot"><img src="screenshots/customer-portal.png" alt="Customer portal" /></figure>
+      <figure class="shot"><img src="screenshots/customer-directory.png" alt="Customer directory" /></figure>
+      <figure class="shot"><img src="screenshots/customer-details.png" alt="Customer details" /></figure>
+      <figure class="shot"><img src="screenshots/order-page-documentation.png" alt="Order documentation" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Products and materials</h3>
+    <p class="ss-intro">
+      The catalogue sales and warehouse share: product categories, SKUs, variants,
+      and the raw materials that go into them. Specs and stock live here so nobody is working off a separate list.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/product-categories-directory.png" alt="Product categories directory" /></figure>
+      <figure class="shot"><img src="screenshots/product-category.png" alt="Product category" /></figure>
+      <figure class="shot"><img src="screenshots/product-page.png" alt="Product page" /></figure>
+      <figure class="shot"><img src="screenshots/product-variants.png" alt="Product variants" /></figure>
+      <figure class="shot"><img src="screenshots/raw-materials-page.png" alt="Raw materials page" /></figure>
+      <figure class="shot"><img src="screenshots/raw-materials-directory.png" alt="Raw materials directory" /></figure>
+      <figure class="shot"><img src="screenshots/raw-material-category.png" alt="Raw material category" /></figure>
+      <figure class="shot"><img src="screenshots/raw-material.png" alt="Raw material detail" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Warehouse</h3>
+    <p class="ss-intro">
+      Inventory on hand, what to load, what to produce, and a log of every stock movement.
+      Warehouse staff work from alerts and inbound or outbound queues rather than a spreadsheet.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/warehouse-inventory.png" alt="Warehouse inventory" /></figure>
+      <figure class="shot"><img src="screenshots/warehouse-scheduling.png" alt="Warehouse scheduling" /></figure>
+      <figure class="shot"><img src="screenshots/warehouse-loading.png" alt="Warehouse loading" /></figure>
+      <figure class="shot"><img src="screenshots/warehouse-item-movements.png" alt="Warehouse item movements" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Logistics and trips</h3>
+    <p class="ss-intro">
+      Dispatch, fleet, and delivery. Staff assign trucks and drivers, plan routes,
+      and open a truck record for what is on board and where it is going.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/logistics-dispatch.png" alt="Logistics dispatch" /></figure>
+      <figure class="shot"><img src="screenshots/logistics-fleets.png" alt="Logistics fleets" /></figure>
+      <figure class="shot"><img src="screenshots/logistics-route-planning-optimization.png" alt="Route planning" /></figure>
+      <figure class="shot"><img src="screenshots/logistics-truck-page.png" alt="Truck page" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Purchasing</h3>
+    <p class="ss-intro">
+      Buying and moving stock between branches. Production requests, purchase orders to suppliers,
+      and inter-branch requests sit next to the supplier file so purchasing is tracked in one place.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/purchase-orders.png" alt="Purchase orders" /></figure>
+      <figure class="shot"><img src="screenshots/production-requests.png" alt="Production requests" /></figure>
+      <figure class="shot"><img src="screenshots/inter-branch-requests.png" alt="Inter-branch requests" /></figure>
+      <figure class="shot"><img src="screenshots/suppliers-page.png" alt="Suppliers directory" /></figure>
+      <figure class="shot"><img src="screenshots/supplier-details.png" alt="Supplier details" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Finance</h3>
+    <p class="ss-intro">
+      Payment tracking on delivered orders, customer credit, and agent commissions against payment proofs.
+      This is collections and commission release, not customer invoicing.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/finance-order-tracker.png" alt="Finance order tracker" /></figure>
+      <figure class="shot"><img src="screenshots/finance-customer-credit-tracker.png" alt="Customer credit tracker" /></figure>
+      <figure class="shot"><img src="screenshots/finance-commission-tracker.png" alt="Commission tracker" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">People</h3>
+    <p class="ss-intro">
+      Employees, their branch, and what they are allowed to open.
+      Permissions are per role so a driver, warehouse staff, or agent only sees the modules for that job.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/employee-directory.png" alt="Employee directory" /></figure>
+      <figure class="shot"><img src="screenshots/employee-details.png" alt="Employee details" /></figure>
+      <figure class="shot"><img src="screenshots/employee-permission-access.png" alt="Employee permissions" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Agent analytics</h3>
+    <p class="ss-intro">
+      Sales performance for agents: team totals first, then one person at a time.
+      Used by leadership and supervisors, not as a replacement for the finance commission screen.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/agent-analytics-overview.png" alt="Agent analytics overview" /></figure>
+      <figure class="shot"><img src="screenshots/agent-analytics-performance.png" alt="Agent analytics performance" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Reports</h3>
+    <p class="ss-intro">
+      Exportable views of sales, agents, products, and inventory, plus a branch overview with trends.
+      Date range and branch can be changed so month, quarter, and site comparisons use the same numbers.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/reports-overview.png" alt="Reports overview" /></figure>
+      <figure class="shot"><img src="screenshots/reports-sales.png" alt="Sales report" /></figure>
+      <figure class="shot"><img src="screenshots/reports-agents.png" alt="Agents report" /></figure>
+      <figure class="shot"><img src="screenshots/reports-products.png" alt="Products report" /></figure>
+      <figure class="shot"><img src="screenshots/reports-inventory.png" alt="Inventory report" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Internal operations</h3>
+    <p class="ss-intro">
+      Day-to-day coordination inside the company: staff chat, in-app alerts, and system settings.
+      These sit beside the operational modules so messages and alerts are not a separate tool.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/chats.png" alt="Internal chat" /></figure>
+      <figure class="shot"><img src="screenshots/notifications.png" alt="Notifications" /></figure>
+      <figure class="shot"><img src="screenshots/settings.png" alt="Settings" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <article class="page">
+    <h3 class="ss-title">Product catalogue website</h3>
+    <p class="ss-intro">
+      The public site for customers and project owners. Products and project photos come from the same
+      database as the ERP, so the catalogue stays in sync with what the company actually stocks and sells.
+    </p>
+    <div class="shot-grid">
+      <figure class="shot"><img src="screenshots/website-landing-page.png" alt="Catalogue website landing page" /></figure>
+      <figure class="shot"><img src="screenshots/website-products.png" alt="Catalogue website products" /></figure>
+      <figure class="shot"><img src="screenshots/website-projects.png" alt="Catalogue website projects" /></figure>
+    </div>
+    <footer></footer>
+  </article>
+
+  <script>
+    (function () {
+      var pages = document.querySelectorAll("article.page");
+      var n = pages.length;
+      pages.forEach(function (el, i) {
+        var f = el.querySelector("footer");
+        if (f) f.textContent = "Page " + (i + 1) + " of " + n;
+      });
+    })();
+
+    function printQuotation() {
+      var prev = document.title;
+      document.title = " ";
+      function restore() {
+        document.title = prev;
+        window.removeEventListener("afterprint", restore);
+      }
+      window.addEventListener("afterprint", restore);
+      window.print();
+    }
+  </script>
+</body>
+</html>

@@ -27,7 +27,7 @@ import {
   Plus,
   ShoppingCart,
   Award,
-  ChevronDown,
+  ArrowUpDown,
   Loader2,
   RefreshCw,
   GitBranch,
@@ -41,6 +41,16 @@ import {
 } from 'recharts';
 
 type ViewMode = 'overview' | 'spending';
+type SpendSortKey = 'name' | 'type' | 'status' | 'ytd' | 'lifetime' | 'avgOrder';
+
+function SpendCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
 
 export function SuppliersPage() {
   const { branch, addAuditLog } = useAppContext();
@@ -57,6 +67,8 @@ export function SuppliersPage() {
   const [filterType, setFilterType] = useState('All');
   const [filterRisk, setFilterRisk] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
+  const [spendSortKey, setSpendSortKey] = useState<SpendSortKey>('ytd');
+  const [spendSortDir, setSpendSortDir] = useState<'asc' | 'desc'>('desc');
   const [resolvedBranchId, setResolvedBranchId] = useState<string | null>(null);
 
   /** Live aggregates from `purchase_orders` (authoritative for Spending Analysis) */
@@ -257,6 +269,39 @@ export function SuppliersPage() {
     };
   };
 
+  const spendingSortedSuppliers = useMemo(() => {
+    const rows = [...filteredSuppliers];
+    const dir = spendSortDir === 'asc' ? 1 : -1;
+    rows.sort((a, b) => {
+      const sa = getSpend(a);
+      const sb = getSpend(b);
+      let cmp = 0;
+      switch (spendSortKey) {
+        case 'name':
+          cmp = a.name.localeCompare(b.name);
+          break;
+        case 'type':
+          cmp = a.type.localeCompare(b.type);
+          break;
+        case 'status':
+          cmp = a.status.localeCompare(b.status);
+          break;
+        case 'lifetime':
+          cmp = sa.lifetime - sb.lifetime;
+          break;
+        case 'avgOrder':
+          cmp = sa.avgOrder - sb.avgOrder;
+          break;
+        case 'ytd':
+        default:
+          cmp = sa.ytd - sb.ytd;
+          break;
+      }
+      return cmp * dir;
+    });
+    return rows;
+  }, [filteredSuppliers, spendSortKey, spendSortDir, poSpendBySupplier]);
+
   // ── Helpers ────────────────────────────────────────────
   /*
    * [REVISIT — performance metrics]
@@ -304,6 +349,120 @@ export function SuppliersPage() {
 
   const COLORS = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6'];
 
+  const renderSupplierToolbar = (showSort: boolean) => (
+    <Card>
+      <CardContent className="p-4 sm:p-6">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-nowrap items-center gap-3">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Search by name, contact, or category…"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+              />
+            </div>
+            <select
+              value={filterType}
+              onChange={e => setFilterType(e.target.value)}
+              className="shrink-0 min-w-[6.5rem] max-w-[38%] max-[450px]:max-w-[32%] px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
+            >
+              <option value="All">All Types</option>
+              <option value="Raw Materials">Raw Materials</option>
+              <option value="Chemicals">Chemicals</option>
+              <option value="Packaging">Packaging</option>
+              <option value="Equipment">Equipment</option>
+              <option value="Services">Services</option>
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              className="hidden max-[450px]:inline-flex shrink-0 px-2.5"
+              aria-label={exportingSuppliers ? 'Exporting suppliers' : 'Export suppliers'}
+              disabled={exportingSuppliers || filteredSuppliers.length === 0}
+              onClick={() => void handleExportSuppliers()}
+            >
+              {exportingSuppliers ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span className="sr-only">{exportingSuppliers ? 'Exporting…' : 'Export'}</span>
+            </Button>
+          </div>
+          <div className="flex flex-nowrap items-center gap-3">
+            <select
+              value={filterRisk}
+              onChange={e => setFilterRisk(e.target.value)}
+              className="min-w-0 flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
+            >
+              <option value="All">All Risk Levels</option>
+              <option value="Low">Low Risk</option>
+              <option value="Medium">Medium Risk</option>
+              <option value="High">High Risk</option>
+            </select>
+            <select
+              value={filterStatus}
+              onChange={e => setFilterStatus(e.target.value)}
+              className="min-w-0 flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
+            >
+              <option value="All">All Statuses</option>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+              <option value="Suspended">Suspended</option>
+              <option value="Under Review">Under Review</option>
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              className="gap-2 shrink-0 whitespace-nowrap max-[450px]:hidden"
+              disabled={exportingSuppliers || filteredSuppliers.length === 0}
+              onClick={() => void handleExportSuppliers()}
+            >
+              {exportingSuppliers ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              {exportingSuppliers ? 'Exporting…' : 'Export'}
+            </Button>
+          </div>
+          {showSort && (
+            <div className="flex flex-nowrap items-center gap-3">
+              <div className="relative min-w-0 flex-1">
+                <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <select
+                  aria-label="Sort spending by"
+                  value={spendSortKey}
+                  onChange={e => setSpendSortKey(e.target.value as SpendSortKey)}
+                  className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-red-500"
+                >
+                  <option value="ytd">YTD</option>
+                  <option value="lifetime">Lifetime</option>
+                  <option value="avgOrder">Avg order</option>
+                  <option value="name">Supplier</option>
+                  <option value="type">Type</option>
+                  <option value="status">Status</option>
+                </select>
+              </div>
+              <select
+                aria-label="Sort direction"
+                value={spendSortDir}
+                onChange={e => setSpendSortDir(e.target.value as 'asc' | 'desc')}
+                className="min-w-0 flex-1 px-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-red-500"
+              >
+                <option value="desc">Descending</option>
+                <option value="asc">Ascending</option>
+              </select>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+
   if (!perms.pageAccess) {
     return <ModuleAccessDenied moduleName="Suppliers" />;
   }
@@ -339,21 +498,22 @@ export function SuppliersPage() {
     <div className="space-y-4 sm:space-y-6 min-w-0 max-w-full">
 
       {/* ── Header ──────────────────────────────────────── */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex flex-nowrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Supplier Management</h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-1">
             Procurement partners for{' '}
             <span className="font-medium text-gray-700">{branch || 'all branches'}</span>
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <Button variant="primary" className="gap-2" onClick={() => navigate('/suppliers/new')}>
-            <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">Add New Supplier</span>
-            <span className="sm:hidden">Add</span>
-          </Button>
-        </div>
+        <Button
+          variant="primary"
+          className="gap-2 shrink-0 whitespace-nowrap"
+          onClick={() => navigate('/suppliers/new')}
+        >
+          <Plus className="w-4 h-4 shrink-0" />
+          Add New Supplier
+        </Button>
       </div>
 
       {/* ── Quick Stats ──────────────────────────────────── */}
@@ -372,39 +532,28 @@ export function SuppliersPage() {
          */}
       </div>
 
-      {/* ── Tabs — Desktop ───────────────────────────────── */}
-      <div className="hidden md:block border-b border-gray-200">
-        <nav className="flex gap-8">
+      {/* ── Tabs ─────────────────────────────────────────── */}
+      <div className="border-b border-gray-200 w-full max-w-full overflow-x-auto">
+        <nav className="flex gap-4 sm:gap-8 w-max min-w-full">
           {[
-            { id: 'overview',  label: 'Supplier Overview',  icon: <Factory className="w-4 h-4" /> },
-            { id: 'spending',  label: 'Spending Analysis',  icon: <DollarSign className="w-4 h-4" /> },
+            { id: 'overview',  label: 'Supplier Overview',  icon: <Factory className="w-4 h-4 shrink-0" /> },
+            { id: 'spending',  label: 'Spending Analysis',  icon: <DollarSign className="w-4 h-4 shrink-0" /> },
           ].map(tab => (
             <button
               key={tab.id}
+              type="button"
               onClick={() => setViewMode(tab.id as ViewMode)}
-              className={`flex items-center gap-2 py-4 px-2 border-b-2 font-medium text-sm transition-colors ${
+              className={`flex shrink-0 items-center gap-2 py-4 px-2 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
                 viewMode === tab.id
                   ? 'border-red-600 text-red-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
               }`}
             >
-              {tab.icon}{tab.label}
+              {tab.icon}
+              {tab.label}
             </button>
           ))}
         </nav>
-      </div>
-
-      {/* ── Tabs — Mobile ────────────────────────────────── */}
-      <div className="md:hidden relative">
-          <select
-            value={viewMode}
-          onChange={e => setViewMode(e.target.value as ViewMode)}
-            className="w-full px-4 py-3 pr-10 border border-gray-300 rounded-lg text-sm font-medium focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none appearance-none bg-white"
-          >
-            <option value="overview">Supplier Overview</option>
-            <option value="spending">Spending Analysis</option>
-          </select>
-        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
       </div>
 
       {/* ══════════════════════════════════════════════════ */}
@@ -412,75 +561,7 @@ export function SuppliersPage() {
       {/* ══════════════════════════════════════════════════ */}
       {viewMode === 'overview' && (
         <div className="space-y-6">
-          {/* Filters */}
-          <Card>
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <div className="flex-1 relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                      type="text"
-                      placeholder="Search by name, contact, or category…"
-                      value={searchQuery}
-                      onChange={e => setSearchQuery(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
-                    />
-                  </div>
-                  <select
-                    value={filterType}
-                    onChange={e => setFilterType(e.target.value)}
-                    className="px-4 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
-                  >
-                    <option value="All">All Types</option>
-                    <option value="Raw Materials">Raw Materials</option>
-                    <option value="Chemicals">Chemicals</option>
-                    <option value="Packaging">Packaging</option>
-                    <option value="Equipment">Equipment</option>
-                    <option value="Services">Services</option>
-                  </select>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
-                  <select
-                    value={filterRisk}
-                    onChange={e => setFilterRisk(e.target.value)}
-                    className="flex-1 px-4 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
-                  >
-                    <option value="All">All Risk Levels</option>
-                    <option value="Low">Low Risk</option>
-                    <option value="Medium">Medium Risk</option>
-                    <option value="High">High Risk</option>
-                  </select>
-                  <select
-                    value={filterStatus}
-                    onChange={e => setFilterStatus(e.target.value)}
-                    className="flex-1 px-4 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
-                  >
-                    <option value="All">All Statuses</option>
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                    <option value="Suspended">Suspended</option>
-                    <option value="Under Review">Under Review</option>
-                  </select>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="gap-2 shrink-0 sm:ml-auto"
-                    disabled={exportingSuppliers || filteredSuppliers.length === 0}
-                    onClick={() => void handleExportSuppliers()}
-                  >
-                    {exportingSuppliers ? (
-                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
-                    ) : (
-                      <Download className="w-4 h-4" />
-                    )}
-                    {exportingSuppliers ? 'Exporting…' : 'Export'}
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
+          {renderSupplierToolbar(false)}
           {/* Supplier Cards */}
           {filteredSuppliers.length === 0 ? (
             <Card>
@@ -622,7 +703,7 @@ export function SuppliersPage() {
           value: filteredSuppliers.filter(s => s.type === t).reduce((sum, s) => sum + getSpend(s).ytd, 0),
         })).filter(d => d.value > 0);
         const sortedByYtd   = [...filteredSuppliers].sort((a, b) => getSpend(b).ytd - getSpend(a).ytd);
-        const tableRows     = sortedByYtd;
+        const tableRows     = spendingSortedSuppliers;
         const sumYtd        = tableRows.reduce((s, r) => s + getSpend(r).ytd, 0);
         const sumLifetime   = tableRows.reduce((s, r) => s + getSpend(r).lifetime, 0);
         const sumOrders     = tableRows.reduce((s, r) => s + getSpend(r).orderCount, 0);
@@ -710,92 +791,87 @@ export function SuppliersPage() {
             </Card>
           </div>
 
+          {renderSupplierToolbar(true)}
+
           <Card className="min-w-0">
             <CardHeader>
               <CardTitle>Supplier spending summary</CardTitle>
               <p className="text-xs text-gray-500 font-normal mt-1">
-                Sorted by YTD ({ytdLabelYear}). Avg order = lifetime spend ÷ PO count when sourced from purchase orders.
+                Avg order = lifetime spend ÷ PO count when sourced from purchase orders.
               </p>
             </CardHeader>
-            <CardContent className="min-w-0">
-              <div className="w-full min-w-0 max-w-full overflow-x-auto">
-                <table className="w-full min-w-[640px] table-fixed border-collapse">
-                  <colgroup>
-                    <col className="w-[32%]" />
-                    <col className="w-[16%]" />
-                    <col className="w-[12%]" />
-                    <col className="w-[14%]" />
-                    <col className="w-[14%]" />
-                    <col className="w-[12%]" />
-                  </colgroup>
-                  <thead className="bg-gray-50 border-b border-gray-200">
-                    <tr>
-                      <th className="px-3 py-3 align-middle text-left text-xs font-medium text-gray-500 uppercase">Supplier</th>
-                      <th className="px-3 py-3 align-middle text-left text-xs font-medium text-gray-500 uppercase">Type</th>
-                      <th className="px-3 py-3 align-middle text-center text-xs font-medium text-gray-500 uppercase">Status</th>
-                      <th className="px-3 py-3 align-middle text-right text-xs font-medium text-gray-500 uppercase">YTD</th>
-                      <th className="px-3 py-3 align-middle text-right text-xs font-medium text-gray-500 uppercase">Lifetime</th>
-                      <th className="px-3 py-3 align-middle text-right text-xs font-medium text-gray-500 uppercase">Avg order</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
+            <CardContent className="min-w-0 space-y-3">
+              {tableRows.length === 0 ? (
+                <div className="px-4 py-12 text-center text-gray-500">
+                  <Factory className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                  <p className="font-medium">No suppliers match your filters.</p>
+                  <p className="text-sm mt-1">Try adjusting your search or filters</p>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-3">
                     {tableRows.map(s => {
                       const sp = getSpend(s);
                       return (
-                        <tr key={s.id} className="hover:bg-gray-50">
-                          <td className="px-3 py-3 align-middle min-w-0">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <Link
-                                to={`/suppliers/${s.id}`}
-                                className="flex items-center gap-2 min-w-0 flex-1 text-inherit no-underline rounded-md -m-1 p-1 hover:bg-gray-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                              >
-                                <Factory className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                                <span className="font-medium text-gray-900 truncate" title={s.name}>{s.name}</span>
-                              </Link>
-                              {s.preferred_supplier && <Badge variant="success" className="text-xs flex-shrink-0">Preferred</Badge>}
+                        <Link
+                          key={s.id}
+                          to={`/suppliers/${s.id}`}
+                          className="block rounded-xl border border-gray-200 bg-white p-4 text-inherit no-underline transition-all hover:border-red-300 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                        >
+                          <div className="flex flex-row items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1 flex items-start gap-2">
+                              <Factory className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex min-w-0 flex-col min-[601px]:flex-row min-[601px]:flex-wrap min-[601px]:items-center gap-x-2 gap-y-1">
+                                  <span className="font-semibold text-gray-900 break-words">{s.name}</span>
+                                  {s.preferred_supplier && (
+                                    <Badge variant="success" className="text-xs w-fit">Preferred</Badge>
+                                  )}
+                                </div>
+                                <div className="mt-0.5 text-xs text-gray-500">{s.type}</div>
+                              </div>
                             </div>
-                          </td>
-                          <td className="px-3 py-3 align-middle text-sm text-gray-600 truncate" title={s.type}>
-                            {s.type}
-                          </td>
-                          <td className="px-3 py-3 align-middle text-center whitespace-nowrap">
-                            <Badge variant={getStatusColor(s.status)}>{s.status}</Badge>
-                          </td>
-                          <td className="px-3 py-3 align-middle whitespace-nowrap text-right text-sm font-bold text-blue-600 tabular-nums">
-                            {formatCurrency(sp.ytd)}
-                          </td>
-                          <td className="px-3 py-3 align-middle whitespace-nowrap text-right text-sm font-medium text-gray-900 tabular-nums">
-                            {formatCurrency(sp.lifetime)}
-                          </td>
-                          <td className="px-3 py-3 align-middle whitespace-nowrap text-right text-sm font-medium text-green-600 tabular-nums">
-                            {sp.avgOrder > 0 ? formatCurrency(sp.avgOrder) : '—'}
-                          </td>
-                        </tr>
+                            <Badge variant={getStatusColor(s.status)} className="shrink-0">
+                              {s.status}
+                            </Badge>
+                          </div>
+                          <div className="grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-3">
+                            <SpendCardMeta label="YTD">
+                              <span className="tabular-nums font-bold text-blue-600">{formatCurrency(sp.ytd)}</span>
+                            </SpendCardMeta>
+                            <SpendCardMeta label="Lifetime">
+                              <span className="tabular-nums font-medium">{formatCurrency(sp.lifetime)}</span>
+                            </SpendCardMeta>
+                            <SpendCardMeta label="Avg order">
+                              <span className="tabular-nums font-medium text-green-600">
+                                {sp.avgOrder > 0 ? formatCurrency(sp.avgOrder) : '—'}
+                              </span>
+                            </SpendCardMeta>
+                          </div>
+                        </Link>
                       );
                     })}
-                  </tbody>
-                  <tfoot>
-                    <tr className="bg-gray-100 border-t-2 border-gray-200 font-semibold text-sm">
-                      <td className="px-3 py-3 align-middle text-gray-800" colSpan={3}>
-                        Total ({tableRows.length} suppliers in view)
-                      </td>
-                      <td className="px-3 py-3 align-middle text-right text-sm text-blue-700 tabular-nums whitespace-nowrap">
-                        {formatCurrency(sumYtd)}
-                      </td>
-                      <td className="px-3 py-3 align-middle text-right text-sm text-gray-900 tabular-nums whitespace-nowrap">
-                        {formatCurrency(sumLifetime)}
-                      </td>
-                      <td className="px-3 py-3 align-middle text-right text-xs text-gray-500 font-normal tabular-nums whitespace-nowrap">
-                        {sumOrders > 0 ? (
-                          <>≈ {formatCurrency(sumLifetime / sumOrders)}</>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                  </div>
+                  <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
+                    <div className="text-sm font-semibold text-gray-800 mb-2">
+                      Total ({tableRows.length} supplier{tableRows.length !== 1 ? 's' : ''} in view)
+                    </div>
+                    <div className="grid gap-3 grid-cols-3">
+                      <SpendCardMeta label="YTD">
+                        <span className="tabular-nums font-bold text-blue-700">{formatCurrency(sumYtd)}</span>
+                      </SpendCardMeta>
+                      <SpendCardMeta label="Lifetime">
+                        <span className="tabular-nums font-semibold">{formatCurrency(sumLifetime)}</span>
+                      </SpendCardMeta>
+                      <SpendCardMeta label="Avg order">
+                        <span className="tabular-nums text-gray-600">
+                          {sumOrders > 0 ? `≈ ${formatCurrency(sumLifetime / sumOrders)}` : '—'}
+                        </span>
+                      </SpendCardMeta>
+                    </div>
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
         </div>

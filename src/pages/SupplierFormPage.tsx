@@ -221,7 +221,7 @@ export function SupplierFormPage() {
 
             <div>
               <h2 className="text-sm font-semibold text-gray-700 mb-3">Basic details</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Type</label>
                   <select
@@ -261,7 +261,7 @@ export function SupplierFormPage() {
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-red-500 focus:border-red-500"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div className="col-span-2">
                   <label className="block text-xs font-medium text-gray-600 mb-1">Email</label>
                   <input
                     type="email"
@@ -275,8 +275,8 @@ export function SupplierFormPage() {
 
             <div>
               <h2 className="text-sm font-semibold text-gray-700 mb-3">Address &amp; map pin</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
                   <label className="block text-xs font-medium text-gray-600 mb-1">Street / building</label>
                   <input
                     value={form.address}
@@ -308,7 +308,7 @@ export function SupplierFormPage() {
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-red-500 focus:border-red-500"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div className="col-span-2">
                   <label className="block text-xs font-medium text-gray-600 mb-1">Pin on map</label>
                   <CompanyMapPicker
                     searchInputId="supplier-create-map"
@@ -323,7 +323,7 @@ export function SupplierFormPage() {
 
             <div>
               <h2 className="text-sm font-semibold text-gray-700 mb-3">Terms &amp; status</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Avg delivery (days)</label>
                   <input
@@ -374,7 +374,7 @@ export function SupplierFormPage() {
                     Mark as preferred supplier
                   </label>
                 </div>
-                <div className="sm:col-span-2">
+                <div className="col-span-2">
                   <label className="block text-xs font-medium text-gray-600 mb-1">Notes</label>
                   <textarea
                     rows={3}

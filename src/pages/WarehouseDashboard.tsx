@@ -10,6 +10,7 @@ import { useInterBranchRequestPermissions } from '@/src/lib/permissions/interBra
 import {
   DashTableRowLink,
   DashHeaderLink,
+  DashQueueLink,
 } from '@/src/components/executive/executiveLinks';
 import {
   Package,
@@ -24,6 +25,7 @@ import {
   Activity,
   TrendingUp,
   TrendingDown,
+  ChevronRight,
 } from 'lucide-react';
 import {
   BarChart,
@@ -47,6 +49,9 @@ import {
 } from '@/src/lib/warehouseDashboard';
 import { finishedGoodProductHref } from '@/src/lib/productRoutes';
 import { OrderTripIdCell } from '@/src/components/orders/OrderTripIdCell';
+
+const MOBILE_CARD_GRID =
+  'space-y-2 xl:hidden max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0';
 
 function formatDateShort(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -211,7 +216,7 @@ export function WarehouseDashboard(): React.ReactElement {
         <CriticalInventoryCard inventory={bundle.criticalInventory} />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 min-[1301px]:grid-cols-3 gap-4">
         {poPerms.pageAccess && (
         <IncomingPOsCard
           rows={bundle.incomingPurchaseOrders}
@@ -261,16 +266,17 @@ function QueueTableCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
+        <div className="flex min-h-10 items-center justify-between gap-2 min-w-0">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-base">
             {props.icon}
-            {props.title}
-            {props.count > 0 && <Badge variant="warning">{props.count}</Badge>}
+            <span className="min-w-0 min-[1300px]:truncate">{props.title}</span>
+            {props.count > 0 && <Badge variant="warning" className="shrink-0">{props.count}</Badge>}
           </CardTitle>
           <DashHeaderLink
             to={props.viewAllHref}
-            className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm max-[1299px]:px-3"
           >
+            <span className="hidden max-[1299px]:inline">View all</span>
             <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
         </div>
@@ -293,20 +299,22 @@ function CriticalInventoryCard(props: {
   inventory: WarehouseManagerDashboardBundle['criticalInventory'];
 }) {
   const { inventory } = props;
+  const headerLinkClass =
+    'inline-flex items-center justify-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors no-underline whitespace-nowrap';
   return (
     <Card className="border-2 border-red-200 bg-gradient-to-r from-red-50 to-orange-50">
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-red-900">
-            <AlertTriangle className="w-5 h-5 text-red-600" />
-            Critical inventory alerts
+        <div className="flex items-center justify-between gap-3 min-[450px]:items-start">
+          <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-red-900 leading-snug min-[450px]:items-start">
+            <AlertTriangle className="w-5 h-5 shrink-0 text-red-600" />
+            <span className="min-w-0">Critical inventory alerts</span>
           </CardTitle>
-          <div className="flex items-center gap-2">
-            <DashHeaderLink to="/warehouse">
-              <Package className="w-4 h-4" /> Products
+          <div className="flex shrink-0 flex-col items-stretch gap-1.5 min-[450px]:flex-row min-[450px]:items-center">
+            <DashHeaderLink to="/warehouse" className={headerLinkClass}>
+              <Package className="w-4 h-4 shrink-0" /> Products
             </DashHeaderLink>
-            <DashHeaderLink to="/materials">
-              <Box className="w-4 h-4" /> Materials
+            <DashHeaderLink to="/materials" className={headerLinkClass}>
+              <Box className="w-4 h-4 shrink-0" /> Materials
             </DashHeaderLink>
           </div>
         </div>
@@ -401,7 +409,53 @@ function InventoryAlertTable(props: {
         <span>{props.title}</span>
         <Badge variant={props.badgeVariant}>{props.count}</Badge>
       </h3>
-      <div className="overflow-x-auto -mx-1 px-1">
+      <div className={MOBILE_CARD_GRID}>
+        {props.rows.map((row) => {
+          const statusCell = row.cells[row.cells.length - 1];
+          const dataCells = row.cells.slice(0, -1);
+          const primaryLabel = props.headers[0] ?? 'Item';
+          const detailHeaders = props.headers.slice(1, -1);
+          return (
+            <DashQueueLink
+              key={row.key}
+              to={row.href}
+              title={row.ariaLabel}
+              className="flex items-start justify-between gap-2 rounded-lg border border-gray-200 bg-white/90 p-3 shadow-sm hover:border-amber-300 hover:bg-white"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                  {primaryLabel}
+                </p>
+                <p className="font-semibold text-sm text-gray-900 break-words leading-snug mt-0.5">
+                  {String(dataCells[0] ?? '')}
+                </p>
+                {detailHeaders.length > 0 && (
+                  <dl className="mt-2.5 space-y-1.5 border-t border-gray-100 pt-2">
+                    {detailHeaders.map((label, idx) => {
+                      const cell = dataCells[idx + 1];
+                      if (!label) return null;
+                      return (
+                        <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 text-xs">
+                          <dt className="text-gray-500 leading-snug">{label}</dt>
+                          <dd className="text-gray-900 font-medium text-right leading-snug break-words min-w-0">
+                            {cell ?? '—'}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                )}
+                <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-gray-100">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Status</span>
+                  <div className="shrink-0">{statusCell}</div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-1" aria-hidden />
+            </DashQueueLink>
+          );
+        })}
+      </div>
+      <div className="hidden xl:block overflow-x-auto -mx-1 px-1">
         <table className="w-full min-w-[520px] text-sm">
           <thead>
             <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
@@ -452,7 +506,39 @@ function IncomingPOsCard(props: {
       viewAllHref="/purchase-orders"
       footer={`Total inbound value: ${formatWarehousePeso(props.totalValue)}`}
     >
-      <div className="overflow-x-auto -mx-1 px-1">
+      <div className={MOBILE_CARD_GRID}>
+        {props.rows.map((r) => (
+          <DashQueueLink
+            key={r.id}
+            to={`/purchase-orders/${r.id}`}
+            title={`${r.poNumber} — right-click or Ctrl+click to open in new tab`}
+            className="flex items-start justify-between gap-2 rounded-lg border border-gray-200 p-3 hover:border-blue-300 hover:bg-blue-50/30"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="font-mono text-xs text-gray-900 break-all">{r.poNumber}</div>
+              <div className="text-sm text-gray-800 mt-0.5 break-words">{r.supplierName ?? '—'}</div>
+              <p className="text-xs text-gray-500 mt-1">
+                Expect {formatDateShort(r.expectedDeliveryDate)}
+                {r.daysUntilExpected != null && (
+                  <span className={r.daysUntilExpected < 0 ? ' text-red-600 font-medium' : ''}>
+                    {' '}
+                    ·{' '}
+                    {r.daysUntilExpected < 0
+                      ? `${Math.abs(r.daysUntilExpected)}d overdue`
+                      : r.daysUntilExpected === 0
+                        ? 'Today'
+                        : `${r.daysUntilExpected}d`}
+                  </span>
+                )}
+              </p>
+              <p className="text-sm font-medium text-gray-900 mt-1">{formatWarehousePeso(r.totalAmount)}</p>
+              <Badge variant={statusBadgeVariant(r.status)} className="text-[10px] mt-2">{r.status}</Badge>
+            </div>
+            <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+          </DashQueueLink>
+        ))}
+      </div>
+      <div className="hidden xl:block overflow-x-auto -mx-1 px-1">
         <table className="w-full min-w-[480px] text-sm">
           <thead>
             <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
@@ -514,7 +600,53 @@ function OrdersToFulfillCard(props: { rows: OrderToFulfillRow[]; count: number }
       emptyText="No orders in the warehouse pipeline."
       viewAllHref="/warehouse"
     >
-      <div className="overflow-x-auto -mx-1 px-1">
+      <div className={MOBILE_CARD_GRID}>
+        {props.rows.map((r) => {
+          const urgencyClass =
+            r.urgency === 'overdue'
+              ? 'text-red-600 font-semibold'
+              : r.urgency === 'today' || r.urgency === 'soon'
+                ? 'text-amber-600 font-medium'
+                : 'text-gray-600';
+          return (
+            <DashQueueLink
+              key={r.id}
+              to={`/orders/${r.id}`}
+              title={`${r.orderNumber} — right-click or Ctrl+click to open in new tab`}
+              className="flex items-start justify-between gap-2 rounded-lg border border-gray-200 p-3 hover:border-emerald-300 hover:bg-emerald-50/30"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="font-mono text-xs text-gray-900 break-all">{r.orderNumber}</div>
+                <div className="text-xs text-gray-500 mt-0.5">
+                  <OrderTripIdCell tripNumber={r.tripNumber} tripId={r.tripId} />
+                </div>
+                <div className="text-sm text-gray-800 mt-1 break-words">{r.customerName}</div>
+                <div className="text-[11px] text-gray-400">
+                  {r.lineCount} line{r.lineCount === 1 ? '' : 's'} · {r.agentName ?? '—'}
+                </div>
+                <p className={`text-xs mt-1 ${urgencyClass}`}>
+                  Required {formatDateShort(r.requiredDate)}
+                  {r.daysUntilRequired != null && (
+                    <span>
+                      {' '}
+                      ·{' '}
+                      {r.daysUntilRequired < 0
+                        ? `${Math.abs(r.daysUntilRequired)}d overdue`
+                        : r.daysUntilRequired === 0
+                          ? 'today'
+                          : `${r.daysUntilRequired}d`}
+                    </span>
+                  )}
+                </p>
+                <p className="text-sm font-medium text-gray-900 mt-1">{formatWarehousePeso(r.totalAmount)}</p>
+                <Badge variant={statusBadgeVariant(r.status)} className="text-[10px] mt-2">{r.status}</Badge>
+              </div>
+              <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+            </DashQueueLink>
+          );
+        })}
+      </div>
+      <div className="hidden xl:block overflow-x-auto -mx-1 px-1">
         <table className="w-full min-w-[480px] text-sm">
           <thead>
             <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
@@ -591,7 +723,39 @@ function IBRsCard(props: { rows: IBRToFulfillRow[]; count: number }) {
       emptyText="Nothing inbound from sister branches."
       viewAllHref="/inter-branch-requests"
     >
-      <div className="overflow-x-auto -mx-1 px-1">
+      <div className={MOBILE_CARD_GRID}>
+        {props.rows.map((r) => (
+          <DashQueueLink
+            key={r.id}
+            to={`/inter-branch-requests/${r.id}`}
+            title={`${r.ibrNumber} — right-click or Ctrl+click to open in new tab`}
+            className="flex items-start justify-between gap-2 rounded-lg border border-gray-200 p-3 hover:border-violet-300 hover:bg-violet-50/30"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="font-mono text-xs text-gray-900 break-all">{r.ibrNumber}</div>
+              <div className="text-sm text-gray-800 mt-0.5 break-words">{r.requestingBranchName ?? '—'}</div>
+              <p className="text-xs text-gray-500 mt-1">
+                Depart {formatDateShort(r.scheduledDepartureDate)}
+                {r.daysUntilDeparture != null && (
+                  <span className={r.daysUntilDeparture < 0 ? ' text-red-600 font-medium' : ''}>
+                    {' '}
+                    ·{' '}
+                    {r.daysUntilDeparture < 0
+                      ? `${Math.abs(r.daysUntilDeparture)}d overdue`
+                      : r.daysUntilDeparture === 0
+                        ? 'today'
+                        : `${r.daysUntilDeparture}d`}
+                  </span>
+                )}
+              </p>
+              <p className="text-xs text-gray-600 mt-1 break-words">{r.lineKindSummary}</p>
+              <Badge variant={statusBadgeVariant(r.status)} className="text-[10px] mt-2">{r.status}</Badge>
+            </div>
+            <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+          </DashQueueLink>
+        ))}
+      </div>
+      <div className="hidden xl:block overflow-x-auto -mx-1 px-1">
         <table className="w-full min-w-[480px] text-sm">
           <thead>
             <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
@@ -661,8 +825,8 @@ function MovementsCard(props: {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 h-64 min-h-0">
+        <div className="grid grid-cols-1 min-[1301px]:grid-cols-3 gap-4">
+          <div className="min-[1301px]:col-span-2 h-64 min-h-0">
             <ResponsiveContainer width="100%" height="100%" minHeight={0}>
               <BarChart data={props.trend}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
@@ -709,53 +873,81 @@ function MovementsCard(props: {
           {props.recent.length === 0 ? (
             <p className="text-sm text-gray-500 py-4 text-center">No recent movements in your scope.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
-                    <th className="py-2 pr-3">Type</th>
-                    <th className="py-2 pr-3">Item</th>
-                    <th className="py-2 pr-3 text-right">Qty</th>
-                    <th className="py-2 pr-3">By</th>
-                    <th className="py-2 pr-3">Reason / ref</th>
-                    <th className="py-2">When</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {props.recent.map((m) => (
-                    <DashTableRowLink
-                      key={`${m.kind}-${m.id}`}
-                      to={movementHref(m)}
-                      title={`${m.itemName} — right-click or Ctrl+click to open in new tab`}
-                    >
-                      <td className="table-cell py-2 pr-3 align-middle">
-                        <Badge variant={movementBadgeVariant(m.type)} className="text-[10px]">
-                          {m.type}
-                        </Badge>
-                      </td>
-                      <td className="table-cell py-2 pr-3 align-middle text-gray-800">
-                        <div className="flex flex-col leading-tight">
-                          <span className="truncate max-w-[260px]">{m.itemName}</span>
-                          <span className="text-xs text-gray-400">{m.sku ?? '—'} · {m.kind === 'product' ? 'Product' : 'Material'}</span>
-                        </div>
-                      </td>
-                      <td className="table-cell py-2 pr-3 align-middle text-right font-medium text-gray-900">
+            <>
+              <div className={MOBILE_CARD_GRID}>
+                {props.recent.map((m) => (
+                  <DashQueueLink
+                    key={`${m.kind}-${m.id}`}
+                    to={movementHref(m)}
+                    title={`${m.itemName} — right-click or Ctrl+click to open in new tab`}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-gray-200 p-3 hover:border-purple-300 hover:bg-purple-50/30"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <Badge variant={movementBadgeVariant(m.type)} className="text-[10px]">{m.type}</Badge>
+                      <div className="font-medium text-sm text-gray-900 mt-1 break-words">{m.itemName}</div>
+                      <div className="text-xs text-gray-400">{m.sku ?? '—'} · {m.kind === 'product' ? 'Product' : 'Material'}</div>
+                      <p className="text-sm font-medium text-gray-900 mt-1">
                         {m.quantity.toLocaleString()}{m.unit ? ` ${m.unit}` : ''}
-                      </td>
-                      <td className="table-cell py-2 pr-3 align-middle text-gray-600">{m.performedBy ?? '—'}</td>
-                      <td className="table-cell py-2 pr-3 align-middle text-gray-500">
-                        <span className="block max-w-[260px] truncate" title={m.reason ?? m.reference ?? ''}>
-                          {m.reference ?? m.reason ?? '—'}
-                        </span>
-                      </td>
-                      <td className="table-cell py-2 align-middle text-gray-500 whitespace-nowrap">
-                        {formatDateShort(m.timestamp)}
-                      </td>
-                    </DashTableRowLink>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </p>
+                      <p className="text-xs text-gray-500 mt-1 break-words">
+                        {m.performedBy ?? '—'} · {formatDateShort(m.timestamp)}
+                      </p>
+                      {(m.reference ?? m.reason) && (
+                        <p className="text-xs text-gray-400 mt-0.5 break-words">{m.reference ?? m.reason}</p>
+                      )}
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+                  </DashQueueLink>
+                ))}
+              </div>
+              <div className="hidden xl:block overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                      <th className="py-2 pr-3">Type</th>
+                      <th className="py-2 pr-3">Item</th>
+                      <th className="py-2 pr-3 text-right">Qty</th>
+                      <th className="py-2 pr-3">By</th>
+                      <th className="py-2 pr-3">Reason / ref</th>
+                      <th className="py-2">When</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {props.recent.map((m) => (
+                      <DashTableRowLink
+                        key={`${m.kind}-${m.id}`}
+                        to={movementHref(m)}
+                        title={`${m.itemName} — right-click or Ctrl+click to open in new tab`}
+                      >
+                        <td className="table-cell py-2 pr-3 align-middle">
+                          <Badge variant={movementBadgeVariant(m.type)} className="text-[10px]">
+                            {m.type}
+                          </Badge>
+                        </td>
+                        <td className="table-cell py-2 pr-3 align-middle text-gray-800">
+                          <div className="flex flex-col leading-tight">
+                            <span className="truncate max-w-[260px]">{m.itemName}</span>
+                            <span className="text-xs text-gray-400">{m.sku ?? '—'} · {m.kind === 'product' ? 'Product' : 'Material'}</span>
+                          </div>
+                        </td>
+                        <td className="table-cell py-2 pr-3 align-middle text-right font-medium text-gray-900">
+                          {m.quantity.toLocaleString()}{m.unit ? ` ${m.unit}` : ''}
+                        </td>
+                        <td className="table-cell py-2 pr-3 align-middle text-gray-600">{m.performedBy ?? '—'}</td>
+                        <td className="table-cell py-2 pr-3 align-middle text-gray-500">
+                          <span className="block max-w-[260px] truncate" title={m.reason ?? m.reference ?? ''}>
+                            {m.reference ?? m.reason ?? '—'}
+                          </span>
+                        </td>
+                        <td className="table-cell py-2 align-middle text-gray-500 whitespace-nowrap">
+                          {formatDateShort(m.timestamp)}
+                        </td>
+                      </DashTableRowLink>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </CardContent>

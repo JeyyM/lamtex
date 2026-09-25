@@ -424,9 +424,9 @@ export const RoutePlanningView: React.FC<RoutePlanningViewProps> = ({
         <h2 className="text-xl font-bold text-gray-900">Route Planning & Load Building</h2>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Panel - Order Selection */}
-        <div className="lg:col-span-2 space-y-4">
+      <div className="grid grid-cols-1 min-[1201px]:grid-cols-3 gap-6">
+        {/* Map + available orders (below sidebar at ≤1200px) */}
+        <div className="order-2 min-[1201px]:order-1 min-[1201px]:col-span-2 space-y-4">
           <Card>
             <CardContent className="space-y-3 p-4">
               <RoutePlanningMap
@@ -482,9 +482,9 @@ export const RoutePlanningView: React.FC<RoutePlanningViewProps> = ({
           {/* Available Orders */}
           <Card>
             <CardHeader>
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex flex-col gap-4 min-[1401px]:flex-row min-[1401px]:items-start min-[1401px]:justify-between">
                 <div className="min-w-0 space-y-1">
-                  <CardTitle className="text-base sm:text-lg">
+                  <CardTitle className="text-base min-[1401px]:text-lg">
                     Available Orders ({ordersLoading ? '…' : filteredAndSortedOrders.length})
                   </CardTitle>
                   <p className="text-sm font-medium text-gray-600">
@@ -492,10 +492,10 @@ export const RoutePlanningView: React.FC<RoutePlanningViewProps> = ({
                   </p>
                 </div>
                 <div
-                  className="flex w-full flex-row flex-wrap items-end gap-3 sm:w-auto sm:justify-end sm:gap-4"
+                  className="flex w-full flex-row flex-wrap items-end gap-3 min-[1401px]:w-auto min-[1401px]:justify-end min-[1401px]:gap-4"
                   aria-label="Order list controls"
                 >
-                  <div className="flex min-w-0 flex-1 flex-col gap-1 sm:w-56 sm:flex-none">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1 min-[1401px]:w-56 min-[1401px]:flex-none">
                     <label htmlFor="lamtex-route-urgency-filter" className="text-xs font-medium text-gray-600">
                       Filter by
                     </label>
@@ -512,7 +512,7 @@ export const RoutePlanningView: React.FC<RoutePlanningViewProps> = ({
                       <option value="Low">Low</option>
                     </select>
                   </div>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1 sm:w-56 sm:flex-none">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1 min-[1401px]:w-56 min-[1401px]:flex-none">
                     <label htmlFor="lamtex-route-sort" className="text-xs font-medium text-gray-600">
                       Order by
                     </label>
@@ -590,7 +590,7 @@ export const RoutePlanningView: React.FC<RoutePlanningViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-4 gap-3 text-sm">
+                      <div className="grid grid-cols-2 min-[1401px]:grid-cols-4 gap-3 text-sm">
                         <div>
                           <span className="text-gray-500 flex items-center gap-1">
                             <MapPin className="w-3 h-3" />
@@ -637,10 +637,11 @@ export const RoutePlanningView: React.FC<RoutePlanningViewProps> = ({
           </Card>
         </div>
 
-        {/* Right Panel - Trip Summary */}
-        <div className="space-y-4">
+        {/* Truck, load summary, actions — full width above map at ≤1200px */}
+        <div className="order-1 min-[1201px]:order-2 space-y-4">
+          <div className="grid grid-cols-2 gap-4 max-[500px]:grid-cols-1 min-[1201px]:grid-cols-1 items-start">
           {/* Vehicle Selection */}
-          <Card>
+          <Card className="min-w-0 h-full">
             <CardHeader>
               <CardTitle>Select Truck & Check Date</CardTitle>
             </CardHeader>
@@ -746,7 +747,7 @@ export const RoutePlanningView: React.FC<RoutePlanningViewProps> = ({
           </Card>
 
           {/* Load Summary */}
-          <Card>
+          <Card className="min-w-0 h-full">
             <CardHeader>
               <CardTitle>Load Summary</CardTitle>
             </CardHeader>
@@ -869,6 +870,7 @@ export const RoutePlanningView: React.FC<RoutePlanningViewProps> = ({
               </div>
             </CardContent>
           </Card>
+          </div>
 
           {/* Action Buttons */}
           <div className="space-y-2">

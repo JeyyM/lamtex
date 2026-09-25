@@ -451,10 +451,10 @@ export function SettingsCompanyLocationsTab({ addAuditLog }: SettingsCompanyLoca
                 return (
                   <div
                     key={a.id}
-                    className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 rounded-lg border border-gray-200 bg-white p-4"
+                    className="flex flex-col min-[1200px]:flex-row min-[1200px]:items-start min-[1200px]:justify-between gap-3 rounded-lg border border-gray-200 bg-white p-4"
                   >
-                    <div className="flex flex-col sm:flex-row gap-3 min-w-0 flex-1">
-                      <div className="flex gap-3 min-w-0">
+                    <div className="flex items-start justify-between gap-3 min-w-0 flex-1 min-[1200px]:contents">
+                      <div className="flex gap-3 min-w-0 flex-1">
                         <div className={`p-2 rounded-lg shrink-0 self-start ${tc.wrap}`}>
                           <MapPin className={`w-5 h-5 ${tc.icon}`} />
                         </div>
@@ -488,44 +488,44 @@ export function SettingsCompanyLocationsTab({ addAuditLog }: SettingsCompanyLoca
                           )}
                         </div>
                       </div>
-                      {a.latitude != null &&
-                      a.longitude != null &&
-                      Number.isFinite(Number(a.latitude)) &&
-                      Number.isFinite(Number(a.longitude)) ? (
-                        <div className="w-full sm:w-56 sm:shrink-0 rounded-lg border border-gray-200 overflow-hidden bg-gray-50">
-                          <GoogleMapEmbed
-                            title={`Map: ${a.label ?? 'Location'}`}
-                            lat={Number(a.latitude)}
-                            lng={Number(a.longitude)}
-                            zoom={16}
-                            className="!h-36 w-full !border-0 rounded-lg"
-                          />
-                        </div>
-                      ) : null}
+                      <div className="flex gap-2 shrink-0 min-[1200px]:order-last">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={!!savingKey || !!editing}
+                          onClick={() => g.settingsId && startEdit(g.branchId, g.settingsId, a)}
+                        >
+                          <Edit2 className="w-4 h-4 mr-1" />
+                          Edit
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="text-red-600"
+                          disabled={!!savingKey || !!editing}
+                          onClick={() => g.settingsId && removeAddress(g.branchId, g.settingsId, a.id, a.label ?? '')}
+                        >
+                          <Trash2 className="w-4 h-4 mr-1" />
+                          Delete
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex gap-2 shrink-0">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={!!savingKey || !!editing}
-                        onClick={() => g.settingsId && startEdit(g.branchId, g.settingsId, a)}
-                      >
-                        <Edit2 className="w-4 h-4 mr-1" />
-                        Edit
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="text-red-600"
-                        disabled={!!savingKey || !!editing}
-                        onClick={() => g.settingsId && removeAddress(g.branchId, g.settingsId, a.id, a.label ?? '')}
-                      >
-                        <Trash2 className="w-4 h-4 mr-1" />
-                        Delete
-                      </Button>
-                    </div>
+                    {a.latitude != null &&
+                    a.longitude != null &&
+                    Number.isFinite(Number(a.latitude)) &&
+                    Number.isFinite(Number(a.longitude)) ? (
+                      <div className="w-full min-[1200px]:w-56 min-[1200px]:shrink-0 rounded-lg border border-gray-200 overflow-hidden bg-gray-50">
+                        <GoogleMapEmbed
+                          title={`Map: ${a.label ?? 'Location'}`}
+                          lat={Number(a.latitude)}
+                          lng={Number(a.longitude)}
+                          zoom={16}
+                          className="!h-36 w-full !border-0 rounded-lg"
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}

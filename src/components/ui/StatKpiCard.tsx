@@ -86,9 +86,13 @@ export function statKpiToneAt(index: number): StatKpiTone {
   return STAT_KPI_TONES[index % STAT_KPI_TONES.length];
 }
 
+/** Product catalog KPI grid: 1 → 2 cols, then 4 cols at lg (no 3-column step). */
+export const STAT_KPI_GRID_CLASS =
+  'grid grid-cols-1 min-[450px]:grid-cols-2 lg:grid-cols-4 gap-2 min-[450px]:gap-3 sm:gap-4';
+
 export interface StatKpiCardProps {
   label: string;
-  value: string;
+  value: React.ReactNode;
   sub?: React.ReactNode;
   icon: React.ReactNode;
   tone?: StatKpiTone;
@@ -102,12 +106,14 @@ export function StatKpiCard(props: StatKpiCardProps): React.ReactElement {
   const tone = props.tone ?? 'blue';
   const styles = TONE_STYLES[tone];
 
+  const valueText = props.loading ? '…' : props.value;
+
   return (
     <Card
       className={cn(
-        'overflow-hidden transition-shadow',
+        'min-w-0 overflow-hidden rounded-xl shadow-sm transition-shadow',
         styles.card,
-        clickable && 'cursor-pointer hover:shadow-md',
+        clickable && 'cursor-pointer hover:shadow-md min-[450px]:hover:scale-[1.01]',
         props.className,
       )}
       onClick={props.onClick}
@@ -124,22 +130,40 @@ export function StatKpiCard(props: StatKpiCardProps): React.ReactElement {
           : undefined
       }
     >
-      <CardContent className="p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-3">
+      <CardContent className="p-2.5 min-[450px]:p-3 sm:p-4">
+        <div className="flex min-[450px]:hidden items-center gap-2 min-w-0">
+          <div
+            className={cn(
+              'p-2 rounded-lg shrink-0 [&>svg]:w-4 [&>svg]:h-4',
+              styles.icon,
+            )}
+          >
+            {props.icon}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className={cn('text-xs font-semibold truncate', styles.label)}>{props.label}</p>
+            {props.sub != null && props.sub !== '' && (
+              <div className="text-[10px] leading-snug text-gray-500 truncate">{props.sub}</div>
+            )}
+          </div>
+          <div className="text-base font-bold tabular-nums text-gray-900 shrink-0">{valueText}</div>
+        </div>
+
+        <div className="hidden min-[450px]:flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p
               className={cn(
-                'text-[11px] sm:text-xs uppercase tracking-wider font-semibold',
+                'text-xs uppercase tracking-wider font-semibold leading-tight',
                 styles.label,
               )}
             >
               {props.label}
             </p>
-            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1 truncate">
-              {props.loading ? '…' : props.value}
-            </p>
+            <div className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 mt-1 break-words">
+              {valueText}
+            </div>
             {props.sub != null && props.sub !== '' && (
-              <div className="text-xs text-gray-500 mt-1.5">{props.sub}</div>
+              <div className="text-xs text-gray-500 mt-1.5 line-clamp-2">{props.sub}</div>
             )}
           </div>
           <div

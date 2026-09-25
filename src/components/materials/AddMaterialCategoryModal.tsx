@@ -147,8 +147,8 @@ const AddMaterialCategoryModal: React.FC<AddMaterialCategoryModalProps> = ({
 
   return (
     <>
-      <PortalModalOverlay open={isOpen} onClose={handleClose} zIndex={50} mobileBottomSheet>
-        <div className="bg-white w-full h-full md:h-auto md:rounded-xl md:max-w-2xl md:w-full md:max-h-[90vh] flex flex-col shadow-xl">
+      <PortalModalOverlay open={isOpen} onClose={handleClose} zIndex={50}>
+        <div className="bg-white mx-auto w-full max-w-2xl rounded-xl max-h-[90vh] overflow-hidden flex flex-col shadow-xl">
           {/* Header */}
           <div className="p-4 md:p-6 border-b border-gray-200">
             <div className="flex items-center justify-between gap-4">

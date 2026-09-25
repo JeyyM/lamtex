@@ -661,7 +661,7 @@ export function SupplierDetailPage() {
                 <Badge variant={getRiskColor(supplier.risk_level)}>{supplier.risk_level} Risk</Badge>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-4">
                 {[
                   { icon: <User className="w-4 h-4 text-gray-400" />, label: 'Contact Person', value: supplier.contact_person },
                   { icon: <Phone className="w-4 h-4 text-gray-400" />, label: 'Phone', value: supplier.phone },
@@ -669,11 +669,11 @@ export function SupplierDetailPage() {
                   { icon: <Clock className="w-4 h-4 text-gray-400" />, label: 'Avg Delivery', value: supplier.payment_terms ? `${supplier.payment_terms.replace(/[^0-9]/g, '')} days` : '—' },
                   { icon: <Calendar className="w-4 h-4 text-gray-400" />, label: 'Member Since', value: supplier.account_since ?? '—' },
                 ].map(item => (
-                  <div key={item.label} className="flex items-start gap-2">
+                  <div key={item.label} className="flex min-w-0 items-start gap-2">
                     {item.icon}
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-xs text-gray-500">{item.label}</div>
-                      <div className="text-sm text-gray-900">{item.value ?? '—'}</div>
+                      <div className="text-sm text-gray-900 break-words">{item.value ?? '—'}</div>
                     </div>
                   </div>
                 ))}
@@ -969,7 +969,7 @@ export function SupplierDetailPage() {
             <>
               <div>
                 <h2 className="text-sm font-semibold text-gray-700 mb-3">Basic Details</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-gray-600 mb-1">Type</label>
                     <select
@@ -1454,10 +1454,9 @@ export function SupplierDetailPage() {
       <PortalModalOverlay
         open={exportPeriodModalOpen}
         onClose={() => setExportPeriodModalOpen(false)}
-        mobileBottomSheet
       >
           <div
-            className="bg-white w-full sm:max-w-lg sm:rounded-xl shadow-xl max-h-[90vh] overflow-y-auto"
+            className="bg-white w-full max-w-lg rounded-xl shadow-xl max-h-[90vh] overflow-y-auto"
             role="dialog"
             aria-modal="true"
             aria-labelledby="supplier-export-period-modal-title"

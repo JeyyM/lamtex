@@ -302,6 +302,40 @@ function formatPesoCompact(value: number | null | undefined): string {
   return `₱${value.toLocaleString()}`;
 }
 
+function PortfolioCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
+function customerPortfolioStatusVariant(
+  status: string | null,
+): 'success' | 'warning' | 'neutral' | 'danger' | 'default' {
+  const s = (status ?? '').toLowerCase();
+  if (s === 'active') return 'success';
+  if (s === 'at-risk' || s === 'atrisk' || s === 'warning') return 'warning';
+  if (s === 'dormant' || s === 'inactive') return 'neutral';
+  if (s === 'overdue' || s === 'blocked') return 'danger';
+  return 'default';
+}
+
+function customerTypePillClass(type: string): string {
+  const t = type.toLowerCase();
+  if (t === 'office') return 'bg-blue-100 text-blue-700 border border-blue-200';
+  if (t === 'personal') return 'bg-amber-100 text-amber-800 border border-amber-200';
+  return 'bg-gray-100 text-gray-700 border border-gray-200';
+}
+
+function formatPortfolioDate(iso: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-PH', { dateStyle: 'medium' });
+}
+
 function formatPesoOptionalHidden(value: number | null | undefined, revealed: boolean): string {
   if (value == null || !Number.isFinite(value)) return '—';
   if (!revealed) return '₱ ••••••';
@@ -472,6 +506,15 @@ function orderPaymentStatusVariant(status: string): 'success' | 'warning' | 'inf
   }
 }
 
+function agentOrderStatusVariant(status: string): 'success' | 'warning' | 'info' | 'danger' | 'neutral' {
+  const s = status.toLowerCase();
+  if (s === 'completed' || s === 'delivered' || s === 'fulfilled') return 'success';
+  if (s === 'loading' || s === 'in transit' || s === 'scheduled') return 'info';
+  if (s === 'pending' || s === 'partially fulfilled') return 'warning';
+  if (s === 'cancelled' || s === 'canceled') return 'danger';
+  return 'neutral';
+}
+
 function productionRequestStatusVariant(status: string): 'success' | 'warning' | 'info' | 'danger' | 'neutral' | 'default' {
   if (status === 'Completed') return 'success';
   if (status === 'Cancelled' || status === 'Rejected') return 'danger';
@@ -598,8 +641,12 @@ function performanceSection(emp: EmployeePerfRow) {
     );
   }
 
+  const gridClass = isSalesAgent(emp)
+    ? 'grid grid-cols-2 max-[550px]:grid-cols-1 min-[1200px]:grid-cols-4 gap-4'
+    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4';
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className={gridClass}>
       {cells.map(({ label, value }) => (
         <div key={label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">{label}</p>
@@ -888,6 +935,11 @@ export default function EmployeeDetailPage() {
   const [agentOrdersLoading, setAgentOrdersLoading] = useState(false);
   const [agentOrdersError, setAgentOrdersError] = useState<string | null>(null);
   const [agentOrdersPage, setAgentOrdersPage] = useState(1);
+  const [assignedCustomerSearch, setAssignedCustomerSearch] = useState('');
+  const [assignedCustomerSortKey, setAssignedCustomerSortKey] = useState('customer');
+  const [assignedCustomerSortDir, setAssignedCustomerSortDir] = useState<'asc' | 'desc'>('asc');
+  const [assignedCustomerTypeFilter, setAssignedCustomerTypeFilter] = useState('');
+  const [assignedCustomerStatusFilter, setAssignedCustomerStatusFilter] = useState('');
   const [agentOrdersSearch, setAgentOrdersSearch] = useState('');
   const [agentOrdersSortKey, setAgentOrdersSortKey] = useState<AgentOrdersSortKey>('orderDate');
   const [agentOrdersSortDir, setAgentOrdersSortDir] = useState<'asc' | 'desc'>('desc');
@@ -1381,6 +1433,84 @@ export default function EmployeeDetailPage() {
 
   const RoleIcon = useMemo(() => getRoleIcon(employee?.role ?? null), [employee?.role]);
 
+  const assignedCustomers = profile?.customerPortfolio ?? [];
+  const distinctAssignedCustomerTypes = useMemo(
+    () => [...new Set(assignedCustomers.map((r) => r.clientType).filter((v): v is string => Boolean(v)))].sort(),
+    [assignedCustomers],
+  );
+  const distinctAssignedCustomerStatuses = useMemo(
+    () => [...new Set(assignedCustomers.map((r) => r.status).filter((v): v is string => Boolean(v)))].sort(),
+    [assignedCustomers],
+  );
+  const filteredAssignedCustomers = useMemo(() => {
+    const q = assignedCustomerSearch.trim().toLowerCase();
+    const rows = assignedCustomers.filter((row) => {
+      if (assignedCustomerTypeFilter && (row.clientType ?? '') !== assignedCustomerTypeFilter) return false;
+      if (assignedCustomerStatusFilter && (row.status ?? '') !== assignedCustomerStatusFilter) return false;
+      if (!q) return true;
+      return [
+        row.displayName,
+        row.company,
+        row.email,
+        row.phone,
+        row.city,
+        row.province,
+        row.clientType,
+        row.status,
+      ].some((v) => v?.toLowerCase().includes(q));
+    });
+    return [...rows].sort((a, b) => {
+      let av: string | number;
+      let bv: string | number;
+      switch (assignedCustomerSortKey) {
+        case 'type':
+          av = (a.clientType ?? '').toLowerCase();
+          bv = (b.clientType ?? '').toLowerCase();
+          break;
+        case 'location':
+          av = [a.city, a.province].filter(Boolean).join(', ').toLowerCase();
+          bv = [b.city, b.province].filter(Boolean).join(', ').toLowerCase();
+          break;
+        case 'status':
+          av = (a.status ?? '').toLowerCase();
+          bv = (b.status ?? '').toLowerCase();
+          break;
+        case 'orders':
+          av = a.orderCount;
+          bv = b.orderCount;
+          break;
+        case 'revenue':
+          av = a.revenue;
+          bv = b.revenue;
+          break;
+        case 'lastOrder':
+          av = a.lastOrderDate ?? '';
+          bv = b.lastOrderDate ?? '';
+          break;
+        default:
+          av = (a.displayName ?? '').toLowerCase();
+          bv = (b.displayName ?? '').toLowerCase();
+      }
+      if (typeof av === 'number' && typeof bv === 'number') {
+        const cmp = assignedCustomerSortDir === 'asc' ? av - bv : bv - av;
+        if (cmp !== 0) return cmp;
+        return (a.displayName ?? '').localeCompare(b.displayName ?? '');
+      }
+      const as = String(av);
+      const bs = String(bv);
+      if (as < bs) return assignedCustomerSortDir === 'asc' ? -1 : 1;
+      if (as > bs) return assignedCustomerSortDir === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [
+    assignedCustomers,
+    assignedCustomerSearch,
+    assignedCustomerSortKey,
+    assignedCustomerSortDir,
+    assignedCustomerTypeFilter,
+    assignedCustomerStatusFilter,
+  ]);
+
   const activityFeed = profile?.activityFeed ?? [];
   const activityTotalPages = Math.max(1, Math.ceil(activityFeed.length / ACTIVITY_PAGE_SIZE));
   const safeActivityPage = Math.min(Math.max(1, activityPage), activityTotalPages);
@@ -1505,22 +1635,6 @@ export default function EmployeeDetailPage() {
       ),
     [sortedAgentOrders, safeAgentOrdersPage],
   );
-
-  const handleAgentOrdersSort = (key: AgentOrdersSortKey) => {
-    if (agentOrdersSortKey === key) {
-      setAgentOrdersSortDir(d => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setAgentOrdersSortKey(key);
-      setAgentOrdersSortDir('asc');
-    }
-  };
-
-  const agentOrdersSortIcon = (col: AgentOrdersSortKey) => {
-    if (agentOrdersSortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-40" />;
-    return agentOrdersSortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-blue-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-blue-600" />;
-  };
 
   const openAgentOrdersPeriodModal = () => {
     setDraftAgentOrdersPeriodKind(agentOrdersPeriodKind);
@@ -2003,6 +2117,11 @@ export default function EmployeeDetailPage() {
   ]);
 
   useEffect(() => {
+    setAssignedCustomerSearch('');
+    setAssignedCustomerSortKey('customer');
+    setAssignedCustomerSortDir('asc');
+    setAssignedCustomerTypeFilter('');
+    setAssignedCustomerStatusFilter('');
     setAgentOrdersSearch('');
     setAgentOrdersStatusFilter('');
     setAgentOrdersPaymentFilter('');
@@ -3329,26 +3448,26 @@ export default function EmployeeDetailPage() {
                 )}
               </div>
               {!editOverview ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-5 text-sm">
-                  <div className="space-y-5">
+                <div className="grid grid-cols-3 max-[450px]:grid-cols-1 gap-x-4 sm:gap-x-10 gap-y-5 text-sm">
+                  <div className="col-span-2 max-[450px]:col-span-1 min-w-0 space-y-5">
                     {overviewField('Date of Birth', dobDisplay)}
                     {overviewField('Civil Status', per?.civil_status)}
                     {overviewField('Religion', per?.religion)}
                     {overviewField('Job title', p.employment?.position)}
                   </div>
-                  <div className="space-y-5">
+                  <div className="col-span-1 min-w-0 space-y-5">
                     {overviewField('Gender', per?.gender)}
                     {overviewField('Nationality', per?.nationality)}
                     {overviewField('Blood Type', per?.blood_type)}
                   </div>
-                  <div className="md:col-span-2">
+                  <div className="col-span-3 max-[450px]:col-span-1">
                     {dashboardRolesOverviewField(employeeDashboardRoles, employeePrimaryDashboardRole)}
                   </div>
                 </div>
               ) : (
                 <div className="space-y-5 text-sm">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-4">
-                  <div className="space-y-3">
+                  <div className="grid grid-cols-3 max-[450px]:grid-cols-1 gap-x-4 sm:gap-x-10 gap-y-4">
+                  <div className="col-span-2 max-[450px]:col-span-1 min-w-0 space-y-3">
                     <div>
                       <label className="block text-sm text-gray-500 mb-1">Date of birth</label>
                       <input
@@ -3382,7 +3501,7 @@ export default function EmployeeDetailPage() {
                       />
                     </div>
                   </div>
-                  <div className="space-y-3">
+                  <div className="col-span-1 min-w-0 space-y-3">
                     <div>
                       <label className="block text-sm text-gray-500 mb-1">Gender</label>
                       <select
@@ -3565,14 +3684,14 @@ export default function EmployeeDetailPage() {
                 )}
               </div>
               {!editContact ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-6">
+                <div className="grid grid-cols-2 max-[550px]:grid-cols-1 gap-x-4 sm:gap-x-8 gap-y-6 min-w-0">
                   {contactInfoCell('Primary Phone', primaryPhone, <Phone className="w-4 h-4" />)}
                   {contactInfoCell('Secondary Phone', c?.secondary_phone, <Phone className="w-4 h-4" />)}
                   {contactInfoCell('Personal Email', c?.personal_email, <Mail className="w-4 h-4" />)}
                   {contactInfoCell('Work Email', workEmail, <Mail className="w-4 h-4" />)}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
+                <div className="grid grid-cols-2 max-[550px]:grid-cols-1 gap-x-4 sm:gap-x-8 gap-y-4 min-w-0">
                   {(
                     [
                       ['Primary phone', ctPrimary, setCtPrimary],
@@ -3590,10 +3709,11 @@ export default function EmployeeDetailPage() {
               )}
             </div>
 
-            <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            <div className="grid grid-cols-2 max-[450px]:grid-cols-1 gap-4 sm:gap-6 items-start min-w-0">
+            <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6 shadow-sm min-w-0">
               <h2 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-blue-600" aria-hidden />
-                Address
+                <MapPin className="w-5 h-5 text-blue-600 shrink-0" aria-hidden />
+                <span className="min-w-0">Address</span>
               </h2>
               {!editContact ? (
                 displayAddresses.length === 0 ? (
@@ -3685,10 +3805,10 @@ export default function EmployeeDetailPage() {
               )}
             </div>
 
-            <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6 shadow-sm min-w-0">
               <h2 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
-                <AlertCircle className="w-5 h-5 text-red-500" aria-hidden />
-                Emergency Contact
+                <AlertCircle className="w-5 h-5 text-red-500 shrink-0" aria-hidden />
+                <span className="min-w-0">Emergency Contact</span>
               </h2>
               {!editContact ? (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
@@ -3727,6 +3847,7 @@ export default function EmployeeDetailPage() {
                   </div>
                 </div>
               )}
+            </div>
             </div>
           </div>
         );
@@ -4587,62 +4708,147 @@ export default function EmployeeDetailPage() {
       case 'customers':
         return (
           <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-gray-100">
-              <h2 className="text-lg font-semibold text-gray-900">Assigned customers</h2>
+            <div className="p-4 border-b border-gray-100 space-y-4">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">Assigned customers</h2>
+                <p className="text-xs text-gray-500 font-normal mt-1">
+                  {assignedCustomers.length === 0
+                    ? 'No customers linked to this employee.'
+                    : `${filteredAssignedCustomers.length} of ${assignedCustomers.length} customer${assignedCustomers.length !== 1 ? 's' : ''}`}
+                </p>
+              </div>
+              {assignedCustomers.length > 0 ? (
+                <div className="flex flex-col gap-3">
+                  <div className="relative min-w-0 w-full">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                      placeholder="Search by name, contact, or location"
+                      value={assignedCustomerSearch}
+                      onChange={(e) => setAssignedCustomerSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                      <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                      <select
+                        aria-label="Sort assigned customers by"
+                        value={assignedCustomerSortKey}
+                        onChange={(e) => setAssignedCustomerSortKey(e.target.value)}
+                        className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="customer">Customer</option>
+                        <option value="type">Type</option>
+                        <option value="location">Location</option>
+                        <option value="status">Status</option>
+                        <option value="orders">Orders</option>
+                        <option value="revenue">Revenue</option>
+                        <option value="lastOrder">Last order</option>
+                      </select>
+                    </div>
+                    <select
+                      aria-label="Sort direction"
+                      value={assignedCustomerSortDir}
+                      onChange={(e) => setAssignedCustomerSortDir(e.target.value as 'asc' | 'desc')}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="asc">Ascending</option>
+                      <option value="desc">Descending</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <select
+                      aria-label="Filter by customer type"
+                      value={assignedCustomerTypeFilter}
+                      onChange={(e) => setAssignedCustomerTypeFilter(e.target.value)}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">All types</option>
+                      {distinctAssignedCustomerTypes.map((type) => (
+                        <option key={type} value={type}>{type}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Filter by customer status"
+                      value={assignedCustomerStatusFilter}
+                      onChange={(e) => setAssignedCustomerStatusFilter(e.target.value)}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">All statuses</option>
+                      {distinctAssignedCustomerStatuses.map((status) => (
+                        <option key={status} value={status}>{status}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ) : null}
             </div>
-            {p.customerPortfolio.length === 0 ? (
+            {assignedCustomers.length === 0 ? (
               <p className="p-6 text-sm text-gray-500">No customers linked to this employee.</p>
+            ) : filteredAssignedCustomers.length === 0 ? (
+              <p className="p-6 text-sm text-gray-500">No customers match your search or filters.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-gray-50 text-left text-gray-600">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Customer</th>
-                      <th className="px-4 py-3 font-medium">Type</th>
-                      <th className="px-4 py-3 font-medium">Location</th>
-                      <th className="px-4 py-3 font-medium">Status</th>
-                      <th className="px-4 py-3 font-medium text-right">Orders</th>
-                      <th className="px-4 py-3 font-medium text-right">Revenue</th>
-                      <th className="px-4 py-3 font-medium">Last order</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {p.customerPortfolio.map((row) => (
-                      <tr key={row.rowKey} className="hover:bg-gray-50/80">
-                        <td className="px-4 py-3">
-                          {row.customerId ? (
-                            <Link
-                              to={`/customers/${row.customerId}`}
-                              className="font-medium text-blue-600 hover:text-blue-800 hover:underline"
-                            >
-                              {row.displayName}
-                            </Link>
-                          ) : (
-                            <p className="font-medium text-gray-900">{row.displayName}</p>
-                          )}
-                          {row.company && row.company !== row.displayName ? (
-                            <p className="text-xs text-gray-500">{row.company}</p>
-                          ) : null}
-                          <p className="text-xs text-gray-500">{row.email || row.phone || ''}</p>
-                        </td>
-                        <td className="px-4 py-3 text-gray-700">
-                          {row.clientType ? row.clientType : '—'}
-                        </td>
-                        <td className="px-4 py-3 text-gray-700">
-                          {[row.city, row.province].filter(Boolean).join(', ') || '—'}
-                        </td>
-                        <td className="px-4 py-3">{row.status ?? '—'}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{row.orderCount}</td>
-                        <td className="px-4 py-3 text-right tabular-nums font-medium">{formatPeso(row.revenue)}</td>
-                        <td className="px-4 py-3 text-gray-700">
-                          {row.lastOrderDate
-                            ? new Date(row.lastOrderDate).toLocaleDateString('en-PH', { dateStyle: 'medium' })
-                            : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="p-4 space-y-3">
+                {filteredAssignedCustomers.map((row) => {
+                  const location = [row.city, row.province].filter(Boolean).join(', ') || '—';
+                  const contact = [row.email, row.phone].filter(Boolean).join(' · ');
+                  return (
+                    <div
+                      key={row.rowKey}
+                      className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm"
+                    >
+                      {row.customerId ? (
+                        <Link
+                          to={`/customers/${row.customerId}`}
+                          aria-label={`Open customer ${row.displayName}`}
+                          className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                        />
+                      ) : null}
+                      <div className="flex flex-row items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="relative z-0 pointer-events-none flex items-start gap-2 min-w-0">
+                            <Building2 className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex min-w-0 flex-col min-[601px]:flex-row min-[601px]:flex-wrap min-[601px]:items-center gap-x-2 gap-y-1">
+                                <span className="font-semibold text-gray-900 break-words">{row.displayName}</span>
+                                {row.clientType ? (
+                                  <span className={`inline-flex w-fit px-2.5 py-0.5 rounded-full text-xs font-semibold leading-tight ${customerTypePillClass(row.clientType)}`}>
+                                    {row.clientType}
+                                  </span>
+                                ) : null}
+                              </div>
+                              {row.company && row.company !== row.displayName ? (
+                                <p className="mt-0.5 text-xs text-gray-500 truncate">{row.company}</p>
+                              ) : null}
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500">
+                                {contact ? <span className="truncate">{contact}</span> : null}
+                                {contact ? <span aria-hidden className="text-gray-300">·</span> : null}
+                                <span className="truncate">{location}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <Badge
+                          variant={customerPortfolioStatusVariant(row.status)}
+                          className="shrink-0 relative z-[1] pointer-events-none"
+                        >
+                          {row.status ?? '—'}
+                        </Badge>
+                      </div>
+                      <div className="relative z-0 pointer-events-none grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-3">
+                        <PortfolioCardMeta label="Orders">
+                          <span className="tabular-nums font-medium">{row.orderCount}</span>
+                        </PortfolioCardMeta>
+                        <PortfolioCardMeta label="Revenue">
+                          <span className="tabular-nums font-medium">{formatPesoCompact(row.revenue)}</span>
+                        </PortfolioCardMeta>
+                        <PortfolioCardMeta label="Last order">
+                          <span className="tabular-nums">{formatPortfolioDate(row.lastOrderDate)}</span>
+                        </PortfolioCardMeta>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -4651,10 +4857,10 @@ export default function EmployeeDetailPage() {
       case 'orders':
         return (
           <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-gray-100 space-y-3">
+            <div className="p-4 border-b border-gray-100 space-y-4">
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">Orders created</h2>
-                <p className="text-sm text-gray-500 mt-1">
+                <p className="text-xs text-gray-500 font-normal mt-1">
                   {agentOrdersLoading
                     ? 'Loading orders…'
                     : agentOrders.length === 0
@@ -4665,31 +4871,88 @@ export default function EmployeeDetailPage() {
                 </p>
               </div>
               {!agentOrdersLoading && agentOrders.length > 0 && (
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <div className="relative flex-1 min-w-0 max-w-md">
-                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                    <input
-                      className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                      placeholder="Search by order # or customer"
-                      value={agentOrdersSearch}
-                      onChange={e => setAgentOrdersSearch(e.target.value)}
-                    />
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                        placeholder="Search by order # or customer"
+                        value={agentOrdersSearch}
+                        onChange={e => setAgentOrdersSearch(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-2 h-9 border-gray-300 bg-white min-w-[9.5rem] max-w-[14rem] justify-start shrink-0"
+                      aria-haspopup="dialog"
+                      aria-expanded={agentOrdersPeriodModalOpen}
+                      aria-label="Choose order period"
+                      onClick={openAgentOrdersPeriodModal}
+                    >
+                      <CalendarRange className="w-4 h-4 shrink-0 text-gray-600" aria-hidden />
+                      <span className="truncate text-left text-sm font-normal">
+                        {periodTriggerLabel(agentOrdersPeriodKind, agentOrdersCustomStart, agentOrdersCustomEnd)}
+                      </span>
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="gap-2 h-9 border-gray-300 bg-white min-w-[9.5rem] max-w-[14rem] justify-start shrink-0"
-                    aria-haspopup="dialog"
-                    aria-expanded={agentOrdersPeriodModalOpen}
-                    aria-label="Choose order period"
-                    onClick={openAgentOrdersPeriodModal}
-                  >
-                    <CalendarRange className="w-4 h-4 shrink-0 text-gray-600" aria-hidden />
-                    <span className="truncate text-left text-sm font-normal">
-                      {periodTriggerLabel(agentOrdersPeriodKind, agentOrdersCustomStart, agentOrdersCustomEnd)}
-                    </span>
-                  </Button>
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                      <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                      <select
+                        aria-label="Sort orders by"
+                        value={agentOrdersSortKey}
+                        onChange={(e) => setAgentOrdersSortKey(e.target.value as AgentOrdersSortKey)}
+                        className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="orderDate">Order date</option>
+                        <option value="orderNumber">Order</option>
+                        <option value="trip">Trip ID</option>
+                        <option value="customer">Customer</option>
+                        <option value="requiredDate">Required</option>
+                        <option value="total">Total</option>
+                        <option value="paid">Paid</option>
+                        <option value="balance">Balance</option>
+                        <option value="status">Status</option>
+                        <option value="payment">Payment</option>
+                      </select>
+                    </div>
+                    <select
+                      aria-label="Sort direction"
+                      value={agentOrdersSortDir}
+                      onChange={(e) => setAgentOrdersSortDir(e.target.value as 'asc' | 'desc')}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="desc">Descending</option>
+                      <option value="asc">Ascending</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <select
+                      aria-label="Filter by status"
+                      value={agentOrdersStatusFilter}
+                      onChange={(e) => setAgentOrdersStatusFilter(e.target.value)}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">All statuses</option>
+                      {distinctAgentOrderStatuses.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Filter by payment"
+                      value={agentOrdersPaymentFilter}
+                      onChange={(e) => setAgentOrdersPaymentFilter(e.target.value)}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">All payments</option>
+                      {distinctAgentPaymentStatuses.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               )}
             </div>
@@ -4704,136 +4967,67 @@ export default function EmployeeDetailPage() {
             ) : sortedAgentOrders.length === 0 ? (
               <p className="p-6 text-sm text-gray-500">No orders match your search or filters.</p>
             ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-sm">
-                    <thead className="bg-gray-50 text-left text-gray-600">
-                      <tr>
-                        <th
-                          onClick={() => handleAgentOrdersSort('orderNumber')}
-                          className="px-4 py-3 font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="flex items-center">Order{agentOrdersSortIcon('orderNumber')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleAgentOrdersSort('trip')}
-                          className="px-4 py-3 font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="flex items-center">Trip ID{agentOrdersSortIcon('trip')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleAgentOrdersSort('customer')}
-                          className="px-4 py-3 font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="flex items-center">Customer{agentOrdersSortIcon('customer')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleAgentOrdersSort('orderDate')}
-                          className="px-4 py-3 font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="flex items-center">Order date{agentOrdersSortIcon('orderDate')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleAgentOrdersSort('requiredDate')}
-                          className="px-4 py-3 font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="flex items-center">Required{agentOrdersSortIcon('requiredDate')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleAgentOrdersSort('total')}
-                          className="px-4 py-3 font-medium text-right cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="flex items-center justify-end">Total{agentOrdersSortIcon('total')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleAgentOrdersSort('paid')}
-                          className="px-4 py-3 font-medium text-right cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="flex items-center justify-end">Paid{agentOrdersSortIcon('paid')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleAgentOrdersSort('balance')}
-                          className="px-4 py-3 font-medium text-right cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="flex items-center justify-end">Balance{agentOrdersSortIcon('balance')}</span>
-                        </th>
-                        <th className="px-3 py-3 font-medium align-top min-w-[10.5rem] max-w-[14rem]">
-                          <div className="normal-case">
-                            <select
-                              aria-label="Filter by status"
-                              value={agentOrdersStatusFilter}
-                              onChange={e => setAgentOrdersStatusFilter(e.target.value)}
-                              onClick={e => e.stopPropagation()}
-                              className="w-full text-sm font-medium text-gray-800 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                            >
-                              <option value="">Status</option>
-                              {distinctAgentOrderStatuses.map(s => (
-                                <option key={s} value={s}>{s}</option>
-                              ))}
-                            </select>
+              <div className="p-4">
+                <div className="space-y-3">
+                  {paginatedAgentOrders.map((row) => (
+                    <div
+                      key={row.id}
+                      className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm"
+                    >
+                      <Link
+                        to={`/orders/${row.id}`}
+                        aria-label={`Open order ${row.orderNumber}`}
+                        className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                      />
+                      <div className="flex flex-row items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="relative z-0 pointer-events-none font-mono text-sm font-semibold tabular-nums text-gray-900 break-words">
+                            {row.orderNumber}
                           </div>
-                        </th>
-                        <th className="px-3 py-3 font-medium align-top min-w-[9.5rem] max-w-[13rem]">
-                          <div className="normal-case">
-                            <select
-                              aria-label="Filter by payment"
-                              value={agentOrdersPaymentFilter}
-                              onChange={e => setAgentOrdersPaymentFilter(e.target.value)}
-                              onClick={e => e.stopPropagation()}
-                              className="w-full text-sm font-medium text-gray-800 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                            >
-                              <option value="">Payment</option>
-                              {distinctAgentPaymentStatuses.map(s => (
-                                <option key={s} value={s}>{s}</option>
-                              ))}
-                            </select>
+                          <div className="relative z-0 pointer-events-none mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500">
+                            <span className="inline-flex items-center gap-1">
+                              Trip <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
+                            </span>
+                            <span aria-hidden className="text-gray-300">·</span>
+                            <span>{formatOrderDate(row.orderDate)}</span>
+                            <span aria-hidden className="text-gray-300">·</span>
+                            <span>Req. {formatOrderDate(row.requiredDate)}</span>
                           </div>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {paginatedAgentOrders.map(row => (
-                        <tr key={row.id} className="hover:bg-gray-50/80">
-                          <td className="px-4 py-3">
-                            <Link
-                              to={`/orders/${row.id}`}
-                              className="font-medium text-blue-600 hover:text-blue-800 hover:underline"
-                            >
-                              {row.orderNumber}
-                            </Link>
-                          </td>
-                          <td className="px-4 py-3">
-                            <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
-                          </td>
-                          <td className="px-4 py-3">
+                          <div className="mt-1.5 text-sm text-gray-800 min-w-0">
                             {row.customerId ? (
                               <Link
                                 to={`/customers/${row.customerId}`}
-                                className="text-blue-600 hover:text-blue-800 hover:underline"
+                                className="relative z-20 block truncate text-blue-700 hover:text-blue-900 font-medium hover:underline pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset rounded-sm"
                               >
                                 {row.customerName ?? '—'}
                               </Link>
                             ) : (
-                              <span className="text-gray-800">{row.customerName ?? '—'}</span>
+                              <span className="relative z-0 pointer-events-none block truncate">{row.customerName ?? '—'}</span>
                             )}
-                          </td>
-                          <td className="px-4 py-3 text-gray-700">{formatOrderDate(row.orderDate)}</td>
-                          <td className="px-4 py-3 text-gray-700">{formatOrderDate(row.requiredDate)}</td>
-                          <td className="px-4 py-3 text-right tabular-nums">{formatPeso(row.totalAmount)}</td>
-                          <td className="px-4 py-3 text-right tabular-nums text-green-700">
-                            {formatPeso(row.amountPaid)}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums">{formatPeso(row.balanceDue)}</td>
-                          <td className="px-4 py-3 text-gray-700">{row.status}</td>
-                          <td className="px-4 py-3">
-                            <Badge variant={orderPaymentStatusVariant(row.paymentStatus)} className="text-xs">
-                              {row.paymentStatus}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </div>
+                        </div>
+                        <div className="shrink-0 relative z-[1] pointer-events-none flex flex-col items-end gap-1.5">
+                          <Badge variant={agentOrderStatusVariant(row.status)} className="text-xs">
+                            {row.status}
+                          </Badge>
+                          <Badge variant={orderPaymentStatusVariant(row.paymentStatus)} className="text-xs">
+                            {row.paymentStatus}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div className="relative z-0 pointer-events-none grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-3">
+                        <PortfolioCardMeta label="Total">
+                          <span className="tabular-nums font-medium">{formatPeso(row.totalAmount)}</span>
+                        </PortfolioCardMeta>
+                        <PortfolioCardMeta label="Paid">
+                          <span className="tabular-nums font-medium text-green-700">{formatPeso(row.amountPaid)}</span>
+                        </PortfolioCardMeta>
+                        <PortfolioCardMeta label="Balance">
+                          <span className="tabular-nums">{formatPeso(row.balanceDue)}</span>
+                        </PortfolioCardMeta>
+                      </div>
+                    </div>
+                  ))}
                 </div>
                 {sortedAgentOrders.length > AGENT_ORDERS_PAGE_SIZE && (
                   <TablePagination
@@ -4843,7 +5037,7 @@ export default function EmployeeDetailPage() {
                     onPageChange={setAgentOrdersPage}
                   />
                 )}
-              </>
+              </div>
             )}
           </div>
         );
@@ -6728,8 +6922,8 @@ export default function EmployeeDetailPage() {
 
       {/* Hero */}
       <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row gap-6">
-          <div className="flex-shrink-0">
+        <div className="flex flex-row items-start gap-4 sm:gap-6">
+          <div className="shrink-0">
             <button
               type="button"
               onClick={() => setShowPfpGallery(true)}
@@ -6741,13 +6935,13 @@ export default function EmployeeDetailPage() {
                 <img
                   src={employee.profilePhoto}
                   alt=""
-                  className="h-24 w-24 rounded-2xl border border-gray-200 object-cover transition group-hover:brightness-95"
+                  className="h-20 w-20 sm:h-24 sm:w-24 rounded-2xl border border-gray-200 object-cover transition group-hover:brightness-95"
                 />
               ) : (
                 <div
-                  className={`flex h-24 w-24 items-center justify-center rounded-2xl border-2 transition group-hover:brightness-95 ${getRoleColorClass(employee.role)}`}
+                  className={`flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-2xl border-2 transition group-hover:brightness-95 ${getRoleColorClass(employee.role)}`}
                 >
-                  <User className="h-12 w-12 opacity-80" />
+                  <User className="h-10 w-10 sm:h-12 sm:w-12 opacity-80" />
                 </div>
               )}
               <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl bg-black/0 transition-colors group-hover:bg-black/30">
@@ -6764,7 +6958,7 @@ export default function EmployeeDetailPage() {
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 gap-y-2">
-              <h1 className="text-2xl font-bold text-gray-900 truncate">{employee.employeeName}</h1>
+              <h1 className="text-xl sm:text-2xl font-bold text-gray-900 min-w-0 break-words">{employee.employeeName}</h1>
               {employee.role ? (
                 <Badge variant="default" className={`text-xs border ${getRoleColorClass(employee.role)}`}>
                   <RoleIcon className="w-3.5 h-3.5 mr-1 inline" />

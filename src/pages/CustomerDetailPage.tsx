@@ -445,55 +445,67 @@ export function CustomerDetailPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-        <div className="flex items-start gap-4">
-          <Button variant="outline" size="sm" onClick={() => navigate('/customers')}>
-            <ArrowLeft className="w-4 h-4" />
-          </Button>
-          <div>
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-2xl font-bold text-gray-900">{customer.name}</h1>
-              {/* Badges visible on screens >600px */}
-              <Badge variant={customer.status === 'Active' ? 'success' : 'default'} className="hidden min-[601px]:inline-flex">
+      <div className="flex flex-wrap items-start gap-3 sm:gap-4">
+        <Button variant="outline" size="sm" className="shrink-0" onClick={() => navigate('/customers')}>
+          <ArrowLeft className="w-4 h-4" />
+        </Button>
+        <div className="min-w-0 flex-1 max-[549px]:w-full max-[549px]:flex-none">
+          <div className="flex flex-nowrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-bold text-gray-900 break-words min-w-0">
+                {customer.name}
+              </h1>
+              {/* Status, risk, and commission inline with title on screens &gt;1150px */}
+              <Badge variant={customer.status === 'Active' ? 'success' : 'default'} className="hidden min-[1151px]:inline-flex">
                 {customer.status}
               </Badge>
-              <Badge variant={customer.risk_level === 'High' ? 'danger' : customer.risk_level === 'Medium' ? 'warning' : 'success'} className="hidden min-[601px]:inline-flex">
+              <Badge variant={customer.risk_level === 'High' ? 'danger' : customer.risk_level === 'Medium' ? 'warning' : 'success'} className="hidden min-[1151px]:inline-flex">
                 {customer.risk_level} Risk
               </Badge>
-              <Badge 
-                variant={customer.client_type === 'Personal' ? 'primary' : 'secondary'} 
-                className="hidden min-[601px]:inline-flex"
+              <Badge
+                variant={customer.client_type === 'Personal' ? 'primary' : 'secondary'}
+                className="hidden min-[1151px]:inline-flex"
                 title={`${clientCommissionPercentLabel(customer.client_type)} commission`}
               >
                 {customer.client_type} Client • {clientCommissionPercentLabel(customer.client_type)} Commission
               </Badge>
             </div>
-            <p className="text-sm text-gray-500 mt-1">
-              {customer.customer_code ?? customer.id} • {customer.type}
-            </p>
-            {/* Badges below ID and type on screens ≤600px */}
-            <div className="flex items-center gap-2 mt-2 min-[601px]:hidden flex-wrap">
-              <Badge variant={customer.status === 'Active' ? 'success' : 'default'}>
-                {customer.status}
-              </Badge>
-              <Badge variant={customer.risk_level === 'High' ? 'danger' : customer.risk_level === 'Medium' ? 'warning' : 'success'}>
-                {customer.risk_level} Risk
-              </Badge>
-              <Badge 
-                variant={customer.client_type === 'Personal' ? 'primary' : 'secondary'}
-                title={`${clientCommissionPercentLabel(customer.client_type)} commission`}
-              >
-                {customer.client_type} • {clientCommissionPercentLabel(customer.client_type)}
-              </Badge>
+            <div className="flex shrink-0 flex-row items-center gap-2 max-[549px]:hidden">
+              <Button variant="primary" size="sm" onClick={handleCreateOrder} className="shrink-0 whitespace-nowrap">
+                <ShoppingCart className="w-4 h-4 mr-2" />
+                Create Order
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => navigate(`/customers/${customer.id}/edit`)} className="shrink-0 whitespace-nowrap">
+                <Edit className="w-4 h-4 mr-2" />
+                Edit
+              </Button>
             </div>
           </div>
+          {/* Status, risk, and commission on one row below title on screens ≤1150px */}
+          <div className="flex items-center gap-2 mt-2 min-[1151px]:hidden flex-wrap">
+            <Badge
+              variant={customer.client_type === 'Personal' ? 'primary' : 'secondary'}
+              title={`${clientCommissionPercentLabel(customer.client_type)} commission`}
+            >
+              {customer.client_type} Client • {clientCommissionPercentLabel(customer.client_type)} Commission
+            </Badge>
+            <Badge variant={customer.status === 'Active' ? 'success' : 'default'}>
+              {customer.status}
+            </Badge>
+            <Badge variant={customer.risk_level === 'High' ? 'danger' : customer.risk_level === 'Medium' ? 'warning' : 'success'}>
+              {customer.risk_level} Risk
+            </Badge>
+          </div>
+          <p className="text-sm text-gray-500 mt-1">
+            {customer.customer_code ?? customer.id} • {customer.type}
+          </p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-          <Button variant="primary" size="sm" onClick={handleCreateOrder} className="w-full sm:w-auto">
+        <div className="grid grid-cols-2 gap-2 w-full basis-full min-[550px]:hidden">
+          <Button variant="primary" size="sm" onClick={handleCreateOrder} className="w-full justify-center whitespace-nowrap">
             <ShoppingCart className="w-4 h-4 mr-2" />
             Create Order
           </Button>
-          <Button variant="outline" size="sm" onClick={() => navigate(`/customers/${customer.id}/edit`)} className="w-full sm:w-auto">
+          <Button variant="outline" size="sm" onClick={() => navigate(`/customers/${customer.id}/edit`)} className="w-full justify-center whitespace-nowrap">
             <Edit className="w-4 h-4 mr-2" />
             Edit
           </Button>
@@ -552,14 +564,36 @@ export function CustomerDetailPage() {
                   Contact Information
                 </CardTitle>
               </CardHeader>
-              <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <InfoRow icon={User} label="Contact Person" value={customer.contact_person} />
-                <InfoRow icon={Phone} label="Phone" value={customer.phone} />
-                <InfoRow icon={Mail} label="Email" value={customer.email || '—'} />
+              <CardContent className="grid grid-cols-1 min-[1201px]:grid-cols-2 gap-4">
+                <InfoRow
+                  icon={User}
+                  label="Contact Person"
+                  value={customer.contact_person}
+                  className="min-[1201px]:col-start-1 min-[1201px]:row-start-1"
+                />
+                <InfoRow
+                  icon={Mail}
+                  label="Email"
+                  value={customer.email || '—'}
+                  className="min-[1201px]:col-start-1 min-[1201px]:row-start-2"
+                />
+                <InfoRow
+                  icon={MapPin}
+                  label="Address"
+                  value={formatAddressLine(customer.address, customer.city, customer.province)}
+                  className="min-[1201px]:col-span-2 min-[1201px]:row-start-3"
+                />
+                <InfoRow
+                  icon={Phone}
+                  label="Phone"
+                  value={customer.phone}
+                  className="min-[1201px]:col-start-2 min-[1201px]:row-start-1"
+                />
                 {customer.assigned_agent_id ? (
                   <InfoRow
                     icon={Users}
                     label="Assigned Agent"
+                    className="min-[1201px]:col-start-2 min-[1201px]:row-start-2"
                     value={
                       <Link
                         to={`/employees/${customer.assigned_agent_id}`}
@@ -571,22 +605,26 @@ export function CustomerDetailPage() {
                     }
                   />
                 ) : (
-                  <InfoRow icon={Users} label="Assigned Agent" value="—" />
+                  <InfoRow
+                    icon={Users}
+                    label="Assigned Agent"
+                    value="—"
+                    className="min-[1201px]:col-start-2 min-[1201px]:row-start-2"
+                  />
                 )}
                 {customer.alternate_phone && (
-                  <InfoRow icon={Phone} label="Alternate Phone" value={customer.alternate_phone} />
+                  <InfoRow
+                    icon={Phone}
+                    label="Alternate Phone"
+                    value={customer.alternate_phone}
+                    className="min-[1201px]:col-start-1 min-[1201px]:row-start-4"
+                  />
                 )}
-                <InfoRow
-                  icon={MapPin}
-                  label="Address"
-                  value={formatAddressLine(customer.address, customer.city, customer.province)}
-                  className="md:col-span-2"
-                />
                 {customer.map_lat != null &&
                   customer.map_lng != null &&
                   Number.isFinite(customer.map_lat) &&
                   Number.isFinite(customer.map_lng) && (
-                    <div className="md:col-span-2">
+                    <div className="min-[1201px]:col-span-2">
                       <CustomerLocationMapPreview
                         customerLat={customer.map_lat}
                         customerLng={customer.map_lng}

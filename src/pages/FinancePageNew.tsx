@@ -9,8 +9,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   ArrowUpDown,
   CalendarRange,
   CheckCircle2,
@@ -146,43 +144,19 @@ function FinanceRowOrderOverlay(props: {
   );
 }
 
+function FinanceCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
 const FINANCE_CELL_CONTENT = 'relative z-0 pointer-events-none';
 
 const FINANCE_ENTITY_LINK =
   'relative z-20 block truncate pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset rounded-sm';
-
-/** Entity column link (commission table — row click opens modal elsewhere). */
-function FinanceTableCellLink(props: {
-  to: string;
-  children: React.ReactNode;
-  ariaLabel: string;
-  contentClassName?: string;
-  tdClassName?: string;
-  onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
-  primary?: boolean;
-}): React.ReactElement {
-  return (
-    <td className={`relative py-3 px-3 align-top ${props.tdClassName ?? ''}`}>
-      <Link
-        to={props.to}
-        aria-label={props.ariaLabel}
-        title={FINANCE_LINK_TITLE}
-        onClick={props.onClick}
-        tabIndex={props.primary ? undefined : -1}
-        aria-hidden={props.primary ? undefined : true}
-        className="absolute inset-0 z-0 block outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
-      />
-      <span
-        className={`${FINANCE_CELL_CONTENT} block truncate ${FINANCE_LINK_CLASS} ${props.contentClassName ?? ''}`.trim()}
-      >
-        {props.children}
-      </span>
-    </td>
-  );
-}
-
-const FINANCE_TABLE_ROW_CLASS =
-  'group cursor-pointer hover:bg-gray-50 transition-colors focus-within:bg-gray-50 focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-500';
 
 function paymentStatusVariant(status: string): 'success' | 'warning' | 'info' | 'danger' | 'neutral' {
   switch (status) {
@@ -254,6 +228,11 @@ export function FinancePageNew() {
   const [exportingOutstanding, setExportingOutstanding] = useState(false);
 
   // Commission release (orders with payment proofs)
+  const [creditSearch, setCreditSearch] = useState('');
+  const [creditSortKey, setCreditSortKey] = useState<string>('utilization');
+  const [creditSortDir, setCreditSortDir] = useState<'asc' | 'desc'>('desc');
+  const [creditStatusFilter, setCreditStatusFilter] = useState('');
+
   const [commissionSortKey, setCommissionSortKey] = useState<string>('pendingCommissions');
   const [commissionSortDir, setCommissionSortDir] = useState<'asc' | 'desc'>('desc');
   const [commissionPage, setCommissionPage] = useState(1);
@@ -396,33 +375,6 @@ export function FinancePageNew() {
     }
   }, [tab, canCommissions, loadOrdersWithProofs]);
 
-  const handleSort = (key: string) => {
-    if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else { setSortKey(key); setSortDir('asc'); }
-  };
-
-  const sortIcon = (col: string) => {
-    if (sortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-40" />;
-    return sortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-blue-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-blue-600" />;
-  };
-
-  const handleCommissionSort = (key: string) => {
-    if (commissionSortKey === key) setCommissionSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else {
-      setCommissionSortKey(key);
-      setCommissionSortDir(key === 'pendingCommissions' ? 'desc' : 'asc');
-    }
-  };
-
-  const commissionSortIcon = (col: string) => {
-    if (commissionSortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-40" />;
-    return commissionSortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-blue-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-blue-600" />;
-  };
-
   const exportQueryDates = useMemo(
     () => resolveDatePeriodQuery(exportPeriodKind, exportCustomStart, exportCustomEnd),
     [exportPeriodKind, exportCustomStart, exportCustomEnd],
@@ -524,9 +476,43 @@ export function FinancePageNew() {
   }, [outstanding, search, headerPaymentFilter, includePaidOrders, sortKey, sortDir, exportQueryDates, scopeToCurrentUser, employeeId]);
 
   const filteredCredits = useMemo(() => {
-    if (!scopeToCurrentUser || !employeeId) return credits;
-    return credits.filter((r) => customerCreditMatchesAgent(r, employeeId));
-  }, [credits, scopeToCurrentUser, employeeId]);
+    const q = creditSearch.trim().toLowerCase();
+    let rows = credits;
+    if (scopeToCurrentUser && employeeId) {
+      rows = rows.filter((r) => customerCreditMatchesAgent(r, employeeId));
+    }
+    if (q) {
+      rows = rows.filter((r) =>
+        r.customerName.toLowerCase().includes(q) ||
+        (r.paymentTerms ?? '').toLowerCase().includes(q) ||
+        r.status.toLowerCase().includes(q),
+      );
+    }
+    if (creditStatusFilter) {
+      rows = rows.filter((r) => r.status === creditStatusFilter);
+    }
+    return [...rows].sort((a, b) => {
+      let av: string | number;
+      let bv: string | number;
+      switch (creditSortKey) {
+        case 'customer': av = a.customerName.toLowerCase(); bv = b.customerName.toLowerCase(); break;
+        case 'terms': av = a.paymentTerms ?? ''; bv = b.paymentTerms ?? ''; break;
+        case 'creditLimit': av = a.creditLimit; bv = b.creditLimit; break;
+        case 'outstanding': av = a.outstandingBalance; bv = b.outstandingBalance; break;
+        case 'available': av = a.availableCredit; bv = b.availableCredit; break;
+        case 'overdue': av = a.overdueAmount; bv = b.overdueAmount; break;
+        case 'paymentScore': av = a.paymentScore ?? -1; bv = b.paymentScore ?? -1; break;
+        case 'status': av = a.status; bv = b.status; break;
+        case 'utilization':
+        default: av = a.utilizationPercent; bv = b.utilizationPercent;
+      }
+      if (typeof av === 'number' && typeof bv === 'number') return creditSortDir === 'asc' ? av - bv : bv - av;
+      const as = String(av); const bs = String(bv);
+      if (as < bs) return creditSortDir === 'asc' ? -1 : 1;
+      if (as > bs) return creditSortDir === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [credits, creditSearch, creditSortKey, creditSortDir, creditStatusFilter, scopeToCurrentUser, employeeId]);
 
   const handleExportOutstanding = async () => {
     if (exportingOutstanding || exportQueryDates.invalid) return;
@@ -702,7 +688,11 @@ export function FinancePageNew() {
       </div>
 
       {/* KPIs */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 ${canCommissions ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
+      <div
+        className={`grid grid-cols-2 max-[450px]:grid-cols-1 gap-3 sm:gap-4 ${
+          canCommissions ? 'min-[1401px]:grid-cols-4' : ''
+        }`}
+      >
         <StatKpiCard
           label="Total Outstanding"
           value={formatPeso(metrics?.totalOutstanding)}
@@ -746,9 +736,9 @@ export function FinancePageNew() {
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200 overflow-x-auto">
-        <div className="flex gap-2 sm:gap-4 min-w-max">
+      {/* Tabs — at ≤500px Commission Release wraps to its own row */}
+      <div className="border-b border-gray-200 min-[501px]:overflow-x-auto">
+        <div className="flex flex-wrap gap-2 sm:gap-4 min-[501px]:flex-nowrap min-[501px]:min-w-max">
           {canFinancePage && (
           <TabButton active={tab === 'outstanding'} onClick={() => setTab('outstanding')} icon={<FileText className="w-4 h-4" />}>
             Outstanding Orders
@@ -764,6 +754,7 @@ export function FinancePageNew() {
             active={tab === 'commissions'}
             onClick={() => setTab('commissions')}
             icon={<Wallet className="w-4 h-4" />}
+            className="max-[500px]:basis-full"
             badge={
               (metrics?.pendingCommissionCount ?? 0) > 0 ? metrics!.pendingCommissionCount : undefined
             }
@@ -785,18 +776,18 @@ export function FinancePageNew() {
                   : `${filteredOutstanding.length} order${filteredOutstanding.length !== 1 ? 's' : ''} in ${exportQueryDates.displayLabel}${includePaidOrders ? '' : ' · paid hidden'}`}
               </p>
             </div>
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-              <div className="relative flex-1 min-w-0">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                  placeholder="Search by order #, customer, or agent"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap lg:shrink-0">
-                <label className="inline-flex items-center gap-2 h-9 px-3 text-sm text-gray-700 cursor-pointer rounded-lg border border-gray-200 bg-white hover:bg-gray-50 whitespace-nowrap">
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-nowrap items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                    placeholder="Search by order #, customer, or agent"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <label className="inline-flex items-center gap-2 h-9 px-3 text-sm text-gray-700 cursor-pointer rounded-lg border border-gray-200 bg-white hover:bg-gray-50 whitespace-nowrap shrink-0">
                   <input
                     type="checkbox"
                     checked={includePaidOrders}
@@ -809,22 +800,7 @@ export function FinancePageNew() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="gap-2 h-9 border-gray-300 bg-white min-w-[9.5rem] max-w-[14rem] justify-start"
-                  aria-haspopup="dialog"
-                  aria-expanded={exportPeriodModalOpen}
-                  aria-label="Choose order period"
-                  onClick={openExportPeriodModal}
-                >
-                  <CalendarRange className="w-4 h-4 shrink-0 text-gray-600" aria-hidden />
-                  <span className="truncate text-left text-sm font-normal">
-                    {periodTriggerLabel(exportPeriodKind, exportCustomStart, exportCustomEnd)}
-                  </span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-2 h-9 border-gray-300 bg-white whitespace-nowrap"
+                  className="gap-2 h-9 border-gray-300 bg-white whitespace-nowrap shrink-0"
                   disabled={exportingOutstanding || loading.outstanding || exportQueryDates.invalid || filteredOutstanding.length === 0}
                   onClick={() => void handleExportOutstanding()}
                 >
@@ -835,6 +811,63 @@ export function FinancePageNew() {
                   )}
                   {exportingOutstanding ? 'Exporting…' : 'Export'}
                 </Button>
+              </div>
+              <div className="flex flex-nowrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 h-9 border-gray-300 bg-white min-w-[9.5rem] max-w-[14rem] justify-start shrink-0"
+                  aria-haspopup="dialog"
+                  aria-expanded={exportPeriodModalOpen}
+                  aria-label="Choose order period"
+                  onClick={openExportPeriodModal}
+                >
+                  <CalendarRange className="w-4 h-4 shrink-0 text-gray-600" aria-hidden />
+                  <span className="truncate text-left text-sm font-normal">
+                    {periodTriggerLabel(exportPeriodKind, exportCustomStart, exportCustomEnd)}
+                  </span>
+                </Button>
+                <div className="relative min-w-0 flex-1">
+                  <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                  <select
+                    aria-label="Sort orders by"
+                    value={sortKey}
+                    onChange={(e) => setSortKey(e.target.value)}
+                    className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="dueDate">Due date</option>
+                    <option value="orderNumber">Order</option>
+                    <option value="trip">Trip ID</option>
+                    <option value="customer">Customer</option>
+                    <option value="agent">Agent</option>
+                    <option value="terms">Terms</option>
+                    <option value="total">Total</option>
+                    <option value="paid">Paid</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex flex-nowrap items-center gap-2">
+                <select
+                  aria-label="Sort direction"
+                  value={sortDir}
+                  onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')}
+                  className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="asc">Ascending</option>
+                  <option value="desc">Descending</option>
+                </select>
+                <select
+                  aria-label="Filter by payment status"
+                  value={headerPaymentFilter}
+                  onChange={(e) => setHeaderPaymentFilter(e.target.value)}
+                  className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">All statuses</option>
+                  {PAYMENT_STATUS_FILTER_OPTIONS.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
               </div>
             </div>
           </CardHeader>
@@ -853,133 +886,79 @@ export function FinancePageNew() {
                 {!includePaidOrders ? ' Turn on Include paid to show fully paid orders.' : ''}
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50 text-xs text-gray-500 uppercase border-b border-gray-200">
-                    <tr>
-                      <th onClick={() => handleSort('orderNumber')} className="text-left py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center">Order{sortIcon('orderNumber')}</span>
-                      </th>
-                      <th onClick={() => handleSort('trip')} className="text-left py-2.5 px-3 font-semibold hidden lg:table-cell cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center">Trip ID{sortIcon('trip')}</span>
-                      </th>
-                      <th onClick={() => handleSort('customer')} className="text-left py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center">Customer{sortIcon('customer')}</span>
-                      </th>
-                      <th onClick={() => handleSort('agent')} className="text-left py-2.5 px-3 font-semibold hidden md:table-cell cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center">Agent{sortIcon('agent')}</span>
-                      </th>
-                      <th onClick={() => handleSort('terms')} className="text-left py-2.5 px-3 font-semibold hidden lg:table-cell cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center">Terms{sortIcon('terms')}</span>
-                      </th>
-                      <th onClick={() => handleSort('total')} className="text-right py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center justify-end">Total{sortIcon('total')}</span>
-                      </th>
-                      <th onClick={() => handleSort('paid')} className="text-right py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center justify-end">Paid{sortIcon('paid')}</span>
-                      </th>
-                      <th onClick={() => handleSort('dueDate')} className="text-center py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center justify-center">Due{sortIcon('dueDate')}</span>
-                      </th>
-                      <th className="py-2.5 px-3 font-semibold text-left align-top min-w-[9rem] normal-case">
-                        <select
-                          aria-label="Filter by payment status"
-                          value={headerPaymentFilter}
-                          onChange={(e) => setHeaderPaymentFilter(e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-full text-xs font-semibold text-gray-600 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                        >
-                          <option value="">All statuses</option>
-                          {PAYMENT_STATUS_FILTER_OPTIONS.map((s) => (
-                            <option key={s} value={s}>{s}</option>
-                          ))}
-                        </select>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {paginatedOutstanding.map((row) => {
-                      const orderHref = `/orders/${row.id}`;
-                      const rowOverlay = (opts: { primary?: boolean }) => (
+              <div>
+                <div className="space-y-3">
+                  {paginatedOutstanding.map((row) => {
+                    const orderHref = `/orders/${row.id}`;
+                    return (
+                      <div
+                        key={row.id}
+                        className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm"
+                      >
                         <FinanceRowOrderOverlay
                           to={orderHref}
                           orderNumber={row.orderNumber}
-                          primary={opts.primary}
+                          primary
                         />
-                      );
-                      return (
-                        <tr key={row.id} className={FINANCE_TABLE_ROW_CLASS}>
-                          <td className="relative py-3 px-3 align-top">
-                            <span className={`${FINANCE_CELL_CONTENT} font-mono text-xs tabular-nums ${FINANCE_LINK_CLASS}`}>
+                        <div className="flex flex-row items-start justify-between gap-3">
+                          <div className={`${FINANCE_CELL_CONTENT} min-w-0 flex-1`}>
+                            <div className="font-mono text-sm font-semibold tabular-nums text-gray-900 break-words">
                               {row.orderNumber}
-                            </span>
-                            {rowOverlay({ primary: true })}
-                          </td>
-                          <td className="relative py-3 px-3 align-top hidden lg:table-cell">
-                            <span className={FINANCE_CELL_CONTENT}>
-                              <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
-                            </span>
-                            {rowOverlay({})}
-                          </td>
-                          <td className="relative py-3 px-3 align-top max-w-[12rem]">
-                            {row.customerId ? (
-                              <Link
-                                to={`/customers/${row.customerId}`}
-                                title={FINANCE_LINK_TITLE}
-                                className={`${FINANCE_ENTITY_LINK} ${FINANCE_LINK_CLASS}`}
-                              >
-                                {row.customerName ?? '—'}
-                              </Link>
-                            ) : (
-                              <span className={`${FINANCE_CELL_CONTENT} text-gray-800 block truncate`}>
-                                {row.customerName ?? '—'}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500">
+                              <span className="inline-flex items-center gap-1">
+                                Trip{' '}
+                                <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
                               </span>
-                            )}
-                            {rowOverlay({})}
-                          </td>
-                          <td className="relative py-3 px-3 align-top hidden md:table-cell">
-                            {row.agentId && row.agentName && employeesPerms.pageAccess ? (
-                              <Link
-                                to={`/employees/${row.agentId}`}
-                                title={FINANCE_LINK_TITLE}
-                                className={`${FINANCE_ENTITY_LINK} ${FINANCE_LINK_CLASS}`}
-                              >
-                                {row.agentName}
-                              </Link>
-                            ) : (
-                              <span className={`${FINANCE_CELL_CONTENT} text-gray-700 block truncate`}>
-                                {row.agentName ?? '—'}
-                              </span>
-                            )}
-                            {rowOverlay({})}
-                          </td>
-                          <td className="relative py-3 px-3 text-gray-700 hidden lg:table-cell align-top">
-                            <span className={FINANCE_CELL_CONTENT}>{row.paymentTerms ?? '—'}</span>
-                            {rowOverlay({})}
-                          </td>
-                          <td className="relative py-3 px-3 text-right tabular-nums align-top">
-                            <span className={FINANCE_CELL_CONTENT}>{formatPeso(row.totalAmount)}</span>
-                            {rowOverlay({})}
-                          </td>
-                          <td className="relative py-3 px-3 text-right tabular-nums text-green-700 align-top">
-                            <span className={FINANCE_CELL_CONTENT}>{formatPeso(row.amountPaid)}</span>
-                            {rowOverlay({})}
-                          </td>
-                          <td className="relative py-3 px-3 text-center text-gray-800 align-top">
-                            <span className={FINANCE_CELL_CONTENT}>{formatDate(row.dueDate)}</span>
-                            {rowOverlay({})}
-                          </td>
-                          <td className="relative py-3 px-3 text-center align-top">
-                            <span className={`${FINANCE_CELL_CONTENT} inline-flex [&_*]:pointer-events-none`}>
-                              <Badge variant={paymentStatusVariant(row.paymentStatus)}>{row.paymentStatus}</Badge>
-                            </span>
-                            {rowOverlay({})}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                              <span aria-hidden className="text-gray-300">·</span>
+                              <span>{row.paymentTerms ?? '—'}</span>
+                            </div>
+                            <div className="mt-1.5 text-sm text-gray-800 min-w-0">
+                              {row.customerId ? (
+                                <Link
+                                  to={`/customers/${row.customerId}`}
+                                  title={FINANCE_LINK_TITLE}
+                                  className={`${FINANCE_ENTITY_LINK} ${FINANCE_LINK_CLASS}`}
+                                >
+                                  {row.customerName ?? '—'}
+                                </Link>
+                              ) : (
+                                <span className="block truncate">{row.customerName ?? '—'}</span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 text-xs text-gray-500 min-w-0">
+                              {row.agentId && row.agentName && employeesPerms.pageAccess ? (
+                                <Link
+                                  to={`/employees/${row.agentId}`}
+                                  title={FINANCE_LINK_TITLE}
+                                  className={`${FINANCE_ENTITY_LINK} ${FINANCE_LINK_CLASS}`}
+                                >
+                                  {row.agentName}
+                                </Link>
+                              ) : (
+                                <span className="block truncate">{row.agentName ?? '—'}</span>
+                              )}
+                            </div>
+                          </div>
+                          <Badge variant={paymentStatusVariant(row.paymentStatus)} className="shrink-0 relative z-[1] pointer-events-none">
+                            {row.paymentStatus}
+                          </Badge>
+                        </div>
+                        <div className={`${FINANCE_CELL_CONTENT} grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-3`}>
+                          <FinanceCardMeta label="Total">
+                            <span className="tabular-nums font-medium">{formatPeso(row.totalAmount)}</span>
+                          </FinanceCardMeta>
+                          <FinanceCardMeta label="Paid">
+                            <span className="tabular-nums font-medium text-green-700">{formatPeso(row.amountPaid)}</span>
+                          </FinanceCardMeta>
+                          <FinanceCardMeta label="Due">
+                            <span className="tabular-nums">{formatDate(row.dueDate)}</span>
+                          </FinanceCardMeta>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
                 {outstandingTotalPages > 1 && (
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4 pt-4 border-t border-gray-200">
                     <p className="text-sm text-gray-600">
@@ -1018,8 +997,66 @@ export function FinancePageNew() {
 
       {canFinancePage && tab === 'credit' && (
         <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Customer credit utilization</CardTitle>
+          <CardHeader className="space-y-4">
+            <div>
+              <CardTitle className="text-lg">Customer credit utilization</CardTitle>
+              <p className="text-xs text-gray-500 font-normal mt-1">
+                {filteredCredits.length} customer{filteredCredits.length !== 1 ? 's' : ''}
+                {creditStatusFilter ? ` · ${creditStatusFilter}` : ''}
+              </p>
+            </div>
+            <div className="flex flex-col gap-3">
+              <div className="relative min-w-0 w-full">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                  placeholder="Search by customer, terms, or status"
+                  value={creditSearch}
+                  onChange={(e) => setCreditSearch(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-nowrap items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                  <select
+                    aria-label="Sort credit accounts by"
+                    value={creditSortKey}
+                    onChange={(e) => setCreditSortKey(e.target.value)}
+                    className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="utilization">Utilization</option>
+                    <option value="customer">Customer</option>
+                    <option value="terms">Terms</option>
+                    <option value="creditLimit">Credit limit</option>
+                    <option value="outstanding">Outstanding</option>
+                    <option value="available">Available</option>
+                    <option value="overdue">Overdue</option>
+                    <option value="paymentScore">Payment score</option>
+                    <option value="status">Status</option>
+                  </select>
+                </div>
+                <select
+                  aria-label="Sort direction"
+                  value={creditSortDir}
+                  onChange={(e) => setCreditSortDir(e.target.value as 'asc' | 'desc')}
+                  className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="desc">Descending</option>
+                  <option value="asc">Ascending</option>
+                </select>
+                <select
+                  aria-label="Filter by credit status"
+                  value={creditStatusFilter}
+                  onChange={(e) => setCreditStatusFilter(e.target.value)}
+                  className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">All statuses</option>
+                  <option value="Good">Good</option>
+                  <option value="Warning">Warning</option>
+                  <option value="Exceeded">Exceeded</option>
+                </select>
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
             {loading.credit ? (
@@ -1029,7 +1066,9 @@ export function FinancePageNew() {
             ) : credits.length === 0 ? (
               <p className="py-10 text-center text-sm text-gray-500">No customers with credit configured.</p>
             ) : filteredCredits.length === 0 ? (
-              <p className="py-10 text-center text-sm text-gray-500">No credit accounts assigned to you.</p>
+              <p className="py-10 text-center text-sm text-gray-500">
+                No credit accounts match your search or filters.
+              </p>
             ) : (
               <div className="space-y-3">
                 {filteredCredits.map((c) => (
@@ -1043,16 +1082,16 @@ export function FinancePageNew() {
 
       {tab === 'commissions' && canCommissions && (
         <Card>
-          <CardHeader>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <CardTitle className="text-lg">Commission release</CardTitle>
-                <p className="text-xs text-gray-600 mt-1">
-                  Click a row to view payment proofs and release agent commission for cash payments. Orders become Completed
-                  only when fully paid and all cash commissions are released.
-                </p>
-              </div>
-              <div className="relative w-full sm:w-72">
+          <CardHeader className="space-y-4">
+            <div>
+              <CardTitle className="text-lg">Commission release</CardTitle>
+              <p className="text-xs text-gray-500 font-normal mt-1">
+                {filteredOrdersWithProofs.length} order{filteredOrdersWithProofs.length !== 1 ? 's' : ''} with payment proofs
+                · click a card to release cash commissions
+              </p>
+            </div>
+            <div className="flex flex-col gap-3">
+              <div className="relative min-w-0 w-full">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
@@ -1060,6 +1099,36 @@ export function FinancePageNew() {
                   value={commissionSearch}
                   onChange={(e) => setCommissionSearch(e.target.value)}
                 />
+              </div>
+              <div className="flex flex-nowrap items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                  <select
+                    aria-label="Sort commission orders by"
+                    value={commissionSortKey}
+                    onChange={(e) => setCommissionSortKey(e.target.value)}
+                    className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="pendingCommissions">Commission</option>
+                    <option value="orderNumber">Order</option>
+                    <option value="trip">Trip ID</option>
+                    <option value="customer">Customer</option>
+                    <option value="agent">Agent</option>
+                    <option value="total">Total</option>
+                    <option value="paid">Paid</option>
+                    <option value="proofCount">Proofs</option>
+                    <option value="status">Status</option>
+                  </select>
+                </div>
+                <select
+                  aria-label="Sort direction"
+                  value={commissionSortDir}
+                  onChange={(e) => setCommissionSortDir(e.target.value as 'asc' | 'desc')}
+                  className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="desc">Descending</option>
+                  <option value="asc">Ascending</option>
+                </select>
               </div>
             </div>
           </CardHeader>
@@ -1070,122 +1139,26 @@ export function FinancePageNew() {
               </div>
             ) : filteredOrdersWithProofs.length === 0 ? (
               <p className="py-10 text-center text-sm text-gray-500">
-                {scopeToCurrentUser && isSalesAgentView
-                  ? 'No cash payment proofs awaiting commission payout on your orders.'
-                  : scopeToCurrentUser
-                    ? 'No payment proofs on file for your accounts.'
-                    : 'No orders with payment proofs yet.'}
+                {commissionSearch.trim()
+                  ? 'No orders match your search.'
+                  : scopeToCurrentUser && isSalesAgentView
+                    ? 'No cash payment proofs awaiting commission payout on your orders.'
+                    : scopeToCurrentUser
+                      ? 'No payment proofs on file for your accounts.'
+                      : 'No orders with payment proofs yet.'}
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50 text-xs text-gray-500 uppercase border-b border-gray-200">
-                    <tr>
-                      <th onClick={() => handleCommissionSort('orderNumber')} className="text-left py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100">
-                        <span className="flex items-center">Order{commissionSortIcon('orderNumber')}</span>
-                      </th>
-                      <th onClick={() => handleCommissionSort('trip')} className="text-left py-2.5 px-3 font-semibold hidden lg:table-cell cursor-pointer select-none hover:bg-gray-100">
-                        <span className="flex items-center">Trip ID{commissionSortIcon('trip')}</span>
-                      </th>
-                      <th onClick={() => handleCommissionSort('customer')} className="text-left py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100">
-                        <span className="flex items-center">Customer{commissionSortIcon('customer')}</span>
-                      </th>
-                      <th onClick={() => handleCommissionSort('agent')} className="text-left py-2.5 px-3 font-semibold hidden md:table-cell cursor-pointer select-none hover:bg-gray-100">
-                        <span className="flex items-center">Agent{commissionSortIcon('agent')}</span>
-                      </th>
-                      <th onClick={() => handleCommissionSort('total')} className="text-right py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100">
-                        <span className="flex items-center justify-end">Total{commissionSortIcon('total')}</span>
-                      </th>
-                      <th onClick={() => handleCommissionSort('paid')} className="text-right py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100">
-                        <span className="flex items-center justify-end">Paid{commissionSortIcon('paid')}</span>
-                      </th>
-                      <th onClick={() => handleCommissionSort('proofCount')} className="text-center py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100">
-                        <span className="flex items-center justify-center">Proofs{commissionSortIcon('proofCount')}</span>
-                      </th>
-                      <th
-                        onClick={() => handleCommissionSort('pendingCommissions')}
-                        className="text-center py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100"
-                      >
-                        <span className="flex items-center justify-center">
-                          Commission{commissionSortIcon('pendingCommissions')}
-                        </span>
-                      </th>
-                      <th onClick={() => handleCommissionSort('status')} className="text-center py-2.5 px-3 font-semibold cursor-pointer select-none hover:bg-gray-100">
-                        <span className="flex items-center justify-center">Status{commissionSortIcon('status')}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {paginatedOrdersWithProofs.map((row) => {
-                      const cashProofs = row.cashProofCount;
-                      const released = cashProofs - row.pendingCashCommissionCount;
-                      return (
-                      <tr
-                        key={row.orderId}
-                        className={`${FINANCE_TABLE_ROW_CLASS} cursor-pointer`}
-                        onClick={() => setCommissionModalOrder(row)}
-                      >
-                        <FinanceTableCellLink
-                          to={`/orders/${row.orderId}`}
-                          ariaLabel={`Open order ${row.orderNumber}`}
-                          contentClassName="font-mono text-xs tabular-nums"
-                          primary
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {row.orderNumber}
-                        </FinanceTableCellLink>
-                        <td className="py-3 px-3 hidden lg:table-cell" onClick={(e) => e.stopPropagation()}>
-                          <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
-                        </td>
-                        {row.customerId ? (
-                          <FinanceTableCellLink
-                            to={`/customers/${row.customerId}`}
-                            ariaLabel={`Open customer ${row.customerName ?? ''}`}
-                            tdClassName="max-w-[12rem]"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {row.customerName ?? '—'}
-                          </FinanceTableCellLink>
-                        ) : (
-                          <td className="py-3 px-3" onClick={(e) => e.stopPropagation()}>
-                            <span className="text-gray-800">{row.customerName ?? '—'}</span>
-                          </td>
-                        )}
-                        {row.agentId && row.agentName && employeesPerms.pageAccess ? (
-                          <FinanceTableCellLink
-                            to={`/employees/${row.agentId}`}
-                            ariaLabel={`Open agent ${row.agentName}`}
-                            tdClassName="hidden md:table-cell"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {row.agentName}
-                          </FinanceTableCellLink>
-                        ) : (
-                          <td className="py-3 px-3 text-gray-700 hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
-                            {row.agentName ?? '—'}
-                          </td>
-                        )}
-                        <td className="py-3 px-3 text-right tabular-nums">{formatPeso(row.totalAmount)}</td>
-                        <td className="py-3 px-3 text-right tabular-nums text-green-700">{formatPeso(row.amountPaid)}</td>
-                        <td className="py-3 px-3 text-center tabular-nums">{row.proofCount}</td>
-                        <td className="py-3 px-3 text-center text-xs text-gray-600">
-                          {row.totalCashOnProofs > 0.01 ? (
-                            row.pendingCashCommissionCount > 0 ? (
-                              <span className="text-amber-700 font-medium">{released}/{cashProofs} released</span>
-                            ) : (
-                              <span className="text-green-700 font-medium">All released</span>
-                            )
-                          ) : (
-                            <span className="text-gray-400">—</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-center">
-                          <Badge variant={paymentStatusVariant(row.paymentStatus)}>{row.paymentStatus}</Badge>
-                        </td>
-                      </tr>
-                    );})}
-                  </tbody>
-                </table>
+              <div>
+                <div className="space-y-3">
+                  {paginatedOrdersWithProofs.map((row) => (
+                    <CommissionRowCard
+                      key={row.orderId}
+                      row={row}
+                      canLinkEmployees={employeesPerms.pageAccess}
+                      onOpen={() => setCommissionModalOrder(row)}
+                    />
+                  ))}
+                </div>
                 {filteredOrdersWithProofs.length > COMMISSION_PAGE_SIZE && (
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4 pt-4 border-t border-gray-200">
                     <p className="text-sm text-gray-600">
@@ -1351,13 +1324,14 @@ function TabButton(props: {
   children: React.ReactNode;
   icon: React.ReactNode;
   badge?: number;
+  className?: string;
 }) {
   return (
     <button
       onClick={props.onClick}
       className={`pb-3 px-1 border-b-2 font-medium text-sm transition-colors flex items-center gap-2 ${
         props.active ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'
-      }`}
+      } ${props.className ?? ''}`}
     >
       {props.icon}
       {props.children}
@@ -1367,6 +1341,95 @@ function TabButton(props: {
         </span>
       )}
     </button>
+  );
+}
+
+function CommissionRowCard(props: {
+  row: OrderWithPaymentProofsRow;
+  canLinkEmployees: boolean;
+  onOpen: () => void;
+}) {
+  const row = props.row;
+  const cashProofs = row.cashProofCount;
+  const released = cashProofs - row.pendingCashCommissionCount;
+  const hasCash = row.totalCashOnProofs > 0.01;
+  const commissionPending = hasCash && row.pendingCashCommissionCount > 0;
+
+  return (
+    <div className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm">
+      <button
+        type="button"
+        className="absolute inset-0 z-10 block cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+        aria-label={`View payment proofs for ${row.orderNumber}`}
+        onClick={props.onOpen}
+      />
+      <div className="flex flex-row items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <Link
+            to={`/orders/${row.orderId}`}
+            title={FINANCE_LINK_TITLE}
+            className={`${FINANCE_ENTITY_LINK} ${FINANCE_LINK_CLASS} font-mono text-sm font-semibold tabular-nums break-words`}
+          >
+            {row.orderNumber}
+          </Link>
+          <div className={`${FINANCE_CELL_CONTENT} mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500`}>
+            <span className="inline-flex items-center gap-1">
+              Trip <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
+            </span>
+            <span aria-hidden className="text-gray-300">·</span>
+            <span>
+              {row.proofCount} proof{row.proofCount !== 1 ? 's' : ''}
+            </span>
+          </div>
+          <div className="mt-1.5 text-sm text-gray-800 min-w-0">
+            {row.customerId ? (
+              <Link
+                to={`/customers/${row.customerId}`}
+                title={FINANCE_LINK_TITLE}
+                className={`${FINANCE_ENTITY_LINK} ${FINANCE_LINK_CLASS}`}
+              >
+                {row.customerName ?? '—'}
+              </Link>
+            ) : (
+              <span className={`${FINANCE_CELL_CONTENT} block truncate`}>{row.customerName ?? '—'}</span>
+            )}
+          </div>
+          <div className="mt-0.5 text-xs text-gray-500 min-w-0">
+            {row.agentId && row.agentName && props.canLinkEmployees ? (
+              <Link
+                to={`/employees/${row.agentId}`}
+                title={FINANCE_LINK_TITLE}
+                className={`${FINANCE_ENTITY_LINK} ${FINANCE_LINK_CLASS}`}
+              >
+                {row.agentName}
+              </Link>
+            ) : (
+              <span className={`${FINANCE_CELL_CONTENT} block truncate`}>{row.agentName ?? '—'}</span>
+            )}
+          </div>
+        </div>
+        <Badge variant={paymentStatusVariant(row.paymentStatus)} className="shrink-0 relative z-[1] pointer-events-none">
+          {row.paymentStatus}
+        </Badge>
+      </div>
+      <div className={`${FINANCE_CELL_CONTENT} grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-3`}>
+        <FinanceCardMeta label="Total">
+          <span className="tabular-nums font-medium">{formatPeso(row.totalAmount)}</span>
+        </FinanceCardMeta>
+        <FinanceCardMeta label="Paid">
+          <span className="tabular-nums font-medium text-green-700">{formatPeso(row.amountPaid)}</span>
+        </FinanceCardMeta>
+        <FinanceCardMeta label="Commission">
+          {hasCash ? (
+            <span className={`tabular-nums ${commissionPending ? 'text-amber-700 font-medium' : 'text-green-700 font-medium'}`}>
+              {commissionPending ? `${released}/${cashProofs} released` : 'All released'}
+            </span>
+          ) : (
+            <span className="text-gray-400">—</span>
+          )}
+        </FinanceCardMeta>
+      </div>
+    </div>
   );
 }
 

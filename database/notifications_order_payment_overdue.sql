@@ -201,6 +201,8 @@ DECLARE
   v_due_date DATE;
   days INT;
 BEGIN
+  -- Cap per call so a large overdue backlog cannot exceed statement_timeout
+  -- (executive dashboard / finance load this RPC). Cron picks up the rest.
   FOR o IN
     SELECT ord.*
     FROM orders ord
@@ -217,12 +219,11 @@ BEGIN
         )
         OR ord.payment_status = 'Overdue'::payment_status
       )
+      AND COALESCE(ord.due_date, order_compute_due_date(ord.actual_delivery, ord.payment_terms)) < CURRENT_DATE
+    ORDER BY COALESCE(ord.due_date, order_compute_due_date(ord.actual_delivery, ord.payment_terms)) ASC
+    LIMIT 15
   LOOP
     v_due_date := COALESCE(o.due_date, order_compute_due_date(o.actual_delivery, o.payment_terms));
-    IF v_due_date IS NULL OR v_due_date >= CURRENT_DATE THEN
-      CONTINUE;
-    END IF;
-
     days := GREATEST(0, (CURRENT_DATE - v_due_date)::INT);
 
     UPDATE orders
@@ -251,4 +252,10 @@ COMMENT ON FUNCTION order_compute_due_date(DATE, payment_terms) IS
 COMMENT ON FUNCTION notify_order_payment_overdue(UUID, INT) IS
   'In-app notification to executives and the assigned agent when an order payment is overdue.';
 COMMENT ON FUNCTION process_newly_overdue_orders() IS
-  'Mark newly overdue delivered orders, notify executives and agent once per order, return processed rows.';
+  'Mark newly overdue delivered orders (max 15 per call), notify executives and agent once per order, return processed rows.';
+
+-- Seed / backlog: already-Overdue orders should not fan out notifications on first dashboard load.
+UPDATE orders
+SET overdue_notified_at = COALESCE(overdue_notified_at, updated_at, NOW())
+WHERE payment_status = 'Overdue'
+  AND overdue_notified_at IS NULL;

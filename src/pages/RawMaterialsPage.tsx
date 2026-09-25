@@ -5,7 +5,7 @@ import { useAppContext } from '@/src/store/AppContext';
 import { scopedMaterialIdList, warehouseScopeEmptyMessage } from '@/src/lib/warehouseScope';
 import { effectiveInventoryBranch } from '@/src/lib/inventoryAccess';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
-import { StatKpiCard } from '@/src/components/ui/StatKpiCard';
+import { StatKpiCard, STAT_KPI_GRID_CLASS } from '@/src/components/ui/StatKpiCard';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import {
@@ -22,6 +22,7 @@ import {
   ChevronDown,
   ChevronUp,
   TrendingDown,
+  Search,
 } from 'lucide-react';
 import AddMaterialCategoryModal, { MaterialCategoryFormData } from '@/src/components/materials/AddMaterialCategoryModal';
 import { supabase } from '@/src/lib/supabase';
@@ -101,6 +102,7 @@ export function RawMaterialsPage() {
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [stockAlertsExpanded, setStockAlertsExpanded] = useState(true);
   const [exportingMaterials, setExportingMaterials] = useState(false);
+  const [categorySearch, setCategorySearch] = useState('');
 
   // Fetch material categories from Supabase (branch-aware)
   const fetchCategories = async () => {
@@ -271,6 +273,16 @@ export function RawMaterialsPage() {
     }
     return cats;
   }, [inventoryBranch, categories, scopedCategoryIds]);
+
+  const filteredCategories = useMemo(() => {
+    const q = categorySearch.trim().toLowerCase();
+    if (!q) return visibleCategories;
+    return visibleCategories.filter((c) => {
+      const name = c.name.toLowerCase();
+      const desc = (c.description ?? '').toLowerCase();
+      return name.includes(q) || desc.includes(q);
+    });
+  }, [visibleCategories, categorySearch]);
 
   const getCategoryImage = (cat: MaterialCategoryRow): string | null => cat.image_url;
 
@@ -462,8 +474,8 @@ export function RawMaterialsPage() {
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+      {/* Summary Cards — same KPI grid as Product Catalog */}
+      <div className={STAT_KPI_GRID_CLASS}>
         <StatKpiCard
           label="Total Materials"
           value={summaryLoading ? '…' : String(summaryStats.totalMaterials)}
@@ -623,6 +635,22 @@ export function RawMaterialsPage() {
             </Card>
           )}
 
+      {/* Search */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search categories..."
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+              value={categorySearch}
+              onChange={(e) => setCategorySearch(e.target.value)}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
           {/* Categories Section */}
       <Card>
         <CardHeader>
@@ -665,16 +693,21 @@ export function RawMaterialsPage() {
               <p className="text-sm font-medium text-gray-700">No categories for this branch</p>
               <p className="text-xs text-gray-400 mt-1">Switch branches or add a category to get started.</p>
             </div>
+          ) : filteredCategories.length === 0 ? (
+            <div className="text-center py-12 text-gray-400">
+              <Package className="w-12 h-12 mx-auto mb-3" />
+              <p>No categories match your search</p>
+            </div>
           ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
-            {visibleCategories.map((category) => {
+          <div className="grid grid-cols-2 max-[400px]:grid-cols-1 min-[801px]:grid-cols-3 min-[1200px]:grid-cols-4 gap-3 md:gap-4 max-[400px]:gap-2.5">
+            {filteredCategories.map((category) => {
               const categoryMaterials = materialCounts.filter(m => m.category_id === category.id);
               const categoryCount = categoryMaterials.length;
               const lowStockCount = categoryMaterials.filter(m => m.status === 'Low Stock' || m.status === 'Out of Stock').length;
               return (
                 <div
                   key={category.id}
-                  className="group relative overflow-hidden border-2 border-gray-200 rounded-lg hover:border-red-500 hover:shadow-lg transition-all duration-200"
+                  className="group relative overflow-hidden border-2 border-gray-200 rounded-lg hover:border-red-500 hover:shadow-lg transition-all duration-200 max-[400px]:rounded-md"
                 >
                   {/* Edit Button - Top Right - Always visible, more prominent on hover */}
                   {perms.categoryCreation && (
@@ -683,45 +716,45 @@ export function RawMaterialsPage() {
                       e.stopPropagation();
                       handleEditCategory(category);
                     }}
-                    className="absolute top-2 right-2 z-10 p-2.5 bg-white hover:bg-red-600 text-gray-700 hover:text-white rounded-lg shadow-lg border border-gray-300 group-hover:border-red-600 transition-all duration-200 hover:scale-110"
+                    className="absolute top-2 right-2 z-10 p-2.5 bg-white hover:bg-red-600 text-gray-700 hover:text-white rounded-lg shadow-lg border border-gray-300 group-hover:border-red-600 transition-all duration-200 hover:scale-110 max-[400px]:top-1.5 max-[400px]:right-1.5 max-[400px]:p-1.5"
                     title="Edit material category"
                   >
-                    <Edit className="w-4 h-4" />
+                    <Edit className="w-4 h-4 max-[400px]:w-3.5 max-[400px]:h-3.5" />
                   </button>
                   )}
 
                   {/* Category Card - Clickable Area */}
                   <Link
                     to={materialCategoryHref(category.slug, category.name, category.branches?.name ?? inventoryBranch)}
-                    className="block w-full text-left"
+                    className="block w-full text-left max-[400px]:flex max-[400px]:min-h-[4.75rem]"
                   >
                     {/* Category Image */}
-                    <div className="aspect-video w-full overflow-hidden bg-gray-100 flex items-center justify-center">
+                    <div className="aspect-video w-full overflow-hidden bg-gray-100 flex items-center justify-center max-[400px]:aspect-auto max-[400px]:w-[7.25rem] max-[400px]:min-h-[4.75rem] max-[400px]:shrink-0 max-[400px]:border-r max-[400px]:border-gray-100">
                       {getCategoryImage(category) ? (
                       <img 
                         src={getCategoryImage(category)!} 
                         alt={category.name}
-                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300 max-[400px]:min-h-[4.75rem]"
                       />
                       ) : (
-                        <Package className="w-12 h-12 text-gray-300" aria-hidden />
+                        <Package className="w-12 h-12 text-gray-300 max-[400px]:w-8 max-[400px]:h-8" aria-hidden />
                       )}
                     </div>
                     
                     {/* Category Info */}
-                    <div className="p-4">
-                      <h3 className="font-semibold text-gray-900 group-hover:text-red-600 transition-colors">
+                    <div className="p-4 max-[400px]:flex-1 max-[400px]:min-w-0 max-[400px]:py-2 max-[400px]:pl-2.5 max-[400px]:pr-10">
+                      <h3 className="font-semibold text-gray-900 group-hover:text-red-600 transition-colors max-[400px]:text-sm max-[400px]:leading-snug max-[400px]:line-clamp-2">
                         {category.name}
                       </h3>
                       {category.description && (
-                        <p className="text-xs text-gray-400 mt-0.5 line-clamp-1">{category.description}</p>
+                        <p className="text-xs text-gray-400 mt-0.5 line-clamp-1 max-[400px]:hidden min-[401px]:block">{category.description}</p>
                       )}
-                      <div className="flex items-center gap-2 mt-1 flex-wrap-none">
-                        <p className="text-sm text-gray-500 shrink-0">
+                      <div className="flex items-center gap-2 mt-1 flex-wrap max-[400px]:mt-0.5 max-[400px]:gap-1">
+                        <p className="text-sm text-gray-500 shrink-0 max-[400px]:text-xs">
                           {categoryCount} {categoryCount === 1 ? 'item' : 'items'}
                         </p>
                         {lowStockCount > 0 && perms.stockAccess && (
-                          <Badge variant="warning" size="sm" className="whitespace-nowrap shrink-0">
+                          <Badge variant="warning" size="sm" className="whitespace-nowrap shrink-0 max-[400px]:text-[10px] max-[400px]:px-1.5 max-[400px]:py-0">
                             {lowStockCount} low stock
                           </Badge>
                         )}

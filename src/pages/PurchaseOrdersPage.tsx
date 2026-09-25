@@ -7,7 +7,6 @@ import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { PortalModalOverlay } from '@/src/components/ui/PortalModalOverlay';
 import { TablePagination, TABLE_PAGE_SIZE } from '@/src/components/ui/TablePagination';
-import { TABLE_ROW_CELL_CONTENT, TABLE_ROW_LINK_CLASS, TableRowCellOverlay } from '@/src/components/ui/tableRowLink';
 import { supabase } from '@/src/lib/supabase';
 import {
   DATE_PERIOD_OPTIONS,
@@ -47,8 +46,6 @@ import {
   ClipboardList,
   XCircle,
   ThumbsUp,
-  ArrowUp,
-  ArrowDown,
   ArrowUpDown,
   CalendarRange,
   X,
@@ -97,6 +94,18 @@ const poMaterialSummary = (po: PORow): string => {
 const fmt = (date: string | null) =>
   date ? new Date(date).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 
+const fmtAmount = (po: PORow) =>
+  `${po.currency === 'USD' ? '$' : '₱'}${po.total_amount.toLocaleString()}`;
+
+function PoCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
 const getStatusVariant = (status: POStatus): 'success' | 'warning' | 'danger' | 'neutral' | 'default' => {
   if (status === 'Completed')          return 'success';
   if (status === 'Received')           return 'default';
@@ -118,6 +127,86 @@ function hideFromMainPurchaseOrderList(po: PORow): boolean {
     po.inter_branch_request_id != null ||
     po.po_number.startsWith('PO-IBR-') ||
     po.is_transfer_request === true
+  );
+}
+
+const isOverdue = (po: PORow) =>
+  Boolean(
+    po.expected_delivery_date &&
+    !po.actual_delivery_date &&
+    new Date(po.expected_delivery_date) < new Date() &&
+    !['Completed', 'Cancelled', 'Requested', 'Rejected', 'Accepted', 'Draft'].includes(po.status),
+  );
+
+function PurchaseOrderCard({
+  po,
+  showMaterials,
+}: {
+  po: PORow;
+  showMaterials: boolean;
+}) {
+  const overdue = isOverdue(po);
+  const materials = showMaterials ? poMaterialSummary(po) : `${po.purchase_order_items.length} item${po.purchase_order_items.length !== 1 ? 's' : ''}`;
+  return (
+    <div className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm">
+      <Link
+        to={`/purchase-orders/${po.id}`}
+        aria-label={`Open purchase order ${po.po_number}`}
+        className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+      />
+      <div className="flex flex-row items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 relative z-0 pointer-events-none">
+          <div className="font-mono text-sm font-semibold tabular-nums text-gray-900 break-words">
+            {po.po_number}
+          </div>
+          <div className="mt-0.5 text-sm text-gray-800 min-w-0">
+            {po.supplier_id ? (
+              <span className="pointer-events-auto relative z-20">
+                <Link
+                  to={`/suppliers/${po.supplier_id}`}
+                  title="Open supplier"
+                  className="text-blue-600 hover:text-blue-800 hover:underline"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {po.suppliers?.name ?? '—'}
+                </Link>
+              </span>
+            ) : (
+              <span className="truncate">{po.suppliers?.name ?? '—'}</span>
+            )}
+          </div>
+        </div>
+        <Badge
+          variant={getStatusVariant(po.status)}
+          className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 relative z-[1] pointer-events-none"
+        >
+          {getStatusIcon(po.status)} {po.status}
+        </Badge>
+      </div>
+      <div className="relative z-0 pointer-events-none mt-3 grid grid-cols-2 gap-4 items-end">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Amount</div>
+          <div className="mt-0.5 font-semibold tabular-nums text-gray-900">{fmtAmount(po)}</div>
+        </div>
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Expected</div>
+          <div className={`mt-0.5 font-semibold tabular-nums ${overdue ? 'text-red-600' : 'text-gray-900'}`}>
+            {fmt(po.expected_delivery_date)}
+            {overdue ? ' ⚠' : ''}
+          </div>
+        </div>
+      </div>
+      <div className="relative z-0 pointer-events-none grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-2">
+        <PoCardMeta label="Order date">
+          <span className="tabular-nums">{fmt(po.order_date)}</span>
+        </PoCardMeta>
+        <PoCardMeta label={showMaterials ? 'Materials' : 'Items'}>
+          <span className={showMaterials ? 'line-clamp-2' : 'tabular-nums font-medium'} title={showMaterials ? materials : undefined}>
+            {materials}
+          </span>
+        </PoCardMeta>
+      </div>
+    </div>
   );
 }
 
@@ -297,22 +386,6 @@ export function PurchaseOrdersPage() {
     return matchesSearch && matchesStatus;
   });
 
-  const handlePOSort = (key: string) => {
-    if (poSortKey === key) {
-      setPoSortDir(d => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setPoSortKey(key);
-      setPoSortDir('asc');
-    }
-  };
-
-  const poSortIcon = (col: string) => {
-    if (poSortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return poSortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-red-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-red-600" />;
-  };
-
   const sortedPOs = useMemo(() => {
     return [...filtered].sort((a, b) => {
       let av: string | number;
@@ -356,7 +429,7 @@ export function PurchaseOrdersPage() {
 
   useEffect(() => {
     setPoTablePage(1);
-  }, [searchQuery, statusFilter, showCompleted, resolvedBranchId, exportPeriodKind, exportCustomStart, exportCustomEnd]);
+  }, [searchQuery, statusFilter, showCompleted, resolvedBranchId, exportPeriodKind, exportCustomStart, exportCustomEnd, poSortKey, poSortDir]);
 
   // ── KPIs ───────────────────────────────────────────────
   const totalPOs     = dateFilteredPurchaseOrders.length;
@@ -369,12 +442,6 @@ export function PurchaseOrdersPage() {
   const completedPOs = dateFilteredPurchaseOrders.filter(po =>
     PO_CLOSED_STATUSES.includes(po.status)
   ).length;
-
-  const isOverdue = (po: PORow) =>
-    po.expected_delivery_date &&
-    !po.actual_delivery_date &&
-    new Date(po.expected_delivery_date) < new Date() &&
-    !['Completed', 'Cancelled', 'Requested', 'Rejected', 'Accepted', 'Draft'].includes(po.status);
 
   // ── New PO: empty shell as Draft (same pattern as customer orders / production requests) ──
   const handleNewPO = async () => {
@@ -431,24 +498,27 @@ export function PurchaseOrdersPage() {
     <div className="space-y-4 sm:space-y-6 p-3 sm:p-4 md:p-6">
 
       {/* ── Header ── */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Purchase Orders</h1>
+      <div className="flex flex-nowrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 truncate">Purchase Orders</h1>
         </div>
-        <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full sm:w-auto sm:items-center">
-          {perms.creation && (
-          <Button variant="primary" onClick={() => void handleNewPO()} disabled={creating} className="w-full sm:w-auto gap-2">
+        {perms.creation && (
+          <Button
+            variant="primary"
+            onClick={() => void handleNewPO()}
+            disabled={creating}
+            className="gap-2 shrink-0 whitespace-nowrap"
+          >
             {creating
               ? <><Loader2 className="w-4 h-4 animate-spin" /> Creating…</>
               : <><Plus className="w-4 h-4" /> New Purchase Order</>
             }
           </Button>
-          )}
-        </div>
+        )}
       </div>
 
       {/* ── KPI Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 max-[450px]:grid-cols-1 min-[1351px]:grid-cols-4 gap-4">
         <StatKpiCard
           label="Total POs"
           value={String(totalPOs)}
@@ -461,59 +531,13 @@ export function PurchaseOrdersPage() {
         <StatKpiCard label="Completed / closed" value={String(completedPOs)} tone="emerald" icon={<CheckCircle />} sub="Completed · Cancelled · Rejected" />
       </div>
 
-      {/* ── Filters ── */}
       <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col sm:flex-row gap-3">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <input
-                  type="text"
-                  placeholder={showMaterialsColumn ? 'Search by PO number, supplier, or material…' : 'Search by PO number or supplier…'}
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCompleted((v) => !v)}
-                className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors shrink-0 ${
-                  showCompleted
-                    ? 'bg-white border-emerald-500 text-emerald-700 shadow-[0_0_8px_2px_rgba(16,185,129,0.35)] hover:border-emerald-600'
-                    : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
-                }`}
-              >
-                <CheckCircle className="w-4 h-4" />
-                Show completed
-              </button>
-            </div>
-            <div className="md:hidden">
-              <select
-                aria-label="Filter by status"
-                value={statusFilter}
-                onChange={e => setStatusFilter(e.target.value)}
-                className="w-full text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none"
-              >
-                <option value="">Status</option>
-                {distinctPoStatuses.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* ── Table ── */}
-      <Card>
-        <CardHeader>
+        <CardHeader className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle>
               Purchase Orders — {filtered.length} result{filtered.length !== 1 ? 's' : ''}
             </CardTitle>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-nowrap items-center gap-2 shrink-0">
               <Button
                 type="button"
                 variant="outline"
@@ -582,8 +606,73 @@ export function PurchaseOrdersPage() {
               </Button>
             </div>
           </div>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-nowrap items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
+                <input
+                  type="text"
+                  placeholder={showMaterialsColumn ? 'Search by PO number, supplier, or material…' : 'Search by PO number or supplier…'}
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCompleted((v) => !v)}
+                className={`inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg border text-sm font-medium transition-colors shrink-0 whitespace-nowrap ${
+                  showCompleted
+                    ? 'bg-white border-emerald-500 text-emerald-700 shadow-[0_0_8px_2px_rgba(16,185,129,0.35)] hover:border-emerald-600'
+                    : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <CheckCircle className="w-4 h-4" />
+                Show completed
+              </button>
+            </div>
+            <div className="flex flex-nowrap items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <select
+                  aria-label="Sort purchase orders by"
+                  value={poSortKey}
+                  onChange={(e) => setPoSortKey(e.target.value)}
+                  className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="order_date">Order date</option>
+                  <option value="po_number">PO number</option>
+                  <option value="supplier">Supplier</option>
+                  <option value="items">{showMaterialsColumn ? 'Materials' : 'Items'}</option>
+                  <option value="amount">Amount</option>
+                  <option value="expected">Expected delivery</option>
+                  <option value="status">Status</option>
+                </select>
+              </div>
+              <select
+                aria-label="Sort direction"
+                value={poSortDir}
+                onChange={(e) => setPoSortDir(e.target.value as 'asc' | 'desc')}
+                className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="desc">Descending</option>
+                <option value="asc">Ascending</option>
+              </select>
+            </div>
+            <select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value)}
+              className="h-9 w-full text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">All statuses</option>
+              {distinctPoStatuses.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent>
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16">
               <ShoppingCart className="w-12 h-12 text-gray-300 mb-4" />
@@ -591,148 +680,17 @@ export function PurchaseOrdersPage() {
             </div>
           ) : (
             <>
-              {/* Mobile cards */}
-              <div className="md:hidden divide-y divide-gray-200">
-                {pagedPOs.map(po => (
-                  <Link
-                    key={po.id}
-                    to={`/purchase-orders/${po.id}`}
-                    className="block p-4 space-y-3 hover:bg-gray-50"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="font-medium text-blue-600">{po.po_number}</div>
-                        <div className="text-sm text-gray-900 mt-0.5">{po.suppliers?.name ?? '—'}</div>
-                      </div>
-                      <Badge variant={getStatusVariant(po.status)} className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-                        {getStatusIcon(po.status)} {po.status}
-                      </Badge>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-sm">
-                      <div><p className="text-gray-500">Order Date</p><p className="font-medium">{fmt(po.order_date)}</p></div>
-                      <div>
-                        <p className="text-gray-500">Exp. Delivery</p>
-                        <p className={`font-medium ${isOverdue(po) ? 'text-red-600' : ''}`}>
-                          {fmt(po.expected_delivery_date)}{isOverdue(po) ? ' ⚠' : ''}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-gray-500">{showMaterialsColumn ? 'Materials' : 'Items'}</p>
-                        <p className={`font-medium ${showMaterialsColumn ? 'text-gray-900 line-clamp-2' : ''}`}>
-                          {showMaterialsColumn ? poMaterialSummary(po) : po.purchase_order_items.length}
-                        </p>
-                      </div>
-                      <div><p className="text-gray-500">Amount</p><p className="font-medium">₱{po.total_amount.toLocaleString()}</p></div>
-                    </div>
-                  </Link>
+              <div className="grid grid-cols-2 max-[900px]:grid-cols-1 min-[1600px]:grid-cols-3 gap-3">
+                {pagedPOs.map((po) => (
+                  <PurchaseOrderCard key={po.id} po={po} showMaterials={showMaterialsColumn} />
                 ))}
               </div>
-
-              {/* Desktop table */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b">
-                    <tr>
-                      <th onClick={() => handlePOSort('po_number')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="inline-flex items-center">PO Number{poSortIcon('po_number')}</span>
-                      </th>
-                      <th onClick={() => handlePOSort('order_date')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="inline-flex items-center">Order Date{poSortIcon('order_date')}</span>
-                      </th>
-                      <th onClick={() => handlePOSort('supplier')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="inline-flex items-center">Supplier{poSortIcon('supplier')}</span>
-                      </th>
-                      <th onClick={() => handlePOSort('items')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900 min-w-[10rem]">
-                        <span className="inline-flex items-center">{showMaterialsColumn ? 'Materials' : 'Items'}{poSortIcon('items')}</span>
-                      </th>
-                      <th onClick={() => handlePOSort('amount')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="inline-flex items-center">Amount{poSortIcon('amount')}</span>
-                      </th>
-                      <th onClick={() => handlePOSort('expected')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="inline-flex items-center">Exp. Delivery{poSortIcon('expected')}</span>
-                      </th>
-                      <th className="px-3 py-3 text-center font-medium align-top w-44 min-w-[10rem] max-w-[14rem]">
-                        <div className="normal-case flex justify-center">
-                          <select
-                            aria-label="Filter by status"
-                            value={statusFilter}
-                            onChange={e => setStatusFilter(e.target.value)}
-                            onClick={e => e.stopPropagation()}
-                            className="w-full max-w-[11rem] text-sm font-medium text-gray-800 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500"
-                          >
-                            <option value="">Status</option>
-                            {distinctPoStatuses.map((s) => (
-                              <option key={s} value={s}>{s}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {pagedPOs.map(po => {
-                      const href = `/purchase-orders/${po.id}`;
-                      const rowOverlay = (opts: { primary?: boolean }) => (
-                        <TableRowCellOverlay
-                          to={href}
-                          ariaLabel={`Open purchase order ${po.po_number}`}
-                          primary={opts.primary}
-                        />
-                      );
-                      return (
-                      <tr key={po.id} className={TABLE_ROW_LINK_CLASS}>
-                        <td className="relative px-6 py-4 align-top">
-                          <span className={`${TABLE_ROW_CELL_CONTENT} font-medium text-blue-600`}>{po.po_number}</span>
-                          {rowOverlay({ primary: true })}
-                        </td>
-                        <td className="relative px-6 py-4 align-top text-gray-600">
-                          <span className={TABLE_ROW_CELL_CONTENT}>{fmt(po.order_date)}</span>
-                          {rowOverlay({})}
-                        </td>
-                        <td className="relative px-6 py-4 align-top font-medium text-gray-900">
-                          <span className={TABLE_ROW_CELL_CONTENT}>{po.suppliers?.name ?? '—'}</span>
-                          {rowOverlay({})}
-                        </td>
-                        <td className="relative px-6 py-4 align-top text-gray-600">
-                          <span
-                            className={`${TABLE_ROW_CELL_CONTENT} ${showMaterialsColumn ? 'text-gray-900 line-clamp-2' : 'tabular-nums'}`}
-                            title={showMaterialsColumn ? poMaterialSummary(po) : undefined}
-                          >
-                            {showMaterialsColumn ? poMaterialSummary(po) : po.purchase_order_items.length}
-                          </span>
-                          {rowOverlay({})}
-                        </td>
-                        <td className="relative px-6 py-4 align-top font-medium text-gray-900">
-                          <span className={TABLE_ROW_CELL_CONTENT}>
-                            {po.currency === 'USD' ? '$' : '₱'}{po.total_amount.toLocaleString()}
-                          </span>
-                          {rowOverlay({})}
-                        </td>
-                        <td className="relative px-6 py-4 align-top">
-                          <span className={`${TABLE_ROW_CELL_CONTENT} ${isOverdue(po) ? 'text-red-600 font-medium inline-flex items-center gap-1' : 'text-gray-600'}`}>
-                            {isOverdue(po) && <AlertTriangle className="w-3.5 h-3.5" />}
-                            {fmt(po.expected_delivery_date)}
-                          </span>
-                          {rowOverlay({})}
-                        </td>
-                        <td className="relative px-6 py-4 align-top text-center">
-                          <span className={`${TABLE_ROW_CELL_CONTENT} inline-flex [&_*]:pointer-events-none`}>
-                            <Badge variant={getStatusVariant(po.status)} className="inline-flex items-center gap-1 whitespace-nowrap">
-                              {getStatusIcon(po.status)} {po.status}
-                            </Badge>
-                          </span>
-                          {rowOverlay({})}
-                        </td>
-                      </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {sortedPOs.length > 0 && (
-                <TablePagination page={poTablePage} total={sortedPOs.length} onPageChange={setPoTablePage} />
-              )}
+              <TablePagination
+                page={poTablePage}
+                total={sortedPOs.length}
+                onPageChange={setPoTablePage}
+                className="mt-4 px-0 pb-0 bg-transparent"
+              />
             </>
           )}
         </CardContent>

@@ -289,10 +289,10 @@ export default function SettingsPage() {
   return (
     <div className="p-3 sm:p-4 md:p-6 space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <Settings className="w-7 h-7 text-red-600" />
+            <Settings className="w-7 h-7 text-red-600 shrink-0" />
             Settings
           </h1>
           <p className="text-sm text-gray-500 mt-1">
@@ -305,8 +305,8 @@ export default function SettingsPage() {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <Badge variant="outline" className="text-gray-600">
+        <div className="flex items-center gap-2 shrink-0 self-start">
+          <Badge variant="outline" className="text-gray-600 whitespace-nowrap">
             Branch: {selectedBranch}
           </Badge>
         </div>
@@ -314,24 +314,14 @@ export default function SettingsPage() {
 
       {/* View Mode Tabs */}
       <div className="border-b border-gray-200">
-        <div className="sm:hidden pb-3">
-          <select
-            value={viewMode}
-            onChange={(e) => setViewMode(e.target.value as ViewMode)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
-          >
-            {settingsTabs.map((tab) => (
-              <option key={tab.id} value={tab.id}>{tab.label}</option>
-            ))}
-          </select>
-        </div>
-        <nav className="hidden sm:flex gap-4 lg:gap-6 overflow-x-auto">
+        <nav className="flex flex-wrap gap-x-4 gap-y-1 lg:gap-x-6">
           {settingsTabs.map((tab) => (
             <button
               key={tab.id}
+              type="button"
               onClick={() => setViewMode(tab.id as ViewMode)}
               className={`
-                flex items-center gap-2 py-4 px-2 border-b-2 font-medium text-sm transition-colors
+                flex items-center gap-2 py-4 px-2 border-b-2 font-medium text-sm whitespace-nowrap transition-colors
                 ${viewMode === tab.id
                   ? 'border-red-600 text-red-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'

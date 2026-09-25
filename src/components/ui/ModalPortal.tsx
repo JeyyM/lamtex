@@ -2,6 +2,7 @@ import React, { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { MODAL_BACKDROP_TRANSITION, modalPanelMotion } from '@/src/components/ui/modalMotion';
+import { lockBodyScroll, unlockBodyScroll } from '@/src/lib/bodyScrollLock';
 
 export interface ModalPortalProps {
   open: boolean;
@@ -14,6 +15,10 @@ export interface ModalPortalProps {
   mobileBottomSheet?: boolean;
   /** Full-height panel that slides in from the right (notifications drawer). */
   drawerFromRight?: boolean;
+  /** Full-height panel that slides in from the left (chat list drawer). */
+  drawerFromLeft?: boolean;
+  /** Drawer/backdrop start below the app topbar (h-16). Defaults on for left/right drawers. */
+  belowAppTopbar?: boolean;
 }
 
 /** Full-viewport modal shell — portals to document.body so backdrop covers the entire screen. */
@@ -26,13 +31,14 @@ export function ModalPortal({
   onBackdropClick,
   mobileBottomSheet = false,
   drawerFromRight = false,
+  drawerFromLeft = false,
+  belowAppTopbar,
 }: ModalPortalProps) {
   useEffect(() => {
     if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll();
     return () => {
-      document.body.style.overflow = previous;
+      unlockBodyScroll();
     };
   }, [open]);
 
@@ -45,17 +51,25 @@ export function ModalPortal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onBackdropClick]);
 
-  const panelMotion = modalPanelMotion(mobileBottomSheet, drawerFromRight);
+  const panelMotion = modalPanelMotion(mobileBottomSheet, drawerFromRight, drawerFromLeft);
+
+  const isDrawer = drawerFromRight || drawerFromLeft;
+  const insetBelowChrome = belowAppTopbar ?? isDrawer;
+  const drawerShellInset = insetBelowChrome
+    ? 'fixed left-0 right-0 bottom-0 top-16'
+    : 'fixed inset-0';
 
   const shellClass = drawerFromRight
-    ? 'fixed inset-0 flex justify-end p-0 overflow-hidden'
-    : `fixed inset-0 min-h-[100dvh] h-[100dvh] w-[100vw] max-w-[100vw] ${className}`;
+    ? `${drawerShellInset} flex justify-end p-0 overflow-hidden`
+    : drawerFromLeft
+      ? `${drawerShellInset} flex justify-start p-0 overflow-hidden`
+      : `fixed inset-0 min-h-[100dvh] h-[100dvh] w-[100vw] max-w-[100vw] ${className}`;
 
-  const panelWrapClass = drawerFromRight
-    ? 'relative z-10 h-full max-h-[100dvh] pointer-events-none'
+  const panelWrapClass = isDrawer
+    ? 'relative z-10 h-full max-h-full pointer-events-none'
     : 'relative z-10 w-full flex justify-center pointer-events-none';
 
-  const innerClass = drawerFromRight
+  const innerClass = drawerFromRight || drawerFromLeft
     ? 'pointer-events-auto h-full'
     : 'pointer-events-auto w-full flex justify-center';
 

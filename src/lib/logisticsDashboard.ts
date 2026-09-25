@@ -746,6 +746,7 @@ export async function fetchCalendarTrips(
   branchId: string,
   year: number,
   month: number,
+  vehicleKind: 'truck' | 'container' = 'truck',
 ): Promise<LogisticsTripRow[]> {
   try {
     const monthStart = isoDate(new Date(year, month, 1));
@@ -763,11 +764,35 @@ export async function fetchCalendarTrips(
 
     if (error) throw error;
 
-    return ((data ?? []) as Array<Record<string, unknown>>)
+    const mapped = ((data ?? []) as Array<Record<string, unknown>>)
       .filter((row) =>
         tripOverlapsWeek(toStr(row.scheduled_date), toStr(row.eta), monthStart, monthEnd),
       )
       .map(mapTripRow);
+
+    const vehicleIds = [
+      ...new Set(
+        mapped
+          .map((t) => t.vehicleUuid)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+      ),
+    ];
+    const typeById = new Map<string, string>();
+    if (vehicleIds.length > 0) {
+      const { data: vrows } = await supabase
+        .from('vehicles')
+        .select('id, type')
+        .in('id', vehicleIds);
+      for (const v of vrows ?? []) {
+        typeById.set(v.id as string, (v.type as string) ?? '');
+      }
+    }
+
+    const wantType = vehicleKind === 'container' ? 'Shipping Container' : 'Truck';
+    return mapped.filter((t) => {
+      if (!t.vehicleUuid) return vehicleKind === 'truck';
+      return typeById.get(t.vehicleUuid) === wantType;
+    });
   } catch (e) {
     logDev('calendar trips', e);
     return [];

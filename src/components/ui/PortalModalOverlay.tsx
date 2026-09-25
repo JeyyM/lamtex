@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { MODAL_BACKDROP_TRANSITION, modalPanelMotion } from '@/src/components/ui/modalMotion';
+import { lockBodyScroll, unlockBodyScroll } from '@/src/lib/bodyScrollLock';
 
 type Props = {
   open: boolean;
@@ -25,10 +26,9 @@ export function PortalModalOverlay({
 }: Props): React.ReactElement | null {
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll();
     return () => {
-      document.body.style.overflow = prev;
+      unlockBodyScroll();
     };
   }, [open]);
 
@@ -42,8 +42,8 @@ export function PortalModalOverlay({
   }, [open, onClose]);
 
   const alignClass = mobileBottomSheet
-    ? 'items-end sm:items-center p-0 sm:p-4'
-    : 'items-center p-4';
+    ? 'items-end sm:items-center justify-center p-0 sm:p-4'
+    : 'items-center justify-center p-4';
 
   const panelMotion = modalPanelMotion(mobileBottomSheet);
 
@@ -51,7 +51,7 @@ export function PortalModalOverlay({
     <AnimatePresence>
       {open && (
         <div
-          className={`fixed top-0 left-0 right-0 bottom-0 w-[100vw] min-h-[100dvh] h-[100dvh] flex justify-center ${alignClass}`}
+          className={`fixed inset-0 w-full min-h-[100dvh] h-[100dvh] flex ${alignClass}`}
           style={{ zIndex }}
           role="presentation"
         >
@@ -65,10 +65,15 @@ export function PortalModalOverlay({
             aria-hidden
           />
           <motion.div
-            className="relative z-10 w-full flex justify-center pointer-events-none"
+            className={`relative z-10 w-full min-w-0 pointer-events-none flex justify-center ${
+              mobileBottomSheet ? 'items-end sm:items-center' : 'items-center'
+            }`}
             {...panelMotion}
           >
-            <div className="pointer-events-auto w-full flex justify-center" onClick={(e) => e.stopPropagation()}>
+            <div
+              className="pointer-events-auto w-full min-w-0 flex justify-center"
+              onClick={(e) => e.stopPropagation()}
+            >
               {children}
             </div>
           </motion.div>

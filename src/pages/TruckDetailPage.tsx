@@ -28,12 +28,9 @@ import {
   Loader2,
   X,
   AlertTriangle,
-  ArrowUp,
-  ArrowDown,
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
-  RefreshCw,
 } from 'lucide-react';
 import type {
   TruckDetails,
@@ -79,6 +76,42 @@ const TRUCK_STATUS_OPTIONS: Vehicle['status'][] = [
 const inlineInputClass =
   'w-full max-w-[16rem] px-2 py-1.5 border border-gray-300 rounded-md text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-500';
 
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES_SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+function tripChipClass(status: string): string {
+  if (tripStatusIsCompletedUi(status) || status === 'Delivered') return 'bg-green-600 text-white';
+  if (status === 'In Transit') return 'bg-blue-600 text-white';
+  if (status === 'Loading' || status === 'Packed' || status === 'Ready') return 'bg-amber-500 text-white';
+  if (status === 'Delayed') return 'bg-red-500 text-white';
+  if (status === 'Cancelled') return 'bg-gray-500 text-white';
+  return 'bg-gray-500 text-white';
+}
+
+function tripStatusBg(status: string): string {
+  return tripChipClass(status).split(' ')[0] ?? 'bg-gray-500';
+}
+
+function tripDaySubline(trip: TripHistoryRecord, vehicleName?: string): string {
+  const driver = trip.driverName?.trim();
+  const dest = trip.route?.[0]?.trim();
+  if (driver && dest) return `${driver} · ${dest}`;
+  return driver || dest || vehicleName || `${trip.ordersCount} order${trip.ordersCount === 1 ? '' : 's'}`;
+}
+
+function TripRecordCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
 type TabMode = 'overview' | 'trips' | 'maintenance';
 
 export function TruckDetailPage() {
@@ -91,11 +124,9 @@ export function TruckDetailPage() {
   const [tripRecordsTimeframe, setTripRecordsTimeframe] = useState<'all' | 'upcoming' | 'past'>('all');
   const [tripSortKey, setTripSortKey] = useState<string>('scheduledDate');
   const [tripSortDir, setTripSortDir] = useState<'asc' | 'desc'>('asc');
-  const [truckStripDetailKey, setTruckStripDetailKey] = useState<string | null>(null);
-  const [truckCalOpen, setTruckCalOpen] = useState(false);
   const [truckCalYear, setTruckCalYear] = useState(() => new Date().getFullYear());
   const [truckCalMonth, setTruckCalMonth] = useState(() => new Date().getMonth());
-  const [truckCalSelectedKey, setTruckCalSelectedKey] = useState<string | null>(null);
+  const [truckCalSelectedKey, setTruckCalSelectedKey] = useState<string | null>(() => localYmd(new Date()));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [truck, setTruck] = useState<TruckDetails | null>(null);
@@ -285,24 +316,25 @@ export function TruckDetailPage() {
     return m;
   }, [tripHistory]);
 
-  const nextFourteenCalendarDays = useMemo(() => {
-    const out: { date: string; day: string; dayNum: number; isToday: boolean }[] = [];
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const todayKey = localYmd(today);
-    for (let i = 0; i < 14; i++) {
-      const d = new Date(today);
-      d.setDate(today.getDate() + i);
-      const date = localYmd(d);
-      out.push({
-        date,
-        day: d.toLocaleDateString(undefined, { weekday: 'short' }),
-        dayNum: d.getDate(),
-        isToday: date === todayKey,
-      });
-    }
+  const truckCalCells = useMemo(() => {
+    const firstDay = new Date(truckCalYear, truckCalMonth, 1);
+    const lastDay = new Date(truckCalYear, truckCalMonth + 1, 0);
+    const out: (Date | null)[] = [];
+    for (let i = 0; i < firstDay.getDay(); i++) out.push(null);
+    for (let d = 1; d <= lastDay.getDate(); d++) out.push(new Date(truckCalYear, truckCalMonth, d));
     return out;
-  }, []);
+  }, [truckCalYear, truckCalMonth]);
+
+  const truckCalTodayKey = localYmd(new Date());
+  const truckCalSelectedTrips = truckCalSelectedKey ? (truckTripsByDateKey[truckCalSelectedKey] ?? []) : [];
+  const truckCalColors = getDispatchVehicleColor(vehicleId ?? '');
+
+  const shiftTruckCalMonth = (delta: number) => {
+    const d = new Date(truckCalYear, truckCalMonth + delta, 1);
+    setTruckCalYear(d.getFullYear());
+    setTruckCalMonth(d.getMonth());
+    setTruckCalSelectedKey(null);
+  };
 
   const filteredSortedTrips = useMemo(() => {
     const todayYmd = localYmd(new Date());
@@ -345,6 +377,14 @@ export function TruckDetailPage() {
         case 'vehicleName':
           av = `${vehicleLabel} ${a.driverName}`.toLowerCase();
           bv = `${vehicleLabel} ${b.driverName}`.toLowerCase();
+          break;
+        case 'driverName':
+          av = (a.driverName || '').toLowerCase();
+          bv = (b.driverName || '').toLowerCase();
+          break;
+        case 'customer':
+          av = (a.route?.[0] || '').toLowerCase();
+          bv = (b.route?.[0] || '').toLowerCase();
           break;
         case 'scheduledDate':
           av = a.date || '';
@@ -418,22 +458,6 @@ export function TruckDetailPage() {
     if (status === 'On Trip' || status === 'Loading') return 'warning';
     if (status === 'Maintenance' || status === 'Out of Service') return 'danger';
     return 'default';
-  };
-
-  const handleTripSort = (key: string) => {
-    if (tripSortKey === key) setTripSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else {
-      setTripSortKey(key);
-      setTripSortDir('asc');
-    }
-  };
-  const tripSortIcon = (col: string) => {
-    if (tripSortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return tripSortDir === 'asc' ? (
-      <ArrowUp className="w-3 h-3 ml-1 text-red-600 inline" />
-    ) : (
-      <ArrowDown className="w-3 h-3 ml-1 text-red-600 inline" />
-    );
   };
 
   const tripHistoryStatusBadgeVariant = dispatchTableStatusBadgeVariant;
@@ -528,109 +552,123 @@ export function TruckDetailPage() {
     { id: 'maintenance' as TabMode, label: 'Maintenance', icon: <Wrench className="w-4 h-4" /> },
   ];
 
+  const showFleetEditToolbar = Boolean(vehicleId && isFleetVehicleUuid(vehicleId) && detailForm);
+
+  const editToolbar = showFleetEditToolbar ? (
+    <div className="flex flex-row flex-wrap items-center justify-end gap-2 shrink-0">
+      {isEditing ? (
+        <>
+          <Button variant="outline" size="sm" onClick={cancelEdit} disabled={savingEdit}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            className="bg-red-600 hover:bg-red-700"
+            onClick={saveEdit}
+            disabled={savingEdit}
+          >
+            {savingEdit ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Saving…
+              </>
+            ) : (
+              'Save changes'
+            )}
+          </Button>
+        </>
+      ) : (
+        <Button variant="outline" size="sm" onClick={startEdit}>
+          <Edit className="w-4 h-4 mr-2" />
+          Edit Details
+        </Button>
+      )}
+    </div>
+  ) : null;
+
+  const backToFleetButton = (
+    <Button variant="outline" onClick={() => navigate('/logistics')} className="shrink-0 self-start w-auto">
+      <ArrowLeft className="w-4 h-4 mr-2" />
+      Back to Fleet
+    </Button>
+  );
+
+  const truckTitleBlock = (
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <h1 className="text-xl md:text-2xl font-bold text-gray-900 break-words min-w-0">
+          {titleVehicleId} - {titleVehicleName}
+        </h1>
+        <Badge variant={getStatusColor(isEditing && detailForm ? detailForm.status : truck.status)} className="flex-shrink-0">
+          {isEditing && detailForm ? detailForm.status : truck.status}
+        </Badge>
+      </div>
+      <p className="text-sm text-gray-500 mt-1 break-words">
+        {subtitlePlate} • {(isEditing && detailForm ? `${detailForm.make} ${detailForm.model}` : `${truck.make} ${truck.model}`).trim() || '—'}
+      </p>
+    </div>
+  );
+
   return (
     <div className="space-y-6 w-full max-w-full overflow-x-hidden px-4 md:px-6">
       {/* Header with Back Button */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 w-full max-w-full">
-        <div className="flex flex-col sm:flex-row sm:items-start gap-3 md:gap-4 min-w-0">
-          <Button variant="outline" onClick={() => navigate('/logistics')} className="w-full sm:w-auto justify-center">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Fleet
-          </Button>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <h1 className="text-xl md:text-2xl font-bold text-gray-900 break-words min-w-0">
-                {titleVehicleId} - {titleVehicleName}
-              </h1>
-              <Badge variant={getStatusColor(isEditing && detailForm ? detailForm.status : truck.status)} className="flex-shrink-0">
-                {isEditing && detailForm ? detailForm.status : truck.status}
-              </Badge>
-            </div>
-            <p className="text-sm text-gray-500 mt-1 break-words">
-              {subtitlePlate} • {(isEditing && detailForm ? `${detailForm.make} ${detailForm.model}` : `${truck.make} ${truck.model}`).trim() || '—'}
-            </p>
-          </div>
+      <div className="w-full max-w-full min-w-0 space-y-3 min-[676px]:space-y-0 min-[676px]:flex min-[676px]:items-start min-[676px]:justify-between min-[676px]:gap-x-4">
+        <div className="flex items-center justify-between gap-3 w-full min-[676px]:hidden">
+          {backToFleetButton}
+          {editToolbar}
         </div>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
-          {vehicleId && isFleetVehicleUuid(vehicleId) && detailForm && (
-            <>
-              {isEditing ? (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full sm:w-auto justify-center"
-                    onClick={cancelEdit}
-                    disabled={savingEdit}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    className="w-full sm:w-auto justify-center bg-red-600 hover:bg-red-700"
-                    onClick={saveEdit}
-                    disabled={savingEdit}
-                  >
-                    {savingEdit ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Saving…
-                      </>
-                    ) : (
-                      'Save changes'
-                    )}
-                  </Button>
-                </>
-              ) : (
-                <Button variant="outline" size="sm" className="w-full sm:w-auto justify-center" onClick={startEdit}>
-                  <Edit className="w-4 h-4 mr-2" />
-                  Edit Details
-                </Button>
-              )}
-            </>
-          )}
+        <div className="flex items-start gap-3 md:gap-4 min-w-0 flex-1 w-full">
+          <div className="hidden min-[676px]:block shrink-0">{backToFleetButton}</div>
+          {truckTitleBlock}
         </div>
+        <div className="hidden min-[676px]:block shrink-0">{editToolbar}</div>
       </div>
 
       {/* Hero Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <StatKpiCard label="Total Trips" value={String(truck.totalTrips)} tone="blue" icon={<Package />} />
-        <Card className="h-full">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-gray-500">Total Distance</p>
-                {isEditing && detailForm ? (
-                  <div className="mt-1 flex flex-wrap items-baseline gap-2">
-                    <input
-                      type="number"
-                      min={0}
-                      step={1}
-                      className="w-full min-w-0 max-w-[12rem] text-2xl font-bold text-gray-900 px-2 py-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-red-500"
-                      value={detailForm.currentOdometerKm}
-                      onChange={(e) =>
-                        setDetailForm((f) => (f ? { ...f, currentOdometerKm: e.target.value } : f))
-                      }
-                      aria-label="Total distance in kilometers"
-                    />
-                    <span className="text-lg font-medium text-gray-500">km</span>
-                  </div>
-                ) : (
-                  <p className="text-2xl font-bold text-gray-900 mt-1">{truck.totalDistance.toLocaleString()} km</p>
-                )}
-              </div>
-              <div className="p-3 bg-green-100 rounded-lg shrink-0 self-start">
-                <Navigation className="w-6 h-6 text-green-600" />
-              </div>
-            </div>
-            <p className="text-sm text-gray-600 mt-4">
-              {kmSinceLastMaintenance.toLocaleString()} km since last maintenance
-            </p>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 min-[501px]:grid-cols-2 min-[1201px]:grid-cols-3 gap-4">
+        <StatKpiCard
+          label="Total Trips"
+          value={String(truck.totalTrips)}
+          tone="blue"
+          icon={<Package />}
+          className="min-[501px]:max-[1200px]:order-1 min-[1201px]:order-1"
+        />
+        <StatKpiCard
+          label="Total Distance"
+          tone="emerald"
+          icon={<Navigation />}
+          className="min-[501px]:max-[1200px]:order-3 min-[501px]:max-[1200px]:col-span-2 min-[1201px]:order-2 min-[1201px]:col-span-1"
+          sub={`${kmSinceLastMaintenance.toLocaleString()} km since last maintenance`}
+          value={
+            isEditing && detailForm ? (
+              <span className="inline-flex items-baseline gap-2 min-w-0">
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  className="w-full min-w-0 max-w-[12rem] text-xl sm:text-2xl font-bold text-gray-900 px-2 py-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-red-500"
+                  value={detailForm.currentOdometerKm}
+                  onChange={(e) =>
+                    setDetailForm((f) => (f ? { ...f, currentOdometerKm: e.target.value } : f))
+                  }
+                  aria-label="Total distance in kilometers"
+                />
+                <span className="text-lg font-medium text-gray-500">km</span>
+              </span>
+            ) : (
+              `${truck.totalDistance.toLocaleString()} km`
+            )
+          }
+        />
 
-        <StatKpiCard label="Utilization (Week)" value={`${truck.utilizationPercent}%`} tone="violet" icon={<TrendingUp />} />
+        <StatKpiCard
+          label="Utilization (Week)"
+          value={`${truck.utilizationPercent}%`}
+          tone="violet"
+          icon={<TrendingUp />}
+          className="min-[501px]:max-[1200px]:order-2 min-[1201px]:order-3"
+        />
       </div>
 
       {/* Alerts Section */}
@@ -672,19 +710,8 @@ export function TruckDetailPage() {
       )}
 
       {/* Tabs */}
-      <div className="border-b border-gray-200 w-full max-w-full">
-        <div className="md:hidden pb-3">
-          <select
-            value={activeTab}
-            onChange={(e) => setActiveTab(e.target.value as TabMode)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
-          >
-            {tabs.map((tab) => (
-              <option key={tab.id} value={tab.id}>{tab.label}</option>
-            ))}
-          </select>
-        </div>
-        <nav className="hidden md:flex gap-6 lg:gap-8">
+      <div className="border-b border-gray-200 w-full max-w-full overflow-x-auto">
+        <nav className="flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-6 lg:gap-x-8 min-w-0">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -708,10 +735,8 @@ export function TruckDetailPage() {
       <div className="w-full max-w-full min-w-0">
         {/* OVERVIEW TAB */}
         {activeTab === 'overview' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left Column - Specifications */}
-            <div className="lg:col-span-2 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 min-[1201px]:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 max-[500px]:grid-cols-1 gap-4 min-[1201px]:col-span-2 min-[1201px]:col-start-1 min-[1201px]:row-start-1">
                 <Card>
                   <CardContent className="p-6">
                     <div className="flex items-center justify-between gap-3">
@@ -738,8 +763,61 @@ export function TruckDetailPage() {
                     </div>
                   </CardContent>
                 </Card>
-              </div>
+            </div>
 
+            <div className="min-[1201px]:col-start-3 min-[1201px]:row-start-1 min-[1201px]:row-span-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Maintenance Status</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-4 max-[400px]:grid-cols-1">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <CheckCircle className="w-4 h-4 text-green-600 mt-0.5 flex-shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-gray-900">Last Maintenance</p>
+                          <p className="text-xs text-gray-600">{truck.lastMaintenanceDate || '—'}</p>
+                          {lastCompletedMaintenance?.notes && (
+                            <p className="text-xs text-gray-500 mt-1 italic leading-snug">
+                              "{lastCompletedMaintenance.notes}"
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-2 min-w-0">
+                        {truck.nextMaintenanceDue && truck.nextMaintenanceDue < today ? (
+                          <AlertTriangle className="w-4 h-4 text-red-600 mt-0.5 flex-shrink-0" />
+                        ) : (
+                          <Clock className="w-4 h-4 text-orange-600 mt-0.5 flex-shrink-0" />
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-gray-900">Next Due</p>
+                          <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                            <p className="text-xs text-gray-600">{truck.nextMaintenanceDue || '—'}</p>
+                            {truck.nextMaintenanceDue && truck.nextMaintenanceDue !== '—' && truck.nextMaintenanceDue < today && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700">
+                                <AlertTriangle className="w-3 h-3" />
+                                Overdue
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2 pt-1">
+                      <Button variant="outline" size="sm" className="w-full justify-center" onClick={openScheduleModal}>
+                        <Wrench className="w-3 h-3 mr-2" />
+                        Schedule Maintenance
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="space-y-6 min-[1201px]:col-span-2 min-[1201px]:col-start-1 min-[1201px]:row-start-2">
               {/* Vehicle Specifications */}
               <Card>
                 <CardHeader>
@@ -747,8 +825,8 @@ export function TruckDetailPage() {
                 </CardHeader>
                 <CardContent>
                   {isEditing && detailForm ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 max-[500px]:grid-cols-1 gap-6">
+                      <div className="col-span-2 max-[500px]:col-span-1 grid grid-cols-2 max-[500px]:grid-cols-1 gap-4">
                         <div>
                           <label className="block text-xs font-medium text-gray-600 mb-1">Vehicle code</label>
                           <input
@@ -930,7 +1008,7 @@ export function TruckDetailPage() {
                       </div>
                     </div>
                   ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="grid grid-cols-2 max-[500px]:grid-cols-1 gap-6">
                     <div>
                       <p className="text-sm text-gray-500 mb-4">Basic Information</p>
                       <div className="space-y-3">
@@ -1018,7 +1096,7 @@ export function TruckDetailPage() {
                   <CardTitle>Registration & Acquisition</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="grid grid-cols-2 max-[500px]:grid-cols-1 gap-6">
                     <div>
                       <p className="text-sm text-gray-500 mb-4">Registration Details</p>
                       {isEditing && detailForm ? (
@@ -1155,177 +1233,225 @@ export function TruckDetailPage() {
               </Card>
 
             </div>
-
-            {/* Right Column - Maintenance */}
-            <div className="space-y-6">
-              {/* Maintenance Status */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Maintenance Status</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    <div className="space-y-3">
-                      <div className="flex items-start gap-2">
-                        <CheckCircle className="w-4 h-4 text-green-600 mt-0.5 flex-shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-gray-900">Last Maintenance</p>
-                          <p className="text-xs text-gray-600">{truck.lastMaintenanceDate || '—'}</p>
-                          {lastCompletedMaintenance?.notes && (
-                            <p className="text-xs text-gray-500 mt-1 italic leading-snug">
-                              "{lastCompletedMaintenance.notes}"
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-start gap-2">
-                        {truck.nextMaintenanceDue && truck.nextMaintenanceDue < today ? (
-                          <AlertTriangle className="w-4 h-4 text-red-600 mt-0.5 flex-shrink-0" />
-                        ) : (
-                          <Clock className="w-4 h-4 text-orange-600 mt-0.5 flex-shrink-0" />
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-gray-900">Next Due</p>
-                          <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                            <p className="text-xs text-gray-600">{truck.nextMaintenanceDue || '—'}</p>
-                            {truck.nextMaintenanceDue && truck.nextMaintenanceDue !== '—' && truck.nextMaintenanceDue < today && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700">
-                                <AlertTriangle className="w-3 h-3" />
-                                Overdue
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-2 pt-1">
-                      <Button variant="outline" size="sm" className="w-full justify-center" onClick={openScheduleModal}>
-                        <Wrench className="w-3 h-3 mr-2" />
-                        Schedule Maintenance
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
           </div>
         )}
 
-        {/* Trip Records: dispatch strip + table */}
         {activeTab === 'trips' && truck && (
           <div className="space-y-4">
             {isFleetVehicleUuid(vehicleId ?? '') && (
               <Card>
-                  <CardHeader>
-                    <div className="flex items-center justify-between gap-3">
+                <CardHeader>
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Calendar className="w-5 h-5 text-blue-600" />
+                      Dispatch calendar
+                      {truck.vehicleName && (
+                        <span className="text-sm font-normal text-gray-500">· {truck.vehicleName}</span>
+                      )}
+                    </CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <Calendar className="w-5 h-5 text-gray-500" />
-                        <CardTitle>Dispatch schedule (14 days)</CardTitle>
+                        <button
+                          type="button"
+                          onClick={() => shiftTruckCalMonth(-1)}
+                          className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
+                          aria-label="Previous month"
+                        >
+                          <ChevronLeft className="w-5 h-5" />
+                        </button>
+                        <select
+                          value={truckCalMonth}
+                          onChange={(e) => {
+                            setTruckCalMonth(Number(e.target.value));
+                            setTruckCalSelectedKey(null);
+                          }}
+                          className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white"
+                        >
+                          {MONTH_NAMES.map((n, i) => (
+                            <option key={n} value={i}>{n}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          value={truckCalYear}
+                          onChange={(e) => {
+                            const n = Number(e.target.value);
+                            if (e.target.value !== '' && Number.isFinite(n)) {
+                              setTruckCalYear(Math.trunc(n));
+                              setTruckCalSelectedKey(null);
+                            }
+                          }}
+                          className="w-24 border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                          aria-label="Year"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => shiftTruckCalMonth(1)}
+                          className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
+                          aria-label="Next month"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const t = new Date();
-                          setTruckCalYear(t.getFullYear());
-                          setTruckCalMonth(t.getMonth());
-                          setTruckCalSelectedKey(localYmd(t));
-                          setTruckCalOpen(true);
-                        }}
-                        className="inline-flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-lg text-sm font-medium hover:bg-gray-50 bg-white"
-                      >
-                        <Calendar className="w-4 h-4 text-blue-600" />
-                        View calendar
-                      </button>
+                      <div className="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
+                        {(['Scheduled', 'Loading', 'In Transit', 'Delayed', 'Delivered', 'Complete'] as const).map((s) => (
+                          <span key={s} className="inline-flex items-center gap-1">
+                            <span className={`w-2.5 h-2.5 rounded-full ${tripStatusBg(s)}`} />
+                            {s === 'Complete' ? 'Completed' : s}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="sm:hidden text-xs text-gray-500 w-full md:w-auto">
+                        Tap a day — dots show trip status; details below.
+                      </p>
                     </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
-                      {nextFourteenCalendarDays.map((day) => {
-                        const dayTrips = truckTripsByDateKey[day.date] ?? [];
-                        const colors = getDispatchVehicleColor(vehicleId ?? '');
+
+                    <div className="grid grid-cols-7 gap-0.5 sm:gap-1 text-center text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                      {DAY_NAMES.map((d, i) => (
+                        <div key={d} className="py-1 sm:py-2">
+                          <span className="md:hidden">{DAY_NAMES_SHORT[i]}</span>
+                          <span className="hidden md:inline">{d}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-0.5 sm:gap-1 relative min-w-0">
+                      {truckCalCells.map((cell, idx) => {
+                        if (!cell) {
+                          return (
+                            <div
+                              key={`pad-${idx}`}
+                              className="min-h-[2.75rem] md:min-h-[4.5rem] rounded-md md:rounded-lg bg-gray-50/50"
+                            />
+                          );
+                        }
+                        const cellKey = localYmd(cell);
+                        const isToday = cellKey === truckCalTodayKey;
+                        const isSelected = cellKey === truckCalSelectedKey;
+                        const dayTrips = truckTripsByDateKey[cellKey] ?? [];
+                        const shown = dayTrips.slice(0, 2);
+                        const overflow = dayTrips.length - shown.length;
+                        const dotTrips = dayTrips.slice(0, 5);
+                        const dotOverflow = dayTrips.length - dotTrips.length;
+
                         return (
-                          <div
-                            key={day.date}
-                            onClick={() => {
-                              if (dayTrips.length === 0) return;
-                              if (dayTrips.length === 1) {
-                                void openTripDetailFromHistory(dayTrips[0]);
-                                return;
-                              }
-                              setTruckStripDetailKey(day.date);
-                            }}
-                            className={`min-h-28 p-2 rounded-lg border transition-all ${
-                              day.isToday
-                                ? 'bg-red-50 border-red-300 ring-2 ring-red-200'
-                                : 'bg-white border-gray-200'
-                            } ${dayTrips.length > 0 ? 'hover:shadow-md cursor-pointer' : 'opacity-60'}`}
+                          <button
+                            key={cellKey}
+                            type="button"
+                            onClick={() => setTruckCalSelectedKey(cellKey === truckCalSelectedKey ? null : cellKey)}
+                            className={`min-h-[2.75rem] md:min-h-[4.5rem] rounded-md md:rounded-lg border p-1 md:p-1.5 text-left transition-all cursor-pointer ${
+                              isSelected
+                                ? 'ring-2 ring-blue-500 border-blue-400 bg-blue-50/60'
+                                : 'border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50/20'
+                            } ${dayTrips.length > 0 && !isSelected ? 'bg-gray-50/80' : ''}`}
+                            aria-label={`${cell.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${
+                              dayTrips.length ? `, ${dayTrips.length} trip${dayTrips.length === 1 ? '' : 's'}` : ', no trips'
+                            }`}
                           >
-                            <div className="flex flex-col h-full">
-                              <div className="flex items-center justify-between mb-2">
-                                <span className={`text-xs font-semibold ${day.isToday ? 'text-red-700' : 'text-gray-500'}`}>
-                                  {day.day}
-                                </span>
-                                <span className={`text-sm font-bold ${day.isToday ? 'text-red-700' : 'text-gray-900'}`}>
-                                  {day.dayNum}
-                                </span>
-                              </div>
-                              <div className="flex-1 space-y-1 overflow-hidden">
-                                {dayTrips.slice(0, 2).map((trip, tripIdx) => (
-                                  <div
-                                    key={trip.id + String(tripIdx)}
-                                    role="presentation"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      void openTripDetailFromHistory(trip);
-                                    }}
-                                    className="text-xs p-1.5 rounded cursor-pointer hover:opacity-90"
-                                    style={{
-                                      backgroundColor: colors.bg,
-                                      borderLeft: `3px solid ${colors.border}`,
-                                    }}
-                                    title={`${trip.tripNumber} (${trip.driverName})`}
-                                  >
-                                    <div className="flex items-center gap-1">
-                                      <Truck className="w-3 h-3 flex-shrink-0" style={{ color: colors.text }} />
-                                      <span className="font-medium truncate flex-1" style={{ color: colors.text }}>
-                                        {trip.tripNumber}
-                                      </span>
-                                    </div>
-                                    <div className="truncate text-[10px] mt-0.5" style={{ color: colors.text, opacity: 0.8 }}>
-                                      {trip.driverName || '—'}
-                                    </div>
-                                  </div>
-                                ))}
-                                {dayTrips.length > 2 && (
-                                  <div className="text-[10px] text-gray-500 text-center font-medium pt-0.5">
-                                    +{dayTrips.length - 2} more
-                                  </div>
-                                )}
-                              </div>
+                            <div
+                              className={`text-xs md:text-sm font-semibold mb-0.5 leading-none ${
+                                isToday ? 'text-red-600' : 'text-gray-900'
+                              }`}
+                            >
+                              {cell.getDate()}
                             </div>
-                          </div>
+                            <div className="md:hidden flex flex-wrap gap-0.5 justify-center items-center min-h-[0.875rem] content-center">
+                              {dotTrips.map((trip) => (
+                                <span
+                                  key={trip.id}
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${tripStatusBg(trip.status)}`}
+                                  title={`${trip.tripNumber} · ${tripDaySubline(trip, truck.vehicleName)}`}
+                                />
+                              ))}
+                              {dotOverflow > 0 && (
+                                <span className="text-[9px] leading-none text-gray-500 font-medium">+{dotOverflow}</span>
+                              )}
+                            </div>
+                            <div className="hidden md:block space-y-0.5">
+                              {shown.map((trip) => (
+                                <div
+                                  key={trip.id}
+                                  className={`truncate rounded px-0.5 py-0.5 text-[10px] leading-tight font-medium ${tripChipClass(trip.status)}`}
+                                  title={`${trip.tripNumber} · ${tripDaySubline(trip, truck.vehicleName)}`}
+                                >
+                                  {trip.tripNumber}
+                                </div>
+                              ))}
+                              {overflow > 0 && (
+                                <div className="text-[10px] text-gray-500 font-medium text-center">+{overflow}</div>
+                              )}
+                            </div>
+                          </button>
                         );
                       })}
                     </div>
-                  </CardContent>
-                </Card>
-            )}
 
-            <Card>
-              <CardContent className="p-4">
-                <div className="relative flex-1 w-full max-w-md">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search trip ID, trip #, driver, or stop…"
-                    value={tripSearchQuery}
-                    onChange={(e) => setTripSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
-                  />
-                </div>
-              </CardContent>
-            </Card>
+                    {truckCalSelectedKey && (
+                      <div className="rounded-lg border border-gray-200 bg-gray-50/80 p-4">
+                        <h3 className="text-sm font-semibold text-gray-900 mb-3">
+                          {(() => {
+                            const [y, mo, d] = truckCalSelectedKey.split('-').map(Number);
+                            return new Date(y, mo - 1, d).toLocaleDateString(undefined, {
+                              weekday: 'long',
+                              year: 'numeric',
+                              month: 'long',
+                              day: 'numeric',
+                            });
+                          })()}
+                        </h3>
+                        {truckCalSelectedTrips.length === 0 ? (
+                          <p className="text-sm text-gray-500">No trips scheduled on this date.</p>
+                        ) : (
+                          <ul className="space-y-1.5">
+                            {truckCalSelectedTrips.map((trip) => (
+                              <li key={trip.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => void openTripDetailFromHistory(trip)}
+                                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50 transition-colors text-left"
+                                >
+                                  <div
+                                    className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                                    style={{ backgroundColor: truckCalColors.bg }}
+                                  >
+                                    <Truck className="w-4 h-4" style={{ color: truckCalColors.text }} />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="font-semibold text-gray-900 text-sm">{trip.tripNumber}</p>
+                                    <p className="text-xs text-gray-500 truncate">
+                                      {tripDaySubline(trip, truck.vehicleName)}
+                                    </p>
+                                  </div>
+                                  <span
+                                    className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border shrink-0 ${
+                                      tripStatusIsCompletedUi(trip.status) || trip.status === 'Delivered'
+                                        ? 'bg-green-100 text-green-800 border-green-300'
+                                        : trip.status === 'In Transit'
+                                          ? 'bg-blue-100 text-blue-800 border-blue-300'
+                                          : trip.status === 'Loading' || trip.status === 'Packed' || trip.status === 'Ready'
+                                            ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                            : trip.status === 'Delayed'
+                                              ? 'bg-red-100 text-red-800 border-red-300'
+                                              : 'bg-gray-100 text-gray-800 border-gray-300'
+                                    }`}
+                                  >
+                                    {tripStatusDisplay(trip.status)}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             <Card>
               <CardHeader className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -1358,23 +1484,62 @@ export function TruckDetailPage() {
                     ))}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 shrink-0">
-                  <select
-                    aria-label="Filter trip records by status"
-                    value={filterStatus === 'All' ? '' : filterStatus}
-                    onChange={(e) => setFilterStatus(e.target.value === '' ? 'All' : e.target.value)}
-                    className={`${dispatchQueueStatusSelectClass} w-[min(100%,14rem)] md:hidden`}
-                  >
-                    <option value="">Status</option>
-                    {DISPATCH_QUEUE_STATUS_OPTIONS.map((s) => (
-                      <option key={s} value={s}>
-                        {s === 'Complete' ? 'Completed' : s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
               </CardHeader>
-              <CardContent className="p-0">
+              <div className="px-4 pb-4 border-b border-gray-100">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+                  <div className="relative w-full min-w-[200px] flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Search trip ID, trip #, driver, or stop…"
+                      value={tripSearchQuery}
+                      onChange={(e) => setTripSearchQuery(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 w-full basis-full min-[701px]:flex min-[701px]:flex-nowrap min-[701px]:w-auto min-[701px]:basis-auto min-[701px]:ml-auto items-center">
+                    <select
+                      aria-label="Filter trip records by status"
+                      value={filterStatus === 'All' ? '' : filterStatus}
+                      onChange={(e) => setFilterStatus(e.target.value === '' ? 'All' : e.target.value)}
+                      className={`${dispatchQueueStatusSelectClass} w-full min-w-0 min-[701px]:w-auto`}
+                    >
+                      <option value="">All statuses</option>
+                      {DISPATCH_QUEUE_STATUS_OPTIONS.map((s) => (
+                        <option key={s} value={s}>
+                          {s === 'Complete' ? 'Completed' : s}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="relative w-full min-w-0 min-[701px]:w-auto min-[701px]:min-w-[13.5rem]">
+                      <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                      <select
+                        aria-label="Sort trip records by"
+                        value={tripSortKey}
+                        onChange={(e) => setTripSortKey(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-red-500"
+                      >
+                        <option value="scheduledDate">Schedule</option>
+                        <option value="tripNumber">Trip</option>
+                        <option value="driverName">Driver</option>
+                        <option value="customer">Stop</option>
+                        <option value="orders">Orders</option>
+                        <option value="status">Status</option>
+                      </select>
+                    </div>
+                    <select
+                      aria-label="Sort direction"
+                      value={tripSortDir}
+                      onChange={(e) => setTripSortDir(e.target.value as 'asc' | 'desc')}
+                      className="w-full min-w-0 min-[701px]:w-auto text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-red-500 col-span-2 min-[701px]:col-span-1"
+                    >
+                      <option value="desc">Descending</option>
+                      <option value="asc">Ascending</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <CardContent className="p-4">
                 {filteredSortedTrips.length === 0 ? (
                   <p className="text-sm text-gray-500 text-center py-10 px-4">
                     {tripRecordsTimeframe === 'past'
@@ -1384,155 +1549,73 @@ export function TruckDetailPage() {
                         : 'No trips match these filters. Assign routes on Logistics; they appear here for this truck.'}
                   </p>
                 ) : (
-                  <>
-                    <div className="hidden md:block relative">
-                      {tripDetailLoading && (
-                        <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 rounded-lg">
-                          <Loader2 className="w-8 h-8 animate-spin text-red-500" aria-hidden />
-                        </div>
-                      )}
-                      <table className="w-full">
-                        <thead className="bg-gray-50 border-b border-gray-200">
-                          <tr>
-                            <th
-                              onClick={() => handleTripSort('tripNumber')}
-                              className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                            >
-                              <span className="inline-flex items-center">
-                                Trip · Vehicle & Driver{tripSortIcon('tripNumber')}
-                              </span>
-                            </th>
-                            <th
-                              onClick={() => handleTripSort('scheduledDate')}
-                              className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                            >
-                              <span className="inline-flex items-center">
-                                Schedule{tripSortIcon('scheduledDate')}
-                              </span>
-                            </th>
-                            <th
-                              onClick={() => handleTripSort('orders')}
-                              className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                            >
-                              <span className="inline-flex items-center">
-                                Orders{tripSortIcon('orders')}
-                              </span>
-                            </th>
-                            <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider align-top min-w-[10.5rem] max-w-[14rem]">
-                              <div className="normal-case">
-                                <select
-                                  aria-label="Filter trip records by status"
-                                  value={filterStatus === 'All' ? '' : filterStatus}
-                                  onChange={(e) => setFilterStatus(e.target.value === '' ? 'All' : e.target.value)}
-                                  onClick={(e) => e.stopPropagation()}
-                                  className={dispatchQueueStatusSelectClass}
-                                >
-                                  <option value="">Status</option>
-                                  {DISPATCH_QUEUE_STATUS_OPTIONS.map((s) => (
-                                    <option key={s} value={s}>
-                                      {s === 'Complete' ? 'Completed' : s}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="bg-white divide-y divide-gray-200">
-                          {filteredSortedTrips.map((trip) => {
-                            const cap = trip.deliverySuccessRate != null && Number.isFinite(trip.deliverySuccessRate)
-                              ? Math.round(trip.deliverySuccessRate)
-                              : 0;
-                            return (
-                              <tr
-                                key={trip.id}
-                                className="hover:bg-gray-50 cursor-pointer"
-                                onClick={() => void openTripDetailFromHistory(trip)}
-                              >
-                                <td className="px-6 py-4 whitespace-nowrap">
-                                  <div className="flex items-center gap-2">
-                                    <Truck className="w-4 h-4 text-gray-400" />
-                                    <div>
-                                      <div className="text-xs font-semibold text-gray-700 font-mono tracking-tight">{trip.tripNumber}</div>
-                                      <div className="text-sm font-medium text-gray-900">{truck.vehicleName}</div>
-                                      <div className="text-xs text-gray-500">{trip.driverName || '—'}</div>
+                  <div className="relative space-y-3">
+                    {tripDetailLoading && (
+                      <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 rounded-lg">
+                        <Loader2 className="w-8 h-8 animate-spin text-red-500" aria-hidden />
+                      </div>
+                    )}
+                    {filteredSortedTrips.map((trip) => {
+                      const cap = trip.deliverySuccessRate != null && Number.isFinite(trip.deliverySuccessRate)
+                        ? Math.round(trip.deliverySuccessRate)
+                        : 0;
+                      const customerLabel = trip.route?.[0]?.trim() || '—';
+                      const orderLabel = `${trip.ordersCount} order${trip.ordersCount !== 1 ? 's' : ''}`;
+                      return (
+                        <button
+                          key={trip.id}
+                          type="button"
+                          onClick={() => void openTripDetailFromHistory(trip)}
+                          className="w-full text-left relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm focus:outline-none focus-visible:border-red-400 focus-visible:ring-2 focus-visible:ring-red-500/20"
+                        >
+                          <div className="space-y-3">
+                            <div className="flex flex-row items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <Truck className="w-4 h-4 text-gray-400 shrink-0" />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-xs font-semibold text-gray-700 font-mono tracking-tight truncate">
+                                      {trip.tripNumber}
+                                    </div>
+                                    <div className="flex min-w-0 flex-col min-[601px]:flex-row min-[601px]:flex-wrap min-[601px]:items-baseline gap-x-2 gap-y-0.5">
+                                      <span className="font-semibold text-gray-900">{truck.vehicleName}</span>
+                                      <span aria-hidden className="hidden min-[601px]:inline text-gray-300">
+                                        ·
+                                      </span>
+                                      <span className="min-w-0 font-medium text-gray-800 break-words" title={customerLabel}>
+                                        {customerLabel}
+                                      </span>
                                     </div>
                                   </div>
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap">
-                                  <div className="text-sm text-gray-900">{trip.date}</div>
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap">
-                                  <div className="text-sm text-gray-900">
-                                    {trip.ordersCount} order{trip.ordersCount !== 1 ? 's' : ''}
-                                  </div>
-                                  <div className="text-xs text-gray-500">{cap}% full</div>
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap">
-                                  <Badge
-                                    variant={tripHistoryStatusBadgeVariant(trip.status)}
-                                    className="min-w-[120px] justify-center"
-                                  >
-                                    {trip.status}
-                                  </Badge>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    <div className="md:hidden divide-y divide-gray-200 relative">
-                      {tripDetailLoading && (
-                        <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 rounded-lg min-h-[120px]">
-                          <Loader2 className="w-8 h-8 animate-spin text-red-500" aria-hidden />
-                        </div>
-                      )}
-                      {filteredSortedTrips.map((trip) => {
-                        const cap = trip.deliverySuccessRate != null && Number.isFinite(trip.deliverySuccessRate)
-                          ? Math.round(trip.deliverySuccessRate)
-                          : 0;
-                        return (
-                          <div
-                            key={trip.id}
-                            className="p-4 space-y-3 w-full transition-colors cursor-pointer hover:bg-gray-50 active:bg-gray-100"
-                            onClick={() => void openTripDetailFromHistory(trip)}
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-gray-700 font-mono tracking-tight">{trip.tripNumber}</p>
-                                <p className="text-sm font-medium text-gray-900 break-words mt-0.5">{truck.vehicleName}</p>
-                                <p className="text-xs text-gray-500 mt-1 break-words">
-                                  {trip.ordersCount} order{trip.ordersCount !== 1 ? 's' : ''} • {trip.driverName || '—'}
-                                </p>
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 pl-6">
+                                  <span className="truncate">{trip.driverName || '—'}</span>
+                                  <span aria-hidden className="text-gray-300">·</span>
+                                  <span className="truncate">{orderLabel}</span>
+                                </div>
                               </div>
-                              <Badge
-                                variant={tripHistoryStatusBadgeVariant(trip.status)}
-                                className="flex-shrink-0"
-                              >
-                                {trip.status}
-                              </Badge>
+                              <div className="shrink-0">
+                                <Badge variant={tripHistoryStatusBadgeVariant(trip.status)}>
+                                  {trip.status === 'Complete' ? 'Completed' : trip.status}
+                                </Badge>
+                              </div>
                             </div>
-                            <div className="grid grid-cols-2 gap-3 text-sm">
-                              <div>
-                                <p className="text-xs text-gray-500">Driver</p>
-                                <p className="text-gray-900 break-words">{trip.driverName || '—'}</p>
-                              </div>
-                              <div>
-                                <p className="text-xs text-gray-500">Schedule</p>
-                                <p className="text-gray-900">{trip.date}</p>
-                              </div>
-                              <div className="col-span-2">
-                                <p className="text-xs text-gray-500">Capacity</p>
-                                <p className="text-gray-900">{cap}% full</p>
-                              </div>
+                            <div className="grid gap-3 pt-3 border-t border-gray-100 grid-cols-3">
+                              <TripRecordCardMeta label="Schedule">
+                                <span className="tabular-nums">{trip.date}</span>
+                              </TripRecordCardMeta>
+                              <TripRecordCardMeta label="Orders">
+                                <span>{orderLabel}</span>
+                              </TripRecordCardMeta>
+                              <TripRecordCardMeta label="Capacity">
+                                <span className="tabular-nums">{cap}% full</span>
+                              </TripRecordCardMeta>
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </>
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
               </CardContent>
             </Card>
@@ -1855,346 +1938,6 @@ export function TruckDetailPage() {
           </div>
         </ModalPortal>
       )}
-
-      {/* 14-day strip: pick trip for a day */}
-      {truckStripDetailKey &&
-        (() => {
-          const [y, mo, d] = truckStripDetailKey.split('-').map(Number);
-          const dateLabel = new Date(y, mo - 1, d).toLocaleDateString('en-PH', {
-            weekday: 'long',
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-          });
-          const dayTrips = truckTripsByDateKey[truckStripDetailKey] ?? [];
-          const colors = getDispatchVehicleColor(vehicleId ?? '');
-          return (
-            <ModalPortal open onBackdropClick={() => setTruckStripDetailKey(null)} zIndex={50} backdropClassName="bg-black/70 backdrop-blur-sm">
-              <div
-                className="bg-white rounded-xl shadow-xl w-full max-w-sm"
-                role="dialog"
-                aria-modal="true"
-              >
-                <div className="p-4 border-b border-gray-200 flex items-start justify-between gap-3">
-                  <h3 className="font-bold text-gray-900 text-base">{dateLabel}</h3>
-                  <button
-                    type="button"
-                    onClick={() => setTruckStripDetailKey(null)}
-                    className="text-gray-400 hover:text-gray-600 shrink-0 p-1 rounded-lg hover:bg-gray-100"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="p-2">
-                  {dayTrips.map((trip) => (
-                    <button
-                      key={trip.id}
-                      type="button"
-                      className="w-full flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-gray-50 transition-colors text-left"
-                      onClick={() => {
-                        void openTripDetailFromHistory(trip);
-                        setTruckStripDetailKey(null);
-                      }}
-                    >
-                      <div
-                        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: colors.bg }}
-                      >
-                        <Truck className="w-4 h-4" style={{ color: colors.text }} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-gray-900 truncate">{trip.tripNumber}</p>
-                        <p className="text-xs text-gray-500 truncate">
-                          {truck?.vehicleName}
-                          {trip.driverName ? ` · ${trip.driverName}` : ''}
-                        </p>
-                      </div>
-                      <span
-                        className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border shrink-0 ${
-                          tripStatusIsCompletedUi(trip.status)
-                            ? 'bg-green-100 text-green-800 border-green-300'
-                            : trip.status === 'In Transit'
-                              ? 'bg-blue-100 text-blue-800 border-blue-300'
-                              : trip.status === 'Loading'
-                                ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                : trip.status === 'Delayed'
-                                  ? 'bg-red-100 text-red-800 border-red-300'
-                                  : 'bg-gray-100 text-gray-800 border-gray-300'
-                        }`}
-                      >
-                        {tripStatusDisplay(trip.status)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </ModalPortal>
-          );
-        })()}
-
-      {/* Full truck dispatch calendar */}
-      {truckCalOpen &&
-        (() => {
-          const MONTH_NAMES = [
-            'January',
-            'February',
-            'March',
-            'April',
-            'May',
-            'June',
-            'July',
-            'August',
-            'September',
-            'October',
-            'November',
-            'December',
-          ];
-          const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-          const todayKey = localYmd(new Date());
-          const firstDay = new Date(truckCalYear, truckCalMonth, 1);
-          const lastDay = new Date(truckCalYear, truckCalMonth + 1, 0);
-          const cells: (Date | null)[] = [];
-          for (let i = 0; i < firstDay.getDay(); i++) cells.push(null);
-          for (let d = 1; d <= lastDay.getDate(); d++) cells.push(new Date(truckCalYear, truckCalMonth, d));
-          const shiftMonth = (delta: number) => {
-            const d = new Date(truckCalYear, truckCalMonth + delta, 1);
-            setTruckCalYear(d.getFullYear());
-            setTruckCalMonth(d.getMonth());
-          };
-          const selectedTrips = truckCalSelectedKey ? truckTripsByDateKey[truckCalSelectedKey] ?? [] : [];
-          const colors = getDispatchVehicleColor(vehicleId ?? '');
-          return (
-            <ModalPortal open onBackdropClick={() => setTruckCalOpen(false)} zIndex={50} backdropClassName="bg-black/60 backdrop-blur-sm">
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="truck-dispatch-cal-title"
-                className="bg-white rounded-xl shadow-xl w-full max-w-4xl max-h-[92vh] overflow-hidden flex flex-col"
-              >
-                <div className="flex items-start justify-between gap-3 p-4 md:p-5 border-b border-gray-200">
-                  <div>
-                    <h2 id="truck-dispatch-cal-title" className="text-lg md:text-xl font-bold text-gray-900">
-                      Dispatch calendar
-                    </h2>
-                    <p className="text-sm text-gray-600 mt-1">{truck?.vehicleName}</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setRefreshKey((k) => k + 1)}
-                      className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
-                      title="Refresh"
-                    >
-                      <RefreshCw className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTruckCalOpen(false)}
-                      className="p-2 rounded-lg text-gray-500 hover:bg-gray-100"
-                      aria-label="Close"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => shiftMonth(-1)}
-                        className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
-                        aria-label="Previous month"
-                      >
-                        <ChevronLeft className="w-5 h-5" />
-                      </button>
-                      <select
-                        value={truckCalMonth}
-                        onChange={(e) => setTruckCalMonth(Number(e.target.value))}
-                        className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white"
-                      >
-                        {MONTH_NAMES.map((n, i) => (
-                          <option key={n} value={i}>
-                            {n}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="number"
-                        value={truckCalYear}
-                        onChange={(e) => {
-                          const n = Number(e.target.value);
-                          if (e.target.value !== '' && Number.isFinite(n)) setTruckCalYear(Math.trunc(n));
-                        }}
-                        className="w-24 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                        aria-label="Year"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => shiftMonth(1)}
-                        className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
-                        aria-label="Next month"
-                      >
-                        <ChevronRight className="w-5 h-5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                    {DAY_NAMES.map((d) => (
-                      <div key={d} className="py-2">
-                        {d}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-7 gap-1">
-                    {cells.map((cell, idx) => {
-                      if (!cell) return <div key={`pad-${idx}`} className="min-h-[4.5rem] rounded-lg bg-gray-50/50" />;
-                      const cellKey = localYmd(cell);
-                      const isToday = cellKey === todayKey;
-                      const isSelected = cellKey === truckCalSelectedKey;
-                      const dayTrips = truckTripsByDateKey[cellKey] ?? [];
-                      const shown = dayTrips.slice(0, 2);
-                      const overflow = dayTrips.length - shown.length;
-                      return (
-                        <button
-                          key={cellKey}
-                          type="button"
-                          onClick={() =>
-                            setTruckCalSelectedKey(cellKey === truckCalSelectedKey ? null : cellKey)
-                          }
-                          className={`min-h-[4.5rem] rounded-lg border p-1.5 text-left transition-all cursor-pointer ${
-                            isSelected
-                              ? 'ring-2 ring-blue-500 border-blue-400 bg-blue-50/60'
-                              : 'border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50/20'
-                          }`}
-                        >
-                          <div className={`text-sm font-semibold mb-0.5 ${isToday ? 'text-red-600' : 'text-gray-900'}`}>
-                            {cell.getDate()}
-                          </div>
-                          <div className="space-y-0.5">
-                            {shown.map((trip) => {
-                              const chipColor = tripStatusIsCompletedUi(trip.status)
-                                ? 'bg-green-600 text-white'
-                                : trip.status === 'In Transit'
-                                  ? 'bg-blue-600 text-white'
-                                  : trip.status === 'Loading'
-                                    ? 'bg-amber-500 text-white'
-                                    : trip.status === 'Delayed'
-                                      ? 'bg-red-500 text-white'
-                                      : 'bg-gray-500 text-white';
-                              return (
-                                <div
-                                  key={trip.id}
-                                  role="button"
-                                  tabIndex={0}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    void openTripDetailFromHistory(trip);
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      void openTripDetailFromHistory(trip);
-                                    }
-                                  }}
-                                  className={`truncate rounded px-0.5 py-0.5 text-[10px] leading-tight font-medium cursor-pointer ${chipColor}`}
-                                  title={`${trip.tripNumber} · ${trip.driverName}`}
-                                >
-                                  {trip.tripNumber}
-                                </div>
-                              );
-                            })}
-                            {overflow > 0 && (
-                              <div className="text-[10px] text-gray-500 font-medium text-center">+{overflow}</div>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {truckCalSelectedKey && (
-                    <div className="rounded-lg border border-gray-200 bg-gray-50/80 p-4">
-                      <h3 className="text-sm font-semibold text-gray-900 mb-3">
-                        {(() => {
-                          const [y, mo, d] = truckCalSelectedKey.split('-').map(Number);
-                          return new Date(y, mo - 1, d).toLocaleDateString('en-PH', {
-                            weekday: 'long',
-                            year: 'numeric',
-                            month: 'long',
-                            day: 'numeric',
-                          });
-                        })()}
-                      </h3>
-                      {selectedTrips.length === 0 ? (
-                        <p className="text-sm text-gray-500">No trips on this date.</p>
-                      ) : (
-                        <ul className="space-y-1.5">
-                          {selectedTrips.map((trip) => (
-                            <li key={trip.id}>
-                              <button
-                                type="button"
-                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50 transition-colors text-left"
-                                onClick={() => {
-                                  void openTripDetailFromHistory(trip);
-                                  setTruckCalOpen(false);
-                                }}
-                              >
-                                <div
-                                  className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-                                  style={{ backgroundColor: colors.bg }}
-                                >
-                                  <Truck className="w-4 h-4" style={{ color: colors.text }} />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <p className="font-semibold text-gray-900 text-sm">{trip.tripNumber}</p>
-                                  <p className="text-xs text-gray-500 truncate">
-                                    {truck?.vehicleName}
-                                    {trip.driverName !== '—' ? ` · ${trip.driverName}` : ''}
-                                  </p>
-                                </div>
-                                <span
-                                  className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border shrink-0 ${
-                                    tripStatusIsCompletedUi(trip.status)
-                                      ? 'bg-green-100 text-green-800 border-green-300'
-                                      : trip.status === 'In Transit'
-                                        ? 'bg-blue-100 text-blue-800 border-blue-300'
-                                        : trip.status === 'Loading'
-                                          ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                          : trip.status === 'Delayed'
-                                            ? 'bg-red-100 text-red-800 border-red-300'
-                                            : 'bg-gray-100 text-gray-800 border-gray-300'
-                                  }`}
-                                >
-                                  {tripStatusDisplay(trip.status)}
-                                </span>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="border-t border-gray-200 bg-gray-50 px-4 md:px-5 py-3 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setTruckCalOpen(false)}
-                    className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-100"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            </ModalPortal>
-          );
-        })()}
 
       {tripDetailTrip && (
         <TripDetailsModal

@@ -5,6 +5,9 @@ import {
   ArrowDown,
   Minus,
   ArrowUpDown,
+  Download,
+  Loader2,
+  Search,
 } from 'lucide-react';
 import {
   AgentLeaderboardRow,
@@ -15,8 +18,10 @@ import {
   agentChartColor,
 } from '@/src/lib/agentAnalytics';
 import { AgentColorSwatch } from '@/src/components/agentAnalytics/AgentColorSwatch';
+import { Button } from '@/src/components/ui/Button';
 
 type SortField =
+  | 'agent'
   | 'revenue'
   | 'attainment'
   | 'orders'
@@ -27,8 +32,10 @@ type SortField =
 
 interface Props {
   rows: AgentLeaderboardRow[];
-  /** Section heading above the table */
   title?: string;
+  onExport?: () => void;
+  exporting?: boolean;
+  exportDisabled?: boolean;
 }
 
 function trendIcon(value: number) {
@@ -53,20 +60,43 @@ function attainmentBadgeClass(pct: number) {
   return 'bg-red-100 text-red-700';
 }
 
-export function AgentLeaderboard({ rows, title = 'Leaderboard' }: Props) {
+function CardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
+export function AgentLeaderboard({
+  rows,
+  title = 'Leaderboard',
+  onExport,
+  exporting = false,
+  exportDisabled = false,
+}: Props) {
   const [search, setSearch] = useState('');
   const [sortField, setSortField] = useState<SortField>('attainment');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter((r) => !q || r.agentName.toLowerCase().includes(q));
+    return rows.filter(
+      (r) =>
+        !q ||
+        r.agentName.toLowerCase().includes(q) ||
+        (r.branchName ?? '').toLowerCase().includes(q),
+    );
   }, [rows, search]);
 
   const sorted = useMemo(() => {
     const arr = [...filtered];
     const factor = sortDir === 'desc' ? -1 : 1;
     arr.sort((a, b) => {
+      if (sortField === 'agent') {
+        return a.agentName.localeCompare(b.agentName) * (sortDir === 'asc' ? 1 : -1);
+      }
       const get = (r: AgentLeaderboardRow): number => {
         switch (sortField) {
           case 'revenue':
@@ -92,144 +122,169 @@ export function AgentLeaderboard({ rows, title = 'Leaderboard' }: Props) {
     return arr;
   }, [filtered, sortField, sortDir]);
 
-  const toggleSort = (f: SortField) => {
-    if (f === sortField) setSortDir(sortDir === 'desc' ? 'asc' : 'desc');
-    else {
-      setSortField(f);
-      setSortDir('desc');
-    }
-  };
-
-  const SortHeader = ({
-    label,
-    field,
-    align = 'right',
-  }: {
-    label: string;
-    field: SortField;
-    align?: 'left' | 'right' | 'center';
-  }) => {
-    const alignClass =
-      align === 'left' ? 'text-left' : align === 'center' ? 'text-center' : 'text-right';
-    return (
-      <th className={`px-3 py-2 text-xs font-semibold text-gray-600 uppercase tracking-wider ${alignClass} select-none`}>
-        <button
-          type="button"
-          onClick={() => toggleSort(field)}
-          className={`inline-flex items-center gap-1 hover:text-gray-900 ${
-            sortField === field ? 'text-gray-900' : ''
-          } ${align === 'right' ? 'ml-auto' : ''}`}
-        >
-          {label}
-          <ArrowUpDown className={`w-3 h-3 ${sortField === field ? 'text-blue-600' : 'opacity-40'}`} />
-        </button>
-      </th>
-    );
-  };
-
   return (
     <div className="bg-white border border-gray-200 rounded-xl">
-      <div className="px-4 py-3 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
-      </div>
-      <div className="p-3 sm:p-4 border-b border-gray-200">
-        <input
-          type="text"
-          placeholder="Search agents…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-        />
+      <div className="p-4 border-b border-gray-100 space-y-4">
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
+          <p className="text-xs text-gray-500 font-normal mt-1">
+            {rows.length === 0
+              ? 'No agents in this period.'
+              : `${sorted.length} of ${rows.length} agent${rows.length !== 1 ? 's' : ''}`}
+          </p>
+        </div>
+        {rows.length > 0 ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-nowrap items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search agents…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                />
+              </div>
+              {onExport ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 h-9 shrink-0 whitespace-nowrap"
+                  disabled={exporting || exportDisabled}
+                  onClick={onExport}
+                >
+                  {exporting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Download className="w-4 h-4" aria-hidden />
+                  )}
+                  {exporting ? 'Exporting…' : 'Export'}
+                </Button>
+              ) : null}
+            </div>
+            <div className="flex flex-nowrap items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <select
+                  aria-label="Sort agents by"
+                  value={sortField}
+                  onChange={(e) => setSortField(e.target.value as SortField)}
+                  className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="attainment">Quota progress</option>
+                  <option value="revenue">Revenue</option>
+                  <option value="delta">Δ vs prev</option>
+                  <option value="agent">Agent</option>
+                  <option value="orders">Orders</option>
+                  <option value="aov">AOV</option>
+                  <option value="collection">Collection</option>
+                  <option value="newCustomers">New customers</option>
+                </select>
+              </div>
+              <select
+                aria-label="Sort direction"
+                value={sortDir}
+                onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')}
+                className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="desc">Descending</option>
+                <option value="asc">Ascending</option>
+              </select>
+            </div>
+          </div>
+        ) : null}
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-gray-50 border-b border-gray-200">
-            <tr>
-              <th className="text-left px-4 py-2 text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                Agent
-              </th>
-              <SortHeader label="Revenue" field="revenue" />
-              <SortHeader label="Δ vs prev" field="delta" />
-              <SortHeader label="Quota Progress" field="attainment" align="left" />
-              <SortHeader label="Orders" field="orders" />
-              <SortHeader label="AOV" field="aov" />
-              <SortHeader label="Collection" field="collection" />
-              <SortHeader label="New Cust." field="newCustomers" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200">
-            {sorted.map((r) => (
-              <tr key={r.agentId} className="hover:bg-gray-50 transition-colors">
-                <td className="px-4 py-2.5">
-                  <Link
-                    to={employeeProfilePathFromAgent(r.employeePublicId, r.agentId)}
-                    className="flex items-center gap-2 rounded-md -mx-1 px-1 py-0.5 text-left hover:bg-blue-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-0 min-w-0"
-                  >
-                    <AgentColorSwatch agentId={r.agentId} title={r.agentName} />
-                    <span className="min-w-0">
-                      <span className="font-semibold text-blue-700 hover:underline block truncate">{r.agentName}</span>
-                      <span className="block text-xs text-gray-600 truncate">{r.branchName ?? '—'}</span>
-                    </span>
-                  </Link>
-                </td>
-                <td className="px-3 py-2.5 text-right font-semibold tabular-nums" style={{ color: agentChartColor(r.agentId) }}>
-                  {formatCurrencyShort(r.revenue)}
-                </td>
-                <td className="px-3 py-2.5 text-right">
-                  <span className="inline-flex items-center gap-1 text-sm font-semibold tabular-nums">
-                    {trendIcon(r.revenueDeltaPct)}
-                    <span className={r.revenueDeltaPct >= 0 ? 'text-green-700' : 'text-red-700'}>
-                      {Math.abs(r.revenueDeltaPct).toFixed(1)}%
-                    </span>
-                  </span>
-                </td>
-                <td className="px-3 py-2.5 min-w-[180px]">
-                  <div className="flex items-center justify-between mb-1">
-                    <span
-                      className={`text-xs font-semibold px-1.5 py-0.5 rounded ${attainmentBadgeClass(r.attainmentPct)}`}
-                    >
-                      {formatPercent(r.attainmentPct)}
-                    </span>
-                    <span className="text-[11px] text-gray-500 tabular-nums">/ {formatCurrencyShort(r.effectiveTarget)}</span>
+      {rows.length === 0 ? (
+        <p className="p-6 text-sm text-gray-500">No agents match the current filters.</p>
+      ) : sorted.length === 0 ? (
+        <p className="p-6 text-sm text-gray-500">No agents match your search.</p>
+      ) : (
+        <div className="p-4 grid grid-cols-2 max-[650px]:grid-cols-1 min-[1400px]:grid-cols-3 gap-3">
+          {sorted.map((r) => {
+            const profileHref = employeeProfilePathFromAgent(r.employeePublicId, r.agentId);
+            return (
+              <div
+                key={r.agentId}
+                className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm"
+              >
+                <Link
+                  to={profileHref}
+                  aria-label={`Open ${r.agentName}`}
+                  className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                />
+                <div className="flex flex-row items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 relative z-0 pointer-events-none">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <AgentColorSwatch agentId={r.agentId} title={r.agentName} />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-gray-900 break-words">{r.agentName}</div>
+                        <div className="mt-0.5 text-xs text-gray-500 truncate">{r.branchName ?? '—'}</div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                    <div
-                      className={`h-1.5 rounded-full ${attainmentColor(r.attainmentPct)}`}
-                      style={{ width: `${Math.min(100, Math.max(2, r.attainmentPct))}%` }}
-                    />
-                  </div>
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-gray-900">{formatNumber(r.orderCount)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-gray-900">
-                  {formatCurrencyShort(r.averageOrderValue)}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
                   <span
-                    className={`px-2 py-0.5 text-xs rounded font-medium ${
-                      r.collectionRate >= 95
-                        ? 'bg-green-100 text-green-700'
-                        : r.collectionRate >= 75
-                          ? 'bg-yellow-100 text-yellow-700'
-                          : 'bg-red-100 text-red-700'
-                    }`}
+                    className={`shrink-0 relative z-[1] pointer-events-none text-xs font-semibold px-2 py-0.5 rounded ${attainmentBadgeClass(r.attainmentPct)}`}
                   >
-                    {formatPercent(r.collectionRate, 0)}
+                    {formatPercent(r.attainmentPct)}
                   </span>
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-gray-900">{r.newCustomers}</td>
-              </tr>
-            ))}
-            {sorted.length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-gray-500 text-sm">
-                  No agents match the current filters.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+                </div>
+                <div className="relative z-0 pointer-events-none mt-3 grid grid-cols-2 gap-4 items-end">
+                  <div className="min-w-0">
+                    <div className="font-semibold tabular-nums" style={{ color: agentChartColor(r.agentId) }}>
+                      {formatCurrencyShort(r.revenue)}
+                    </div>
+                    <div className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold tabular-nums">
+                      {trendIcon(r.revenueDeltaPct)}
+                      <span className={r.revenueDeltaPct >= 0 ? 'text-green-700' : 'text-red-700'}>
+                        {Math.abs(r.revenueDeltaPct).toFixed(1)}% vs prev
+                      </span>
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between mb-1 text-xs text-gray-500">
+                      <span>Quota progress</span>
+                      <span className="tabular-nums">/ {formatCurrencyShort(r.effectiveTarget)}</span>
+                    </div>
+                    <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className={`h-1.5 rounded-full ${attainmentColor(r.attainmentPct)}`}
+                        style={{ width: `${Math.min(100, Math.max(2, r.attainmentPct))}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="relative z-0 pointer-events-none grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-3">
+                  <CardMeta label="Orders">
+                    <span className="tabular-nums font-medium">{formatNumber(r.orderCount)}</span>
+                  </CardMeta>
+                  <CardMeta label="AOV">
+                    <span className="tabular-nums">{formatCurrencyShort(r.averageOrderValue)}</span>
+                  </CardMeta>
+                  <CardMeta label="Collection">
+                    <span
+                      className={`tabular-nums font-medium ${
+                        r.collectionRate >= 95
+                          ? 'text-green-700'
+                          : r.collectionRate >= 75
+                            ? 'text-amber-700'
+                            : 'text-red-700'
+                      }`}
+                    >
+                      {formatPercent(r.collectionRate, 0)}
+                    </span>
+                    <span className="block text-xs text-gray-500 font-normal">
+                      {r.newCustomers} new
+                    </span>
+                  </CardMeta>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

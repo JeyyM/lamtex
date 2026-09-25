@@ -43,6 +43,8 @@ interface FulfillOrderModalProps {
     proofImageUrls: string[],
     proofDetails?: DeliveryProofDetails,
   ) => void | Promise<void>;
+  /** Raise above a parent modal (e.g. trip details at z-100). */
+  zIndex?: number;
 }
 
 export interface FulfillmentData {
@@ -63,6 +65,7 @@ export function FulfillOrderModal({
   orderNumber,
   items,
   onFulfill,
+  zIndex = 50,
 }: FulfillOrderModalProps) {
   const [fulfillmentData, setFulfillmentData] = useState<FulfillmentData[]>([]);
   const [inputValues, setInputValues] = useState<Record<string, string>>({});
@@ -197,7 +200,7 @@ export function FulfillOrderModal({
 
   return (
     <>
-    <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={50}>
+    <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={zIndex}>
       <div className="bg-white rounded-lg shadow-xl max-w-3xl w-full max-h-[90vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-white">
@@ -217,7 +220,7 @@ export function FulfillOrderModal({
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto max-h-[calc(90vh-200px)]">
+        <div className="p-6 overflow-y-auto max-h-[calc(90vh-200px)] max-[699px]:p-4">
           {!hasLineItems && (
             <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               <p className="font-medium">Nothing left to record on this pass</p>
@@ -230,14 +233,14 @@ export function FulfillOrderModal({
 
           {/* Summary Stats */}
           {hasLineItems && (
-          <div className="grid grid-cols-2 gap-4 mb-6">
-            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-              <div className="text-sm text-blue-600 font-medium mb-1">Total Items</div>
-              <div className="text-2xl font-bold text-blue-900">{totalItems}</div>
+          <div className="grid grid-cols-2 gap-4 mb-6 max-[699px]:gap-2 max-[699px]:mb-4">
+            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 max-[699px]:p-2.5 max-[699px]:rounded-md">
+              <div className="text-sm text-blue-600 font-medium mb-1 max-[699px]:text-xs max-[699px]:mb-0.5">Total Items</div>
+              <div className="text-2xl font-bold text-blue-900 max-[699px]:text-lg">{totalItems}</div>
             </div>
-            <div className="p-4 bg-green-50 rounded-lg border border-green-200">
-              <div className="text-sm text-green-600 font-medium mb-1">Fully Delivered</div>
-              <div className="text-2xl font-bold text-green-900">
+            <div className="p-4 bg-green-50 rounded-lg border border-green-200 max-[699px]:p-2.5 max-[699px]:rounded-md">
+              <div className="text-sm text-green-600 font-medium mb-1 max-[699px]:text-xs max-[699px]:mb-0.5">Fully Delivered</div>
+              <div className="text-2xl font-bold text-green-900 max-[699px]:text-lg">
                 {fullyDeliveredItems} / {totalItems}
               </div>
             </div>
@@ -246,8 +249,8 @@ export function FulfillOrderModal({
 
           {/* Items List */}
           {hasLineItems && (
-          <div className="space-y-3">
-            <h3 className="font-semibold text-gray-900 mb-3">Order Items</h3>
+          <div className="space-y-3 max-[699px]:space-y-2">
+            <h3 className="font-semibold text-gray-900 mb-3 max-[699px]:text-sm max-[699px]:mb-2">Order Items</h3>
             {items.map((item) => {
               const fulfillment = fulfillmentData.find(f => f.itemId === item.id);
               const deliveredQty = fulfillment?.deliveredQuantity || 0;
@@ -264,7 +267,7 @@ export function FulfillOrderModal({
               return (
                 <div
                   key={item.id}
-                  className={`p-4 rounded-lg border-2 transition-all ${
+                  className={`p-4 rounded-lg border-2 transition-all max-[699px]:p-2.5 max-[699px]:rounded-md max-[699px]:border ${
                     isLineOrderComplete
                       ? 'bg-green-50 border-green-300'
                       : isLinePartial
@@ -272,29 +275,35 @@ export function FulfillOrderModal({
                       : 'bg-gray-50 border-gray-200'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h4 className="font-semibold text-gray-900">{item.productName}</h4>
+                  <div className="flex items-start justify-between gap-4 max-[699px]:gap-2 max-[699px]:items-center">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 max-[699px]:gap-1 mb-1 max-[699px]:mb-0">
+                        <h4 className="font-semibold text-gray-900 max-[699px]:text-sm leading-snug">{item.productName}</h4>
                         {isLineOrderComplete && (
-                          <CheckCircle className="w-4 h-4 text-green-600" />
+                          <CheckCircle className="w-4 h-4 text-green-600 shrink-0 max-[699px]:w-3.5 max-[699px]:h-3.5" />
                         )}
                         {isLinePartial && (
-                          <AlertTriangle className="w-4 h-4 text-yellow-600" />
+                          <AlertTriangle className="w-4 h-4 text-yellow-600 shrink-0 max-[699px]:w-3.5 max-[699px]:h-3.5" />
                         )}
                       </div>
-                      <p className="text-sm text-gray-600">{item.variantDescription}</p>
-                      <p className="text-xs text-gray-500 mt-1">
+                      <p className="text-sm text-gray-600 max-[699px]:text-xs leading-snug">{item.variantDescription}</p>
+                      <p className="text-xs text-gray-500 mt-1 max-[699px]:mt-0.5 max-[699px]:text-[10px]">
                         Unit Price: ₱{item.unitPrice.toLocaleString()}
                         {item.quantityShipped == null && ` · Qty: ${item.quantity}`}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                      <div className="flex flex-col items-end">
-                        <label className="mb-1 text-right text-xs font-medium text-gray-600">Received</label>
-                        <div className="flex items-baseline gap-1.5">
+                    <div className="flex items-center gap-3 shrink-0 max-[699px]:gap-1.5">
+                      <div className="flex flex-col items-end max-[699px]:flex-row max-[699px]:items-center max-[699px]:gap-1.5">
+                        <label
+                          htmlFor={`fulfill-qty-${item.id}`}
+                          className="mb-1 text-right text-xs font-medium text-gray-600 max-[699px]:sr-only"
+                        >
+                          Received
+                        </label>
+                        <div className="flex items-center gap-1 max-[699px]:gap-0.5">
                           <input
+                            id={`fulfill-qty-${item.id}`}
                             type="number"
                             min={0}
                             max={orderedQty}
@@ -302,16 +311,20 @@ export function FulfillOrderModal({
                             onChange={(e) => handleQuantityChange(item.id, e.target.value)}
                             onBlur={() => handleQuantityBlur(item.id)}
                             onWheel={(e) => e.currentTarget.blur()}
-                            className="w-20 rounded-lg border-2 border-gray-300 px-3 py-2 text-center text-lg font-bold focus:border-blue-500 focus:outline-none"
+                            aria-label={`Received quantity for ${item.productName}`}
+                            className="w-20 rounded-lg border-2 border-gray-300 px-3 py-2 text-center text-lg font-bold focus:border-blue-500 focus:outline-none max-[699px]:w-[2.75rem] max-[699px]:border max-[699px]:px-1.5 max-[699px]:py-1 max-[699px]:text-base max-[699px]:rounded-md"
                           />
-                          <span className="text-sm font-bold text-gray-400">/</span>
-                          <div className="flex min-w-[3.5rem] flex-col items-center">
+                          <span className="text-sm font-bold text-gray-400 max-[699px]:text-xs">/</span>
+                          <span className="text-lg font-bold leading-none text-gray-900 min-[700px]:hidden">
+                            {orderedQty}
+                          </span>
+                          <div className="hidden min-[700px]:flex min-w-[3.5rem] flex-col items-center">
                             <span className="text-lg font-bold leading-tight text-gray-900">{orderedQty}</span>
                             <span className="text-[10px] font-medium uppercase tracking-wide text-gray-400">max</span>
                           </div>
                         </div>
                         <p
-                          className={`mt-1 max-w-[10rem] text-right text-[11px] ${
+                          className={`mt-1 max-w-[10rem] text-right text-[11px] max-[699px]:mt-0 max-[699px]:max-w-none max-[699px]:text-[10px] max-[699px]:whitespace-nowrap ${
                             isLinePartial
                               ? 'text-yellow-800'
                               : isLineOrderComplete

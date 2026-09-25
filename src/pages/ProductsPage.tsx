@@ -3,8 +3,9 @@ import { useNavigate, Link } from 'react-router-dom';
 import { notifyInventoryDeleted } from '@/src/lib/notifications/notificationsData';
 import { scopedProductIdList, warehouseScopeEmptyMessage } from '@/src/lib/warehouseScope';
 import { effectiveInventoryBranch } from '@/src/lib/inventoryAccess';
+import { useAppContext } from '@/src/store/AppContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
-import { StatKpiCard } from '@/src/components/ui/StatKpiCard';
+import { StatKpiCard, STAT_KPI_GRID_CLASS } from '@/src/components/ui/StatKpiCard';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import {
@@ -596,8 +597,8 @@ export function ProductsPage() {
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Summary Cards — dashboard KPI grid */}
+      <div className={STAT_KPI_GRID_CLASS}>
         <StatKpiCard
           label="Product Families"
           value={summaryLoading ? '…' : String(summaryStats.totalProducts)}
@@ -678,14 +679,14 @@ export function ProductsPage() {
               <p>{scopedProductIds ? warehouseScopeEmptyMessage('products') : 'No categories found'}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 max-[400px]:grid-cols-1 md:grid-cols-3 min-[1300px]:grid-cols-4 gap-4 max-[400px]:gap-2.5">
               {filteredCategories.map((cat) => {
                 const stats = getStatsForCategory(cat.id);
                 const hidden = isCategoryCatalogHidden(cat.is_active);
                 return (
                   <div
                     key={cat.id}
-                    className={`group relative overflow-hidden border-2 rounded-lg hover:shadow-lg transition-all duration-200 ${
+                    className={`group relative overflow-hidden border-2 rounded-lg hover:shadow-lg transition-all duration-200 max-[400px]:rounded-md ${
                       hidden
                         ? `border-gray-300 ${CATALOG_HIDDEN_CLASS}`
                         : 'border-gray-200 hover:border-red-500'
@@ -694,45 +695,45 @@ export function ProductsPage() {
                     {perms.categoryCreation && (
                     <button
                       onClick={(e) => handleEditCategory(cat, e)}
-                      className="absolute top-2 right-2 z-10 p-2.5 bg-white hover:bg-red-600 text-gray-700 hover:text-white rounded-lg shadow-lg border border-gray-300 group-hover:border-red-600 transition-all duration-200 hover:scale-110"
+                      className="absolute top-2 right-2 z-10 p-2.5 bg-white hover:bg-red-600 text-gray-700 hover:text-white rounded-lg shadow-lg border border-gray-300 group-hover:border-red-600 transition-all duration-200 hover:scale-110 max-[400px]:top-1.5 max-[400px]:right-1.5 max-[400px]:p-1.5"
                       title="Edit category"
                     >
-                      <Edit className="w-4 h-4" />
+                      <Edit className="w-4 h-4 max-[400px]:w-3.5 max-[400px]:h-3.5" />
                     </button>
                     )}
                     <Link
                       to={productCategoryHref(cat.slug, cat.name, cat.branch)}
-                      className="w-full text-left block"
+                      className="w-full text-left block max-[400px]:flex max-[400px]:min-h-[4.75rem]"
                     >
-                      <div className="aspect-video w-full min-h-[120px] overflow-hidden bg-gray-100 flex items-center justify-center">
+                      <div className="aspect-video w-full min-h-[120px] overflow-hidden bg-gray-100 flex items-center justify-center max-[400px]:aspect-auto max-[400px]:w-[7.25rem] max-[400px]:min-h-[4.75rem] max-[400px]:shrink-0 max-[400px]:border-r max-[400px]:border-gray-100">
                         {getCategoryImage(cat) ? (
                         <img
                           src={getCategoryImage(cat)!}
                           alt={cat.name}
-                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300 max-[400px]:min-h-[4.75rem]"
                         />
                         ) : (
-                          <Package className="w-12 h-12 text-gray-300" aria-hidden />
+                          <Package className="w-12 h-12 text-gray-300 max-[400px]:w-8 max-[400px]:h-8" aria-hidden />
                         )}
                       </div>
-                      <div className="p-3 sm:p-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className={`font-semibold transition-colors ${hidden ? 'text-gray-600' : 'text-gray-900 group-hover:text-red-600'}`}>
+                      <div className="p-3 sm:p-4 max-[400px]:flex-1 max-[400px]:min-w-0 max-[400px]:py-2 max-[400px]:pl-2.5 max-[400px]:pr-10">
+                        <div className="flex items-start justify-between gap-2 max-[400px]:gap-1">
+                          <h3 className={`font-semibold transition-colors max-[400px]:text-sm max-[400px]:leading-snug max-[400px]:line-clamp-2 ${hidden ? 'text-gray-600' : 'text-gray-900 group-hover:text-red-600'}`}>
                             {cat.name}
                           </h3>
                           {hidden ? (
-                            <span className="text-[10px] uppercase tracking-wide font-semibold text-gray-500 bg-gray-200 px-1.5 py-0.5 rounded flex-shrink-0">
+                            <span className="text-[10px] uppercase tracking-wide font-semibold text-gray-500 bg-gray-200 px-1.5 py-0.5 rounded flex-shrink-0 max-[400px]:hidden">
                               Hidden
                             </span>
                           ) : null}
                         </div>
-                        <p className="text-sm text-gray-500 mt-1">
+                        <p className="text-sm text-gray-500 mt-1 max-[400px]:mt-0.5 max-[400px]:text-xs max-[400px]:truncate">
                           {stats.count} {stats.count === 1 ? 'product family' : 'product families'}
                         </p>
                         {perms.stockAccess && stats.lowStock > 0 && (
-                          <p className="text-xs text-orange-600 font-medium mt-1.5 flex items-center gap-1">
-                            <AlertTriangle className="w-3 h-3" />
-                            {stats.lowStock} low / critical stock
+                          <p className="text-xs text-orange-600 font-medium mt-1.5 flex items-center gap-1 max-[400px]:mt-0.5 max-[400px]:text-[11px]">
+                            <AlertTriangle className="w-3 h-3 shrink-0 max-[400px]:w-2.5 max-[400px]:h-2.5" />
+                            <span className="truncate">{stats.lowStock} low / critical stock</span>
                           </p>
                         )}
                       </div>

@@ -181,7 +181,9 @@ SELECT
   CASE
     WHEN agents = 0                THEN 'BLOCKER: no sales agents — customers cannot be created'
     WHEN variants = 0              THEN 'BLOCKER: no active variants — line items will fall back to other branches'
-    WHEN drivers = 0 OR trucks = 0 THEN 'WARNING: no driver/truck — Phase 4 will skip trips for this branch'
+    WHEN drivers = 0 AND trucks = 0 THEN 'WARNING: no drivers and no trucks — Phase 4 will skip trips for this branch'
+    WHEN drivers = 0               THEN 'WARNING: no truck drivers — Phase 4 will skip trips for this branch'
+    WHEN trucks = 0                THEN 'WARNING: no trucks — Phase 4 will skip trips for this branch'
     WHEN variants_with_bom = 0     THEN 'WARNING: no BOM — Phase 3 will produce zero material_consumption rows for this branch'
     WHEN variants_with_bom < variants
                                    THEN 'PARTIAL: only ' ||

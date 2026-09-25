@@ -259,7 +259,7 @@ export function LogisticsDashboard(): React.ReactElement {
 
       <LogisticsKpiStrip kpis={bundle.kpis} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 min-[1301px]:grid-cols-2 gap-4">
         <WeekScheduleCard rows={bundle.weekSchedule} count={bundle.weekScheduleCount} />
         <OrdersToDispatchCard rows={bundle.ordersAwaitingDispatch} count={bundle.ordersAwaitingDispatchCount} />
       </div>
@@ -293,17 +293,21 @@ function QueueTableCard(props: {
   return (
     <Card className={props.cardClassName}>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
+        <div className="flex min-h-10 items-center justify-between gap-2 min-w-0">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-base">
             {props.icon}
-            {props.title}
-            <Badge variant={props.badgeVariant ?? (props.count > 0 ? 'warning' : 'default')}>{props.count}</Badge>
+            <span className="min-w-0 min-[1300px]:truncate">{props.title}</span>
+            <Badge variant={props.badgeVariant ?? (props.count > 0 ? 'warning' : 'default')} className="shrink-0">
+              {props.count}
+            </Badge>
           </CardTitle>
           <DashHeaderLink
             to={props.viewAllHref}
-            className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm max-[1299px]:px-3"
           >
-            {props.viewAllLabel ?? 'View all'} <ArrowRight className="w-4 h-4" />
+            <span className="hidden max-[1299px]:inline">View all</span>
+            <span className="max-[1299px]:hidden">{props.viewAllLabel ?? 'View all'}</span>
+            <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
         </div>
       </CardHeader>
@@ -356,16 +360,16 @@ function TripQueueList(props: {
   showScheduledDate?: boolean;
 }) {
   return (
-    <div className="divide-y divide-gray-100 -mx-1">
+    <div className="space-y-2 max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0">
       {props.rows.map((t) => (
         <DashQueueLink
           key={t.id}
           to={tripHref(t.id)}
           title={`${t.tripNumber} — right-click or Ctrl+click to open in new tab`}
-          className="group block px-2 py-3 hover:bg-gray-50 rounded-md"
+          className="group block rounded-md border border-gray-200 p-2.5 hover:border-blue-300 hover:bg-blue-50/30"
         >
           <div className="mb-2 flex items-start justify-between gap-2">
-            <span className={`${DASH_LINK_MONO} truncate group-hover:underline`} title={t.tripNumber}>
+            <span className={`${DASH_LINK_MONO} break-all min-[1300px]:truncate group-hover:underline`} title={t.tripNumber}>
               {t.tripNumber}
             </span>
             <Badge variant={tripStatusVariant(t.status)} className="shrink-0 text-[10px]">
@@ -382,7 +386,7 @@ function TripQueueList(props: {
               <TripDriverCell trip={t} />
             </div>
           </div>
-          <p className="mt-2 text-xs text-gray-600">
+          <p className="mt-2 text-xs text-gray-600 break-words">
             <span className="text-gray-500">{props.showScheduledDate ? 'Scheduled: ' : 'ETA: '}</span>
             <span className="font-medium text-gray-800">
               {props.showScheduledDate
@@ -431,20 +435,20 @@ function OrdersToDispatchCard(props: { rows: LogisticsOrderToDispatchRow[]; coun
       viewAllHref={LOGISTICS_DISPATCH}
       viewAllLabel="Dispatch board"
     >
-      <div className="divide-y divide-gray-100 -mx-1">
+      <div className="space-y-2 max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0">
         {props.rows.slice(0, 8).map((o) => (
           <DashQueueLink
             key={o.id}
             to={orderHref(o.id)}
             title={`${o.orderNumber} — right-click or Ctrl+click to open in new tab`}
-            className="group flex items-start gap-3 px-2 py-3 hover:bg-gray-50 rounded-md"
+            className="group flex items-start gap-3 rounded-md border border-gray-200 p-2.5 hover:border-amber-300 hover:bg-amber-50/30"
           >
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-sm">
                 <div className="min-w-0">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Order</p>
                   <span
-                    className={`${DASH_LINK_MONO} block truncate group-hover:underline`}
+                    className={`${DASH_LINK_MONO} block break-all min-[1300px]:truncate group-hover:underline`}
                     title={o.orderNumber}
                   >
                     {o.orderNumber}
@@ -455,7 +459,7 @@ function OrdersToDispatchCard(props: { rows: LogisticsOrderToDispatchRow[]; coun
                   <DashLink
                     to={customerHref(o.customerId, o.id)}
                     stopPropagation
-                    className={`${DASH_LINK_CLASS} block truncate`}
+                    className={`${DASH_LINK_CLASS} block break-words min-[1300px]:truncate`}
                     title={o.customerName}
                   >
                     {o.customerName}
@@ -463,7 +467,7 @@ function OrdersToDispatchCard(props: { rows: LogisticsOrderToDispatchRow[]; coun
                 </div>
                 <div className="min-w-0">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Destination</p>
-                  <span className="block truncate text-gray-800" title={o.destination}>
+                  <span className="block break-words min-[1300px]:truncate text-gray-800" title={o.destination}>
                     {o.destination}
                   </span>
                 </div>
@@ -502,50 +506,83 @@ function DelaysCard(props: { rows: LogisticsDelayRow[]; count: number }) {
       viewAllHref={LOGISTICS_DISPATCH}
       viewAllLabel="Logistics"
     >
-      <div className="overflow-x-auto -mx-1 px-1">
-        <table className="w-full min-w-[320px] text-sm">
-          <thead>
-            <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
-              <th className="py-2 px-2 text-left font-semibold">Type</th>
-              <th className="py-2 px-2 text-left font-semibold">Impact</th>
-              <th className="py-2 px-2 text-right font-semibold">Late</th>
-              <th className="py-2 px-1 w-8" aria-hidden />
-            </tr>
-          </thead>
-          <tbody>
-            {props.rows.map((d) => (
-              <DashTableRowLink
-                key={d.id}
-                to={LOGISTICS_DISPATCH}
-                title={`${d.type} — right-click or Ctrl+click to open in new tab`}
-              >
-                <td className="table-cell py-2 px-2 align-middle">
-                  <span className="text-sm font-medium text-gray-900">{d.type}</span>
-                  {d.affectedTripNumber && (
-                    <DashLink to={LOGISTICS_DISPATCH} className={`${DASH_LINK_CLASS} text-[11px] block`}>
-                      {d.affectedTripNumber}
-                    </DashLink>
-                  )}
-                </td>
-                <td className="table-cell py-2 px-2 align-middle text-xs text-gray-600">
+      <>
+        <div className="xl:hidden space-y-2 max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0">
+          {props.rows.map((d) => (
+            <DashQueueLink
+              key={d.id}
+              to={LOGISTICS_DISPATCH}
+              title={`${d.type} — right-click or Ctrl+click to open in new tab`}
+              className="flex items-start justify-between gap-3 rounded-lg border border-gray-200 p-3 hover:border-red-300 hover:bg-red-50/30"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-gray-900">{d.type}</div>
+                {d.affectedTripNumber && (
+                  <DashLink to={LOGISTICS_DISPATCH} stopPropagation className={`${DASH_LINK_CLASS} text-[11px] block mt-0.5`}>
+                    {d.affectedTripNumber}
+                  </DashLink>
+                )}
+                <p className="text-xs text-gray-600 mt-2 break-words">
                   {d.affectedOrders} order{d.affectedOrders === 1 ? '' : 's'} · {d.customersAffected} customer
                   {d.customersAffected === 1 ? '' : 's'}
-                  {d.owner && <span className="block text-[11px] text-gray-400">{d.owner}</span>}
-                </td>
-                <td className="table-cell py-2 px-2 align-middle text-right">
+                  {d.owner && <span className="block text-[11px] text-gray-400 mt-0.5">{d.owner}</span>}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
                   <Badge variant={d.status === 'Resolved' ? 'success' : 'danger'} className="text-[10px]">{d.status}</Badge>
-                  <span className={`block text-[11px] mt-0.5 ${d.daysLate > 0 ? 'text-red-700 font-semibold' : 'text-gray-500'}`}>
+                  <span className={`text-[11px] ${d.daysLate > 0 ? 'text-red-700 font-semibold' : 'text-gray-500'}`}>
                     {d.daysLate > 0 ? `${d.daysLate}d late` : 'Same day'}
                   </span>
-                </td>
-                <td className="table-cell py-2 px-1 align-middle text-right">
-                  <ChevronRight className="w-4 h-4 text-gray-400 inline-block" />
-                </td>
-              </DashTableRowLink>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+            </DashQueueLink>
+          ))}
+        </div>
+        <div className="hidden xl:block overflow-x-auto -mx-1 px-1">
+          <table className="w-full min-w-[320px] text-sm">
+            <thead>
+              <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                <th className="py-2 px-2 text-left font-semibold">Type</th>
+                <th className="py-2 px-2 text-left font-semibold">Impact</th>
+                <th className="py-2 px-2 text-right font-semibold">Late</th>
+                <th className="py-2 px-1 w-8" aria-hidden />
+              </tr>
+            </thead>
+            <tbody>
+              {props.rows.map((d) => (
+                <DashTableRowLink
+                  key={d.id}
+                  to={LOGISTICS_DISPATCH}
+                  title={`${d.type} — right-click or Ctrl+click to open in new tab`}
+                >
+                  <td className="table-cell py-2 px-2 align-middle">
+                    <span className="text-sm font-medium text-gray-900">{d.type}</span>
+                    {d.affectedTripNumber && (
+                      <DashLink to={LOGISTICS_DISPATCH} className={`${DASH_LINK_CLASS} text-[11px] block`}>
+                        {d.affectedTripNumber}
+                      </DashLink>
+                    )}
+                  </td>
+                  <td className="table-cell py-2 px-2 align-middle text-xs text-gray-600">
+                    {d.affectedOrders} order{d.affectedOrders === 1 ? '' : 's'} · {d.customersAffected} customer
+                    {d.customersAffected === 1 ? '' : 's'}
+                    {d.owner && <span className="block text-[11px] text-gray-400">{d.owner}</span>}
+                  </td>
+                  <td className="table-cell py-2 px-2 align-middle text-right">
+                    <Badge variant={d.status === 'Resolved' ? 'success' : 'danger'} className="text-[10px]">{d.status}</Badge>
+                    <span className={`block text-[11px] mt-0.5 ${d.daysLate > 0 ? 'text-red-700 font-semibold' : 'text-gray-500'}`}>
+                      {d.daysLate > 0 ? `${d.daysLate}d late` : 'Same day'}
+                    </span>
+                  </td>
+                  <td className="table-cell py-2 px-1 align-middle text-right">
+                    <ChevronRight className="w-4 h-4 text-gray-400 inline-block" />
+                  </td>
+                </DashTableRowLink>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>
     </QueueTableCard>
   );
 }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/src/lib/supabase';
-import { LogIn, Loader2, Eye, EyeOff } from 'lucide-react';
+import { LogIn, Loader2, Eye, EyeOff, Users } from 'lucide-react';
 import lamtexLogo from '@/src/assets/Lamtex Logo.png';
 import { setSelectedBranch } from '@/src/lib/selectedBranchStorage';
 import {
@@ -98,6 +98,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [activeAccount, setActiveAccount] = useState<string>('executive@lamtex.com');
   const [selectedBranch, setSelectedBranch] = useState<string>(LAMTEX_BRANCH_NCR);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,22 +132,130 @@ export default function LoginPage() {
     setError(null);
   };
 
-  return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-5xl flex flex-col lg:flex-row gap-4 items-stretch">
+  const accountButtonClass = (accountEmail: string) =>
+    `w-full min-w-0 text-left px-3 py-2.5 sm:px-4 transition-colors hover:bg-gray-50 ${
+      activeAccount === accountEmail ? 'bg-red-50 border-l-2 border-red-500' : 'border-l-2 border-transparent'
+    }`;
 
-        {/* ── Quick-select panel ─────────────────────────────────────── */}
-        <div className="lg:w-72 xl:w-80 flex-shrink-0 bg-white rounded-xl shadow-lg border border-gray-200 flex flex-col overflow-hidden self-start max-h-[calc(100vh-2rem)]">
-          {/* Header + branch dropdown */}
-          <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 space-y-2">
-            <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Quick Account Select</p>
-              <p className="text-xs text-gray-400 mt-0.5">Click any row to autofill credentials</p>
+  const renderAccountButton = (account: AccountEntry) => (
+    <button
+      key={account.id}
+      type="button"
+      onClick={() => autofill(account)}
+      className={accountButtonClass(account.email)}
+    >
+      <div className="flex items-start justify-between gap-2 min-w-0">
+        <span className="text-sm font-medium text-gray-800 min-w-0 break-words">{account.name}</span>
+        <span className={`text-[10px] font-semibold shrink-0 pt-0.5 ${ROLE_COLORS[account.role] ?? 'text-gray-500'}`}>
+          {account.role}
+        </span>
+      </div>
+      <div className="text-[11px] text-gray-400 mt-0.5 break-all">{account.email}</div>
+    </button>
+  );
+
+  return (
+    <div className="flex min-h-screen w-full items-start justify-center overflow-x-hidden bg-gray-100 lg:items-center">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 py-4 sm:px-4 sm:py-6 lg:flex-row lg:items-start lg:gap-6 lg:px-6">
+
+        {/* Sign-in first on small screens; right column from lg up */}
+        <div className="order-1 mx-auto flex w-full max-w-md min-w-0 flex-col lg:order-2 lg:mx-0 lg:max-w-none lg:flex-1">
+          <div className="mb-4 flex justify-center sm:mb-6">
+            <img
+              src={lamtexLogo}
+              alt="Lamtex"
+              className="max-h-10 w-auto max-w-full object-contain sm:max-h-12 lg:max-h-14"
+            />
+          </div>
+          <div className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 shadow-lg sm:p-6 lg:p-8">
+            <div className="mb-5 text-center sm:mb-6">
+              <h1 className="text-xl font-bold text-gray-900 sm:text-2xl">Sign In</h1>
+              <p className="mt-1 text-sm leading-snug text-pretty text-gray-500">
+                Enter your credentials to access the dashboard
+              </p>
             </div>
+
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="min-w-0">
+                <label htmlFor="email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
+                <input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoComplete="username"
+                  className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2.5 text-base transition-colors focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500 sm:text-sm"
+                  placeholder="you@lamtex.com"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <label htmlFor="password" className="mb-1 block text-sm font-medium text-gray-700">Password</label>
+                <div className="relative min-w-0">
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    autoComplete="current-password"
+                    className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2.5 pr-12 text-base transition-colors focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500 sm:text-sm"
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-gray-400 hover:text-gray-600"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div className="break-words rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:bg-red-400"
+              >
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+                {loading ? 'Signing in…' : 'Sign In'}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Demo accounts: collapsible below the form on small screens, sidebar on desktop */}
+        <div className="order-2 mx-auto flex min-h-0 w-full max-w-md min-w-0 flex-col overflow-visible rounded-xl border border-gray-200 bg-white shadow-lg lg:order-1 lg:mx-0 lg:max-w-none lg:w-72 lg:max-h-[calc(100vh-3rem)] lg:shrink-0 lg:overflow-hidden xl:w-80">
+          <div className="space-y-2 border-b border-gray-100 bg-gray-50 px-3 py-3 sm:px-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Users className="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Quick Account Select</p>
+              </div>
+              <button
+                type="button"
+                className="inline-flex min-h-9 shrink-0 items-center rounded-md border border-gray-300 bg-white px-3 text-xs font-medium text-gray-700 lg:hidden"
+                aria-expanded={pickerOpen}
+                onClick={() => setPickerOpen((open) => !open)}
+              >
+                {pickerOpen ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            <p className={`text-xs text-gray-400 ${pickerOpen ? 'block' : 'hidden'} lg:block`}>
+              Click any row to autofill credentials
+            </p>
             <select
               value={selectedBranch}
               onChange={e => setSelectedBranch(e.target.value)}
-              className="w-full text-xs px-2.5 py-1.5 border border-gray-300 rounded-lg bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-400 focus:border-red-400"
+              className={`${pickerOpen ? 'block' : 'hidden'} lg:block w-full min-h-10 min-w-0 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-700 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-400`}
             >
               {BRANCH_OPTIONS.map(b => (
                 <option key={b} value={b}>{b}</option>
@@ -154,121 +263,34 @@ export default function LoginPage() {
             </select>
           </div>
 
-          <div className="overflow-y-auto overscroll-y-contain divide-y divide-gray-100 min-h-0 max-h-72 sm:max-h-80">
-            {/* Executive — always shown first */}
-            <div>
-              <div className="px-4 py-1.5 flex items-center gap-2 sticky top-0 bg-white z-10">
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${BRANCH_COLORS['Executive'] ?? 'bg-gray-100 text-gray-600 border-gray-200'}`}>
-                  Executive
-                </span>
-              </div>
-              {ACCOUNTS.filter(a => a.branch === 'Executive').map(account => (
-                <button
-                  key={account.id}
-                  type="button"
-                  onClick={() => autofill(account)}
-                  className={`w-full text-left px-4 py-2.5 transition-colors hover:bg-gray-50 ${activeAccount === account.email ? 'bg-red-50 border-l-2 border-red-500' : 'border-l-2 border-transparent'}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-gray-800 truncate">{account.name}</span>
-                    <span className={`text-[10px] font-semibold flex-shrink-0 ${ROLE_COLORS[account.role] ?? 'text-gray-500'}`}>{account.role}</span>
-                  </div>
-                  <div className="text-[11px] text-gray-400 truncate mt-0.5">{account.email}</div>
-                </button>
-              ))}
-            </div>
-
-            {/* Selected branch accounts */}
-            <div>
-              <div className="px-4 py-1.5 flex items-center gap-2 sticky top-0 bg-white z-10">
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${BRANCH_COLORS[selectedBranch] ?? 'bg-gray-100 text-gray-600 border-gray-200'}`}>
-                  {selectedBranch}
-                </span>
-              </div>
-              {ACCOUNTS.filter(a => a.branch === selectedBranch).map(account => (
-                <button
-                  key={account.id}
-                  type="button"
-                  onClick={() => autofill(account)}
-                  className={`w-full text-left px-4 py-2.5 transition-colors hover:bg-gray-50 ${activeAccount === account.email ? 'bg-red-50 border-l-2 border-red-500' : 'border-l-2 border-transparent'}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-gray-800 truncate">{account.name}</span>
-                    <span className={`text-[10px] font-semibold flex-shrink-0 ${ROLE_COLORS[account.role] ?? 'text-gray-500'}`}>{account.role}</span>
-                  </div>
-                  <div className="text-[11px] text-gray-400 truncate mt-0.5">{account.email}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="px-4 py-2.5 bg-gray-50 border-t border-gray-100">
-            <p className="text-[11px] text-gray-400">
-              Default password: <span className="font-mono font-semibold text-gray-600">Lamtex@2026</span>
-            </p>
-          </div>
-        </div>
-
-        {/* ── Login form ─────────────────────────────────────────────── */}
-        <div className="flex-1 flex flex-col justify-center">
-          <div className="flex justify-center mb-6">
-            <img src={lamtexLogo} alt="Lamtex" className="h-14 w-auto" />
-          </div>
-          <div className="bg-white rounded-xl shadow-lg border border-gray-200 p-8">
-            <div className="text-center mb-6">
-              <h1 className="text-2xl font-bold text-gray-900">Sign In</h1>
-              <p className="text-sm text-gray-500 mt-1">Enter your credentials to access the dashboard</p>
-            </div>
-
-            <form onSubmit={handleLogin} className="space-y-4">
+          <div
+            className={`${pickerOpen ? 'flex' : 'hidden'} lg:flex min-h-0 flex-1 flex-col`}
+          >
+            <div className="min-h-0 flex-1 divide-y divide-gray-100 overflow-y-visible lg:overflow-y-auto lg:overscroll-y-contain">
               <div>
-                <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 transition-colors"
-                  placeholder="you@lamtex.com"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                <div className="relative">
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 transition-colors pr-10"
-                    placeholder="••••••••"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+                <div className="sticky top-0 z-10 flex items-center gap-2 bg-white px-3 py-1.5 sm:px-4">
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${BRANCH_COLORS['Executive'] ?? 'bg-gray-100 text-gray-600 border-gray-200'}`}>
+                    Executive
+                  </span>
                 </div>
+                {ACCOUNTS.filter(a => a.branch === 'Executive').map(renderAccountButton)}
               </div>
 
-              {error && (
-                <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>
-              )}
+              <div>
+                <div className="sticky top-0 z-10 flex items-center gap-2 bg-white px-3 py-1.5 sm:px-4">
+                  <span className={`max-w-full truncate text-[10px] font-bold px-2 py-0.5 rounded-full border ${BRANCH_COLORS[selectedBranch] ?? 'bg-gray-100 text-gray-600 border-gray-200'}`}>
+                    {selectedBranch}
+                  </span>
+                </div>
+                {ACCOUNTS.filter(a => a.branch === selectedBranch).map(renderAccountButton)}
+              </div>
+            </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white font-medium py-2.5 px-4 rounded-lg transition-colors text-sm"
-              >
-                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
-                {loading ? 'Signing in…' : 'Sign In'}
-              </button>
-            </form>
+            <div className="shrink-0 border-t border-gray-100 bg-gray-50 px-3 py-2.5 sm:px-4">
+              <p className="break-all text-[11px] text-gray-400">
+                Default password: <span className="font-mono font-semibold text-gray-600">Lamtex@2026</span>
+              </p>
+            </div>
           </div>
         </div>
 

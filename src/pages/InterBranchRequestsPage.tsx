@@ -7,7 +7,6 @@ import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { PortalModalOverlay } from '@/src/components/ui/PortalModalOverlay';
 import { TablePagination, TABLE_PAGE_SIZE } from '@/src/components/ui/TablePagination';
-import { TABLE_ROW_CELL_CONTENT, TABLE_ROW_LINK_CLASS, TableRowCellOverlay } from '@/src/components/ui/tableRowLink';
 import { supabase } from '@/src/lib/supabase';
 import {
   DATE_PERIOD_OPTIONS,
@@ -34,8 +33,6 @@ import {
   Loader2,
   CheckCircle,
   ClipboardList,
-  ArrowUp,
-  ArrowDown,
   ArrowUpDown,
   ThumbsUp,
   XCircle,
@@ -89,7 +86,63 @@ interface IBRListRow {
   inter_branch_request_items: { id: string }[];
 }
 
-const fmt = (d: string) => new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
+const fmt = (d: string | null) =>
+  d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+
+function IbrCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
+function InterBranchRequestCard({ r }: { r: IBRListRow }) {
+  return (
+    <div className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm">
+      <Link
+        to={`/inter-branch-requests/${r.id}`}
+        aria-label={`Open inter-branch request ${r.ibr_number}`}
+        className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+      />
+      <div className="flex flex-row items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 relative z-0 pointer-events-none">
+          <div className="font-mono text-sm font-semibold tabular-nums text-gray-900 break-words">
+            {r.ibr_number}
+          </div>
+          <div className="mt-0.5 text-sm text-gray-800 truncate">
+            {r.req_br?.name ?? '—'} → {r.ful_br?.name ?? '—'}
+          </div>
+        </div>
+        <Badge
+          variant={getStatusVariant(r.status)}
+          className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 relative z-[1] pointer-events-none"
+        >
+          {getIBRStatusIcon(r.status)} {r.status}
+        </Badge>
+      </div>
+      <div className="relative z-0 pointer-events-none mt-3 grid grid-cols-2 gap-4 items-end">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Requesting</div>
+          <div className="mt-0.5 font-semibold text-gray-900 truncate">{r.req_br?.name ?? '—'}</div>
+        </div>
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Fulfilling</div>
+          <div className="mt-0.5 font-semibold text-gray-900 truncate">{r.ful_br?.name ?? '—'}</div>
+        </div>
+      </div>
+      <div className="relative z-0 pointer-events-none grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-2">
+        <IbrCardMeta label="Created">
+          <span className="tabular-nums">{fmt(r.created_at)}</span>
+        </IbrCardMeta>
+        <IbrCardMeta label="Lines">
+          <span className="tabular-nums font-medium">{r.inter_branch_request_items.length}</span>
+        </IbrCardMeta>
+      </div>
+    </div>
+  );
+}
 
 export function InterBranchRequestsPage() {
   const { branch, addAuditLog } = useAppContext();
@@ -234,24 +287,6 @@ export function InterBranchRequestsPage() {
     return matchesSearch && matchesStatus;
   });
 
-  const handleSort = (key: string) => {
-    if (ibrSortKey === key) {
-      setIbrSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setIbrSortKey(key);
-      setIbrSortDir('asc');
-    }
-  };
-
-  const ibrSortIcon = (col: string) => {
-    if (ibrSortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return ibrSortDir === 'asc' ? (
-      <ArrowUp className="w-3 h-3 ml-1 text-red-600" />
-    ) : (
-      <ArrowDown className="w-3 h-3 ml-1 text-red-600" />
-    );
-  };
-
   const sortedRows = useMemo(() => {
     return [...filtered].sort((a, b) => {
       let av: string | number;
@@ -357,25 +392,25 @@ export function InterBranchRequestsPage() {
 
   return (
     <div className="space-y-4 sm:space-y-6 p-3 sm:p-4 md:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Inter-branch requests</h1>
+      <div className="flex flex-row max-[550px]:flex-col items-center max-[550px]:items-stretch justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 truncate">Inter-branch requests</h1>
         </div>
-        <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-2 shrink-0 max-[550px]:w-full">
           {prPerms.pageAccess && (
-          <Button type="button" variant="outline" onClick={() => navigate('/production-requests')} className="w-full sm:w-auto gap-2">
+          <Button type="button" variant="outline" onClick={() => navigate('/production-requests')} className="gap-2 whitespace-nowrap">
             <Factory className="w-4 h-4" /> Production requests
           </Button>
           )}
           {perms.creation && (
-          <Button variant="primary" onClick={() => navigate('/inter-branch-requests/new')} className="w-full sm:w-auto gap-2">
+          <Button variant="primary" onClick={() => navigate('/inter-branch-requests/new')} className="gap-2 whitespace-nowrap">
             <Plus className="w-4 h-4" /> New inter-branch request
           </Button>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 max-[450px]:grid-cols-1 min-[1351px]:grid-cols-4 gap-4">
         <StatKpiCard
           label="Total"
           value={String(totalIbr)}
@@ -389,44 +424,12 @@ export function InterBranchRequestsPage() {
       </div>
 
       <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-col gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
-              <input
-                type="text"
-                placeholder="Search by IBR #, branch, or requested by…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none"
-              />
-            </div>
-            <div className="md:hidden">
-              <select
-                aria-label="Filter by status"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none"
-              >
-                <option value="">Status</option>
-                {distinctStatuses.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
+        <CardHeader className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle>
               Inter-branch requests — {filtered.length} result{filtered.length !== 1 ? 's' : ''}
             </CardTitle>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-nowrap items-center gap-2 shrink-0">
               <Button
                 type="button"
                 variant="outline"
@@ -496,8 +499,60 @@ export function InterBranchRequestsPage() {
               </Button>
             </div>
           </div>
+          <div className="flex flex-col gap-3">
+            <div className="relative min-w-0">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
+              <input
+                type="text"
+                placeholder="Search by IBR #, branch, or requested by…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+              />
+            </div>
+            <div className="flex flex-nowrap items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <select
+                  aria-label="Sort inter-branch requests by"
+                  value={ibrSortKey}
+                  onChange={(e) => setIbrSortKey(e.target.value)}
+                  className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="created_at">Created date</option>
+                  <option value="ibr_number">IBR number</option>
+                  <option value="req">Requesting branch</option>
+                  <option value="ful">Fulfilling branch</option>
+                  <option value="items">Lines</option>
+                  <option value="status">Status</option>
+                </select>
+              </div>
+              <select
+                aria-label="Sort direction"
+                value={ibrSortDir}
+                onChange={(e) => setIbrSortDir(e.target.value as 'asc' | 'desc')}
+                className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="desc">Descending</option>
+                <option value="asc">Ascending</option>
+              </select>
+            </div>
+            <select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-9 w-full text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">All statuses</option>
+              {distinctStatuses.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent>
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16">
               <GitBranch className="w-12 h-12 text-gray-300 mb-4" />
@@ -505,140 +560,17 @@ export function InterBranchRequestsPage() {
             </div>
           ) : (
             <>
-              <div className="md:hidden divide-y divide-gray-200">
+              <div className="grid grid-cols-2 max-[900px]:grid-cols-1 min-[1600px]:grid-cols-3 gap-3">
                 {pagedRows.map((r) => (
-                  <Link
-                    key={r.id}
-                    to={`/inter-branch-requests/${r.id}`}
-                    className="block p-4 space-y-3 hover:bg-gray-50"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="font-medium text-blue-600">{r.ibr_number}</div>
-                        <div className="text-sm text-gray-900 mt-0.5">
-                          {r.req_br?.name ?? '—'} → {r.ful_br?.name ?? '—'}
-                        </div>
-                      </div>
-                      <Badge variant={getStatusVariant(r.status)} className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-                        {getIBRStatusIcon(r.status)} {r.status}
-                      </Badge>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-sm">
-                      <div>
-                        <p className="text-gray-500">Created</p>
-                        <p className="font-medium text-gray-900">{fmt(r.created_at)}</p>
-                      </div>
-                      <div>
-                        <p className="text-gray-500">Lines</p>
-                        <p className="font-medium text-gray-900">{r.inter_branch_request_items.length}</p>
-                      </div>
-                    </div>
-                  </Link>
+                  <InterBranchRequestCard key={r.id} r={r} />
                 ))}
               </div>
-
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b">
-                    <tr>
-                      <th
-                        onClick={() => handleSort('ibr_number')}
-                        className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">Number{ibrSortIcon('ibr_number')}</span>
-                      </th>
-                      <th
-                        onClick={() => handleSort('req')}
-                        className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">Requesting{ibrSortIcon('req')}</span>
-                      </th>
-                      <th
-                        onClick={() => handleSort('ful')}
-                        className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">Fulfilling{ibrSortIcon('ful')}</span>
-                      </th>
-                      <th
-                        onClick={() => handleSort('items')}
-                        className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">Lines{ibrSortIcon('items')}</span>
-                      </th>
-                      <th
-                        onClick={() => handleSort('created_at')}
-                        className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">Created{ibrSortIcon('created_at')}</span>
-                      </th>
-                      <th className="px-3 py-3 text-center font-medium align-top w-44 min-w-[10rem] max-w-[14rem]">
-                        <div className="normal-case flex justify-center">
-                          <select
-                            aria-label="Filter by status"
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-full max-w-[11rem] text-sm font-medium text-gray-800 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500"
-                          >
-                            <option value="">Status</option>
-                            {distinctStatuses.map((s) => (
-                              <option key={s} value={s}>
-                                {s}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {pagedRows.map((r) => {
-                      const href = `/inter-branch-requests/${r.id}`;
-                      const rowOverlay = (opts: { primary?: boolean }) => (
-                        <TableRowCellOverlay
-                          to={href}
-                          ariaLabel={`Open inter-branch request ${r.ibr_number}`}
-                          primary={opts.primary}
-                        />
-                      );
-                      return (
-                      <tr key={r.id} className={TABLE_ROW_LINK_CLASS}>
-                        <td className="relative px-6 py-4 align-top">
-                          <span className={`${TABLE_ROW_CELL_CONTENT} font-medium text-blue-600`}>{r.ibr_number}</span>
-                          {rowOverlay({ primary: true })}
-                        </td>
-                        <td className="relative px-6 py-4 align-top font-medium text-gray-900">
-                          <span className={TABLE_ROW_CELL_CONTENT}>{r.req_br?.name ?? '—'}</span>
-                          {rowOverlay({})}
-                        </td>
-                        <td className="relative px-6 py-4 align-top font-medium text-gray-900">
-                          <span className={TABLE_ROW_CELL_CONTENT}>{r.ful_br?.name ?? '—'}</span>
-                          {rowOverlay({})}
-                        </td>
-                        <td className="relative px-6 py-4 align-top text-gray-600 tabular-nums">
-                          <span className={TABLE_ROW_CELL_CONTENT}>{r.inter_branch_request_items.length}</span>
-                          {rowOverlay({})}
-                        </td>
-                        <td className="relative px-6 py-4 align-top text-gray-600 whitespace-nowrap">
-                          <span className={TABLE_ROW_CELL_CONTENT}>{fmt(r.created_at)}</span>
-                          {rowOverlay({})}
-                        </td>
-                        <td className="relative px-6 py-4 align-top text-center">
-                          <span className={`${TABLE_ROW_CELL_CONTENT} inline-flex [&_*]:pointer-events-none`}>
-                            <Badge variant={getStatusVariant(r.status)} className="inline-flex items-center gap-1 whitespace-nowrap">
-                              {getIBRStatusIcon(r.status)} {r.status}
-                            </Badge>
-                          </span>
-                          {rowOverlay({})}
-                        </td>
-                      </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {filtered.length > 0 && <TablePagination page={tablePage} total={sortedRows.length} onPageChange={setTablePage} />}
+              <TablePagination
+                page={tablePage}
+                total={sortedRows.length}
+                onPageChange={setTablePage}
+                className="mt-4 px-0 pb-0 bg-transparent"
+              />
             </>
           )}
         </CardContent>

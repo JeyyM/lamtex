@@ -16,6 +16,7 @@ interface CancelOrderModalProps {
   orderAmount: number;
   onClose: () => void;
   onConfirm: (cancellationData: CancellationData) => void | Promise<void>;
+  zIndex?: number;
 }
 
 export interface CancellationData {
@@ -35,6 +36,7 @@ export function CancelOrderModal({
   orderAmount,
   onClose,
   onConfirm,
+  zIndex = 50,
 }: CancelOrderModalProps) {
   const { role, employeeName, session } = useAppContext();
 
@@ -96,9 +98,9 @@ export function CancelOrderModal({
   };
 
   return (
-    <PortalModalOverlay open onClose={onClose} zIndex={50}>
-      <Card className="w-full h-full max-h-screen overflow-y-auto rounded-none lg:rounded-xl lg:w-full lg:max-w-2xl lg:max-h-[90vh]">
-        <CardHeader className="border-b border-gray-200 bg-red-50">
+    <PortalModalOverlay open onClose={onClose} zIndex={zIndex}>
+      <Card className="flex min-h-0 w-full max-w-2xl max-h-[min(90dvh,900px)] flex-col overflow-hidden rounded-xl shadow-xl">
+        <CardHeader className="shrink-0 border-b border-gray-200 bg-red-50">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-red-100 rounded-lg">
@@ -123,8 +125,8 @@ export function CancelOrderModal({
           </div>
         </CardHeader>
 
-        <form onSubmit={handleSubmit}>
-          <CardContent className="p-4 md:p-6 space-y-6">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <CardContent className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 md:p-6">
             {/* Warning Banner */}
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
               <div className="flex items-start gap-3">
@@ -266,36 +268,38 @@ export function CancelOrderModal({
               />
             </div>
 
-            {/* Action Buttons */}
-            <div className="flex flex-col-reverse sm:flex-row gap-3 pt-4 border-t border-gray-200">
+          </CardContent>
+
+          <div className="shrink-0 border-t border-gray-200 bg-gray-50 p-4 max-[639px]:pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+            <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
               <Button
                 type="button"
                 variant="outline"
                 onClick={onClose}
                 disabled={isSubmitting}
-                className="flex-1 w-full"
+                className="h-11 w-full sm:h-10 sm:flex-1"
               >
                 Keep Order
               </Button>
               <Button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 w-full bg-red-600 hover:bg-red-700 text-white"
+                className="h-11 w-full bg-red-600 text-white hover:bg-red-700 sm:h-10 sm:flex-1"
               >
                 {isSubmitting ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                     Cancelling...
                   </>
                 ) : (
                   <>
-                    <X className="w-4 h-4 mr-2" />
-                    Confirm Cancellation
+                    <X className="mr-2 h-4 w-4 shrink-0" />
+                    <span className="truncate">Confirm Cancellation</span>
                   </>
                 )}
               </Button>
             </div>
-          </CardContent>
+          </div>
         </form>
       </Card>
     </PortalModalOverlay>

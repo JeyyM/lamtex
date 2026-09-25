@@ -16,6 +16,7 @@ import {
   buildMonthGrid,
   calendarEventStatusBadgeClass,
   calendarKindChipClass,
+  calendarKindDotClass,
   calendarKindLabel,
   fetchWarehouseCalendarEvents,
   warehouseCalendarEventHref,
@@ -27,17 +28,31 @@ import { useProductionRequestPermissions } from '@/src/lib/permissions/productio
 import { usePurchaseOrderPermissions } from '@/src/lib/permissions/purchaseOrderPermissions';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 interface Props {
   branchId: string | null;
   branchLabel?: string;
+  /** When set with `onTabChange`, syncs PR/PO toggle with a parent (e.g. warehouse schedule tab). */
+  tab?: WarehouseCalendarTab;
+  onTabChange?: (tab: WarehouseCalendarTab) => void;
 }
 
-export function WarehousePrPoCalendar({ branchId, branchLabel }: Props): React.ReactElement {
+export function WarehousePrPoCalendar({
+  branchId,
+  branchLabel,
+  tab: tabProp,
+  onTabChange,
+}: Props): React.ReactElement {
   const prPerms = useProductionRequestPermissions();
   const poPerms = usePurchaseOrderPermissions();
   const now = new Date();
-  const [tab, setTab] = useState<WarehouseCalendarTab>('production');
+  const [internalTab, setInternalTab] = useState<WarehouseCalendarTab>('production');
+  const tab = tabProp ?? internalTab;
+  const setTab = (next: WarehouseCalendarTab) => {
+    onTabChange?.(next);
+    if (tabProp === undefined) setInternalTab(next);
+  };
   const [year, setYear] = useState(() => now.getFullYear());
   const [month, setMonth] = useState(() => now.getMonth());
   const [selectedKey, setSelectedKey] = useState<string | null>(() => localYmd(now));
@@ -212,7 +227,7 @@ export function WarehousePrPoCalendar({ branchId, branchLabel }: Props): React.R
                   <ChevronRight className="w-5 h-5" />
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
+              <div className="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
                 {tab === 'production' ? (
                   <>
                     <span className="inline-flex items-center gap-1">
@@ -237,6 +252,9 @@ export function WarehousePrPoCalendar({ branchId, branchLabel }: Props): React.R
                   </>
                 )}
               </div>
+              <p className="sm:hidden text-xs text-gray-500 w-full md:w-auto">
+                Tap a day — dots show PR/PO/IBR; details below.
+              </p>
             </div>
 
             {loading && events.length === 0 ? (
@@ -246,13 +264,16 @@ export function WarehousePrPoCalendar({ branchId, branchLabel }: Props): React.R
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                  {DAY_NAMES.map((d) => (
-                    <div key={d} className="py-2">{d}</div>
+                <div className="grid grid-cols-7 gap-0.5 sm:gap-1 text-center text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                  {DAY_NAMES.map((d, i) => (
+                    <div key={d} className="py-1 sm:py-2">
+                      <span className="md:hidden">{DAY_NAMES_SHORT[i]}</span>
+                      <span className="hidden md:inline">{d}</span>
+                    </div>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-7 gap-1 relative">
+                <div className="grid grid-cols-7 gap-0.5 sm:gap-1 relative min-w-0">
                   {loading && (
                     <div className="absolute inset-0 bg-white/60 flex items-center justify-center z-10 rounded-lg">
                       <Loader2 className="w-5 h-5 animate-spin text-red-600" />
@@ -260,7 +281,12 @@ export function WarehousePrPoCalendar({ branchId, branchLabel }: Props): React.R
                   )}
                   {cells.map((cell, idx) => {
                     if (!cell) {
-                      return <div key={`pad-${idx}`} className="min-h-[4.5rem] rounded-lg bg-gray-50/50" />;
+                      return (
+                        <div
+                          key={`pad-${idx}`}
+                          className="min-h-[2.75rem] md:min-h-[4.5rem] rounded-md md:rounded-lg bg-gray-50/50"
+                        />
+                      );
                     }
                     const cellKey = localYmd(cell);
                     const isToday = cellKey === todayKey;
@@ -268,22 +294,47 @@ export function WarehousePrPoCalendar({ branchId, branchLabel }: Props): React.R
                     const dayEvents = eventsByDate[cellKey] ?? [];
                     const shown = dayEvents.slice(0, 2);
                     const overflow = dayEvents.length - shown.length;
+                    const dotEvents = dayEvents.slice(0, 5);
+                    const dotOverflow = dayEvents.length - dotEvents.length;
 
                     return (
                       <button
                         key={cellKey}
                         type="button"
                         onClick={() => setSelectedKey(cellKey === selectedKey ? null : cellKey)}
-                        className={`min-h-[4.5rem] rounded-lg border p-1.5 text-left transition-all cursor-pointer ${
+                        className={`min-h-[2.75rem] md:min-h-[4.5rem] rounded-md md:rounded-lg border p-1 md:p-1.5 text-left transition-all cursor-pointer ${
                           isSelected
                             ? 'ring-2 ring-blue-500 border-blue-400 bg-blue-50/60'
                             : 'border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50/20'
+                        } ${dayEvents.length > 0 && !isSelected ? 'bg-gray-50/80' : ''}`}
+                        aria-label={`${cell.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${
+                          dayEvents.length
+                            ? `, ${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}`
+                            : ', no events'
                         }`}
                       >
-                        <div className={`text-sm font-semibold mb-0.5 ${isToday ? 'text-red-600' : 'text-gray-900'}`}>
+                        <div
+                          className={`text-xs md:text-sm font-semibold mb-0.5 leading-none ${
+                            isToday ? 'text-red-600' : 'text-gray-900'
+                          }`}
+                        >
                           {cell.getDate()}
                         </div>
-                        <div className="space-y-0.5">
+
+                        <div className="md:hidden flex flex-wrap gap-0.5 justify-center items-center min-h-[0.875rem] content-center">
+                          {dotEvents.map((ev) => (
+                            <span
+                              key={ev.id}
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${calendarKindDotClass(ev.calendarKind)}`}
+                              title={ev.title}
+                            />
+                          ))}
+                          {dotOverflow > 0 && (
+                            <span className="text-[9px] leading-none text-gray-500 font-medium">+{dotOverflow}</span>
+                          )}
+                        </div>
+
+                        <div className="hidden md:block space-y-0.5">
                           {shown.map((ev) => (
                             <div
                               key={ev.id}

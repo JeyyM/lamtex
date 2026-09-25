@@ -805,25 +805,56 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
 
   return (
     <>
-      <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={100} mobileBottomSheet>
-      <div className="bg-white w-full max-w-full h-full max-h-screen sm:h-auto sm:max-w-6xl sm:max-h-[90vh] sm:rounded-lg shadow-xl flex flex-col overflow-hidden">
+      <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={100}>
+      <div className="bg-white w-full max-w-6xl max-h-[min(90dvh,900px)] h-auto rounded-xl shadow-xl flex flex-col overflow-hidden">
         {/* Header - Sticky */}
-        <div className="sticky top-0 bg-white border-b border-gray-200 sm:rounded-t-lg px-4 sm:px-6 py-4 flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 pr-2">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <h2 className="text-base sm:text-xl font-bold text-gray-900 flex items-center gap-2 break-words min-w-0">
-                <Truck className="w-6 h-6 text-blue-600" />
-                Trip Details: {trip.tripNumber}
-              </h2>
-              <Badge variant={getStatusColor(displayTripStatus)} className="flex-shrink-0">
-                {displayTripStatus === 'Complete' ? 'Completed' : displayTripStatus}
-              </Badge>
+        <div className="sticky top-0 bg-white border-b border-gray-200 rounded-t-xl px-4 sm:px-6 py-4 flex flex-col min-[450px]:flex-row items-start min-[450px]:items-start justify-between gap-2.5 min-[450px]:gap-3 z-10">
+          <div className="min-w-0 w-full min-[450px]:flex-1 min-[450px]:pr-2">
+            <div className="flex items-start justify-between gap-2 min-[450px]:justify-start">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <h2 className="text-base sm:text-xl font-bold text-gray-900 flex items-start gap-2 break-words min-w-0">
+                    <Truck className="w-6 h-6 shrink-0 text-blue-600 max-[449px]:w-5 max-[449px]:h-5 max-[449px]:mt-0.5" />
+                    <span className="min-w-0">
+                      <span className="max-[449px]:hidden">Trip Details: {trip.tripNumber}</span>
+                      <span className="min-[450px]:hidden block">
+                        <span className="text-xs font-semibold text-gray-600">Trip Details</span>
+                        <span className="block text-sm font-bold text-gray-900 break-all leading-snug mt-0.5">
+                          {trip.tripNumber}
+                        </span>
+                      </span>
+                    </span>
+                  </h2>
+                  <Badge
+                    variant={getStatusColor(displayTripStatus)}
+                    className="shrink-0 max-[900px]:hidden min-[901px]:inline-flex"
+                  >
+                    {displayTripStatus === 'Complete' ? 'Completed' : displayTripStatus}
+                  </Badge>
+                </div>
+                <p className="text-sm text-gray-500 mt-1 break-words flex flex-wrap items-center gap-x-2 gap-y-1 max-[449px]:mt-1.5">
+                  <span className="min-w-0">
+                    {trip.vehicleName} • {trip.driverName}
+                  </span>
+                  <Badge
+                    variant={getStatusColor(displayTripStatus)}
+                    className="shrink-0 min-[901px]:hidden"
+                  >
+                    {displayTripStatus === 'Complete' ? 'Completed' : displayTripStatus}
+                  </Badge>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close trip details"
+                className="p-2 hover:bg-gray-100 rounded-lg transition-colors shrink-0 -mr-1 -mt-0.5 min-[450px]:hidden"
+              >
+                <X className="w-5 h-5 text-gray-500" />
+              </button>
             </div>
-            <p className="text-sm text-gray-500 mt-1 break-words">
-              {trip.vehicleName} • {trip.driverName}
-            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-row flex-wrap items-center max-[800px]:items-start min-[450px]:justify-end max-[449px]:w-full max-[449px]:gap-2 justify-end gap-1.5 sm:gap-2 shrink-0">
             {allOrdersReadyForInTransit && !tripIsCancelled && (
               <Button
                 type="button"
@@ -831,7 +862,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                 variant="primary"
                 size="sm"
                 disabled={inTransitSubmitting}
-                className="inline-flex"
+                className="inline-flex whitespace-nowrap max-[449px]:w-full max-[449px]:justify-center"
               >
                 {inTransitSubmitting ? (
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -841,41 +872,19 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                 Mark All In Transit
               </Button>
             )}
-            {trip.status !== 'Complete' && trip.status !== 'Cancelled' && (
-              <Button
-                type="button"
-                onClick={() => setShowCancelTripModal(true)}
-                variant="outline"
-                size="sm"
-                className="inline-flex border-red-300 text-red-900 hover:bg-red-50"
-              >
-                <Ban className="w-4 h-4 mr-2" />
-                Cancel Trip
-              </Button>
-            )}
-            {trip.status !== 'Complete' && trip.status !== 'Cancelled' && (
-              <Button
-                type="button"
-                onClick={() => setShowReportDelayModal(true)}
-                variant="outline"
-                size="sm"
-                className="inline-flex border-red-300 text-red-900 hover:bg-red-50"
-              >
-                <AlertTriangle className="w-4 h-4 mr-2" />
-                Report Delay
-              </Button>
-            )}
             {!tripIsCancelled && (
               <PermissionGate when={logisticsPerms.pageAccess}>
-                <Button onClick={onEdit} variant="outline" size="sm" className="hidden sm:inline-flex">
-                  <Edit className="w-4 h-4 mr-2" />
+                <Button onClick={onEdit} variant="outline" size="sm" className="hidden sm:inline-flex whitespace-nowrap">
+                  <Edit className="w-4 h-4 mr-2 shrink-0" />
                   Edit Trip Info
                 </Button>
               </PermissionGate>
             )}
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              aria-label="Close trip details"
+              className="p-2 hover:bg-gray-100 rounded-lg transition-colors shrink-0 max-[449px]:hidden"
             >
               <X className="w-5 h-5 text-gray-500" />
             </button>
@@ -883,37 +892,80 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
         </div>
 
         {/* Content - Scrollable */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden p-5 sm:p-6 space-y-7 w-full max-w-full">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-4 md:space-y-7 w-full max-w-full">
+          {(trip.status !== 'Complete' && trip.status !== 'Cancelled') && (
+            <div className="flex flex-row flex-wrap items-center gap-1.5 sm:gap-2 pb-3 border-b border-gray-100">
+              <Button
+                type="button"
+                onClick={() => setShowCancelTripModal(true)}
+                variant="outline"
+                size="sm"
+                className="inline-flex whitespace-nowrap border-red-300 text-red-900 hover:bg-red-50 max-[700px]:px-2.5 max-[700px]:text-xs"
+              >
+                <Ban className="w-4 h-4 mr-1.5 shrink-0" />
+                Cancel Trip
+              </Button>
+              <Button
+                type="button"
+                onClick={() => setShowReportDelayModal(true)}
+                variant="outline"
+                size="sm"
+                className="inline-flex whitespace-nowrap border-red-300 text-red-900 hover:bg-red-50 max-[700px]:px-2.5 max-[700px]:text-xs"
+              >
+                <AlertTriangle className="w-4 h-4 mr-1.5 shrink-0" />
+                Report Delay
+              </Button>
+            </div>
+          )}
+
           {/* Trip Overview */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-5 space-y-2">
-              <div className="flex items-center gap-2 mb-2">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4">
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-2.5 md:p-5 flex items-center gap-3 md:block md:space-y-2">
+              <div className="flex shrink-0 items-center gap-2 md:mb-2">
                 <Calendar className="w-4 h-4 text-blue-600" />
-                <span className="text-sm text-blue-800">Schedule</span>
+                <span className="text-xs md:text-sm font-medium text-blue-800">Schedule</span>
               </div>
-              <p className="text-base font-semibold text-blue-900 leading-relaxed">{formatTripScheduleDate(trip)}</p>
-              {trip.eta && (
-                <p className="text-sm text-blue-700 leading-relaxed">ETA: {trip.eta}</p>
-              )}
+              <div className="min-w-0 flex-1 md:flex-none text-right md:text-left">
+                <p className="text-sm md:text-base font-semibold text-blue-900 leading-snug">
+                  {formatTripScheduleDate(trip)}
+                </p>
+                {trip.eta && (
+                  <p className="text-xs md:text-sm text-blue-700 leading-snug mt-0.5">ETA: {trip.eta}</p>
+                )}
+              </div>
             </div>
 
-            <div className="bg-green-50 border border-green-200 rounded-lg p-5 space-y-2">
-              <div className="flex items-center gap-2 mb-2">
+            <div className="bg-green-50 border border-green-200 rounded-lg p-2.5 md:p-5 flex items-center gap-3 md:block md:space-y-2">
+              <div className="flex shrink-0 items-center gap-2 md:mb-2">
                 <Package className="w-4 h-4 text-green-600" />
-                <span className="text-sm text-green-800">Capacity</span>
+                <span className="text-xs md:text-sm font-medium text-green-800">Capacity</span>
               </div>
-              <p className="text-base font-semibold text-green-900 leading-relaxed">{trip.capacityUsed}% Used</p>
-              <p className="text-sm text-green-700 leading-relaxed">Weight: {trip.weightUsed.toLocaleString()} / {trip.maxWeight.toLocaleString()} kg</p>
-              <p className="text-sm text-green-700 leading-relaxed">Volume: {trip.volumeUsed} / {trip.maxVolume} m³</p>
+              <div className="min-w-0 flex-1 md:flex-none text-right md:text-left">
+                <p className="text-sm md:text-base font-semibold text-green-900 leading-snug">
+                  {trip.capacityUsed}% Used
+                </p>
+                <p className="text-[11px] md:text-sm text-green-700 leading-snug mt-0.5">
+                  W: {trip.weightUsed.toLocaleString()}/{trip.maxWeight.toLocaleString()} kg
+                </p>
+                <p className="text-[11px] md:text-sm text-green-700 leading-snug">
+                  V: {trip.volumeUsed}/{trip.maxVolume} m³
+                </p>
+              </div>
             </div>
 
-            <div className="bg-purple-50 border border-purple-200 rounded-lg p-5 space-y-2">
-              <div className="flex items-center gap-2 mb-2">
+            <div className="bg-purple-50 border border-purple-200 rounded-lg p-2.5 md:p-5 flex items-center gap-3 md:block md:space-y-2">
+              <div className="flex shrink-0 items-center gap-2 md:mb-2">
                 <MapPin className="w-4 h-4 text-purple-600" />
-                <span className="text-sm text-purple-800">Route</span>
+                <span className="text-xs md:text-sm font-medium text-purple-800">Route</span>
               </div>
-              <p className="text-base font-semibold text-purple-900 leading-relaxed">{trip.destinations.length} Stop{trip.destinations.length > 1 ? 's' : ''}</p>
-              <p className="text-sm text-purple-700 break-words leading-relaxed">{trip.destinations.join(' → ')}</p>
+              <div className="min-w-0 flex-1 md:flex-none text-right md:text-left">
+                <p className="text-sm md:text-base font-semibold text-purple-900 leading-snug">
+                  {trip.destinations.length} Stop{trip.destinations.length > 1 ? 's' : ''}
+                </p>
+                <p className="text-[11px] md:text-sm text-purple-700 break-words leading-snug mt-0.5 line-clamp-2 md:line-clamp-none">
+                  {trip.destinations.join(' → ')}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -956,7 +1008,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                   <div key={order.id} className="border border-gray-200 rounded-lg overflow-hidden w-full max-w-full">
                     {/* Customer Header */}
                     <div className="bg-gray-50 px-4 py-3 border-b border-gray-200">
-                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                      <div className="flex flex-col min-[640px]:flex-row min-[640px]:items-start min-[640px]:justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-2">
                             <Badge variant="default" className="text-xs">
@@ -968,6 +1020,18 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                                 {customer.type}
                               </Badge>
                             )}
+                            <Badge
+                              variant={
+                                order.status === 'Approved' || order.status === 'Ready'
+                                  ? 'success'
+                                  : order.status === 'Loading' || order.status === 'Packed'
+                                    ? 'warning'
+                                    : 'default'
+                              }
+                              className="text-xs min-[640px]:hidden"
+                            >
+                              {orderStatuses[order.id] ?? order.status}
+                            </Badge>
                           </div>
 
                           {customer && (
@@ -992,12 +1056,21 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                           )}
                         </div>
 
-                        <div className="flex flex-col items-end gap-2 sm:ml-4 flex-shrink-0">
-                          <Badge variant={order.status === 'Approved' || order.status === 'Ready' ? 'success' : order.status === 'Loading' || order.status === 'Packed' ? 'warning' : 'default'}>
+                        <div className="flex flex-col items-end gap-2 min-[640px]:ml-4 shrink-0 max-[639px]:w-full max-[639px]:items-stretch max-[639px]:pt-1">
+                          <Badge
+                            variant={
+                              order.status === 'Approved' || order.status === 'Ready'
+                                ? 'success'
+                                : order.status === 'Loading' || order.status === 'Packed'
+                                  ? 'warning'
+                                  : 'default'
+                            }
+                            className="max-[639px]:hidden"
+                          >
                             {orderStatuses[order.id] ?? order.status}
                           </Badge>
                           {!tripIsCancelled && (
-                          <>
+                          <div className="flex flex-col items-end gap-2 w-full min-[640px]:w-auto max-[639px]:gap-1.5">
                           {/* Advance Scheduled → Loading → Packed */}
                           {(() => {
                             const current = String(orderStatuses[order.id] ?? order.status ?? '').trim();
@@ -1018,7 +1091,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                                     void handleAdvanceStatus(order.id);
                                   }
                                 }}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 hover:bg-gray-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors"
+                                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-gray-900 hover:bg-gray-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap max-[639px]:w-full"
                               >
                                 {saving
                                   ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1043,7 +1116,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                                 }));
                                 void applyTripShipment({ order, customer }, rows, 'In Transit');
                               }}
-                              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors"
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap max-[639px]:w-full"
                             >
                               {inTransitSubmitting ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1053,6 +1126,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                               Mark In Transit
                             </button>
                           )}
+                          <div className="flex min-[640px]:contents max-[639px]:flex-row max-[639px]:gap-1.5 max-[639px]:w-full">
                           {/* Record delivery — available when order is In Transit */}
                           {(orderStatuses[order.id] ?? order.status) === 'In Transit' && (
                             <button
@@ -1061,10 +1135,10 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                                 setProofTarget({ id: order.id, customer: order.customer });
                                 setShowProofModal(true);
                               }}
-                              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors"
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors max-[639px]:min-w-0 max-[639px]:flex-1 max-[639px]:px-2 max-[639px]:text-[11px]"
                             >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              Record delivery
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">Record delivery</span>
                             </button>
                           )}
                           {/* Cancel Order — available for non-terminal statuses */}
@@ -1077,13 +1151,14 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                                 customer: order.customer,
                                 totalAmount: order.totalAmount,
                               })}
-                              className="flex items-center gap-1.5 px-3 py-1.5 border border-red-300 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold rounded-lg transition-colors"
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 border border-red-300 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold rounded-lg transition-colors max-[639px]:min-w-0 max-[639px]:flex-1 max-[639px]:px-2 max-[639px]:text-[11px]"
                             >
-                              <Ban className="w-3.5 h-3.5" />
-                              Cancel Order
+                              <Ban className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">Cancel Order</span>
                             </button>
                           )}
-                          </>
+                          </div>
+                          </div>
                           )}
                         </div>
                       </div>
@@ -1091,7 +1166,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
 
                     {/* Order Details */}
                     <div className="p-5 space-y-5">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                      <div className="grid grid-cols-1 min-[401px]:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 [&>div]:min-w-0">
                         <div>
                           <p className="text-sm text-gray-500 mb-1">Order Number</p>
                           <div className="flex items-center gap-2 flex-wrap">
@@ -1122,7 +1197,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                      <div className="grid grid-cols-1 min-[401px]:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 [&>div]:min-w-0">
                         <div>
                           <p className="text-sm text-gray-500 mb-1">Total Amount</p>
                           <p className="font-bold text-green-600">
@@ -1148,7 +1223,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                       {/* Order Items */}
                       <div>
                         <p className="text-xs text-gray-500 uppercase mb-2">Order Items ({order.items.length})</p>
-                        <div className="hidden md:block bg-gray-50 rounded-lg overflow-hidden">
+                        <div className="hidden min-[766px]:block bg-gray-50 rounded-lg overflow-hidden">
                           <table className="w-full text-sm">
                             <thead className="bg-gray-100 border-b border-gray-200">
                               <tr>
@@ -1178,24 +1253,31 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
                           </table>
                         </div>
 
-                        <div className="md:hidden bg-gray-50 rounded-lg divide-y divide-gray-200">
+                        <div className="min-[766px]:hidden rounded-lg border border-gray-200 bg-gray-50 divide-y divide-gray-200">
                           {order.items.map((item) => (
-                            <div key={item.id} className="p-4 space-y-3">
-                              <p className="text-base font-medium text-gray-900 break-words leading-relaxed">{item.productName}</p>
-                              <p className="text-sm text-gray-500 break-words leading-relaxed">{item.variantDescription}</p>
-                              <div className="grid grid-cols-2 gap-2 text-sm">
-                                <div>
-                                  <p className="text-sm text-gray-500">Qty</p>
-                                  <p className="text-base font-medium text-gray-900">{item.quantity}</p>
-                                </div>
-                                <div>
-                                  <p className="text-sm text-gray-500">Unit Price</p>
-                                  <p className="text-base font-medium text-gray-900">₱{item.unitPrice.toLocaleString()}</p>
-                                </div>
-                                <div className="col-span-2">
-                                  <p className="text-sm text-gray-500">Line Total</p>
-                                  <p className="text-base font-semibold text-gray-900">₱{item.lineTotal.toLocaleString()}</p>
-                                </div>
+                            <div
+                              key={item.id}
+                              className="flex items-start justify-between gap-2 px-2.5 py-2 sm:px-3"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-medium text-gray-900 leading-snug break-words">
+                                  {item.productName}
+                                </p>
+                                {item.variantDescription ? (
+                                  <p className="text-xs text-gray-500 leading-snug break-words mt-0.5">
+                                    {item.variantDescription}
+                                  </p>
+                                ) : null}
+                              </div>
+                              <div className="shrink-0 text-right text-xs leading-snug tabular-nums">
+                                <p className="text-gray-600 whitespace-nowrap">
+                                  <span className="font-medium text-gray-900">{item.quantity}</span>
+                                  {' × ₱'}
+                                  {item.unitPrice.toLocaleString()}
+                                </p>
+                                <p className="font-semibold text-gray-900 mt-0.5">
+                                  ₱{item.lineTotal.toLocaleString()}
+                                </p>
                               </div>
                             </div>
                           ))}
@@ -1292,7 +1374,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
         </div>
 
         {/* Footer - Sticky */}
-        <div className="sticky bottom-0 bg-gray-50 border-t border-gray-200 sm:rounded-b-lg px-4 sm:px-6 py-4">
+        <div className="sticky bottom-0 bg-gray-50 border-t border-gray-200 rounded-b-xl px-4 sm:px-6 py-4 z-10">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-sm text-gray-600 break-words">
               Last updated: {new Date().toLocaleString()}
@@ -1346,6 +1428,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
           purpose="markPacked"
           submitting={inTransitSubmitting}
           onConfirm={handleConfirmPackShipment}
+          zIndex={120}
         />
       )}
 
@@ -1357,6 +1440,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
           <FulfillOrderModal
             isOpen={showProofModal}
             onClose={() => { setShowProofModal(false); setProofTarget(null); }}
+            zIndex={120}
             orderId={proofTarget.id}
             orderNumber={target.order.orderNumber}
             items={target.order.items.map((i) => ({
@@ -1387,6 +1471,7 @@ export function TripDetailsModal({ isOpen, onClose, trip, onEdit, onOrderStatusC
           orderAmount={cancelTarget.totalAmount}
           onClose={() => setCancelTarget(null)}
           onConfirm={handleCancelOrderInTrip}
+          zIndex={120}
         />
       )}
 

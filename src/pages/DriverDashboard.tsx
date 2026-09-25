@@ -248,17 +248,16 @@ export function DriverDashboard(): React.ReactElement {
           open={Boolean(delayTrip)}
           onClose={() => { if (!delaySaving) setDelayTrip(null); }}
           zIndex={110}
-          mobileBottomSheet
         >
-          <div className="bg-white w-full sm:max-w-md sm:rounded-lg shadow-xl">
-            <div className="p-5 border-b border-gray-200">
+          <div className="bg-white w-full max-w-md max-h-[min(90dvh,640px)] overflow-y-auto flex flex-col rounded-xl shadow-xl">
+            <div className="p-4 sm:p-5 border-b border-gray-200 shrink-0">
               <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-amber-600" />
+                <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600" />
                 Report delay
               </h2>
-              <p className="text-sm text-gray-500 mt-1">{delayTrip.tripNumber}</p>
+              <p className="text-sm text-gray-500 mt-1 break-all">{delayTrip.tripNumber}</p>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-4 sm:p-5 space-y-4 flex-1 min-h-0">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Reason</label>
                 <select
@@ -282,11 +281,12 @@ export function DriverDashboard(): React.ReactElement {
                 />
               </div>
             </div>
-            <div className="p-5 border-t border-gray-200 flex gap-2 justify-end">
+            <div className="shrink-0 p-4 sm:p-5 border-t border-gray-200 bg-gray-50 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button
                 variant="outline"
                 onClick={() => !delaySaving && setDelayTrip(null)}
                 disabled={delaySaving}
+                className="w-full sm:w-auto"
               >
                 Cancel
               </Button>
@@ -294,9 +294,9 @@ export function DriverDashboard(): React.ReactElement {
                 variant="primary"
                 onClick={() => void handleReportDelay()}
                 disabled={delaySaving || !delayExplanation.trim()}
-                className="gap-2"
+                className="gap-2 w-full sm:w-auto max-[639px]:min-h-11"
               >
-                {delaySaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <AlertTriangle className="w-4 h-4" />}
+                {delaySaving ? <Loader2 className="w-4 h-4 shrink-0 animate-spin" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
                 Submit delay
               </Button>
             </div>

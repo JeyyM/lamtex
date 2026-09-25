@@ -33,6 +33,81 @@ function orderLineRemaining(li: OrderLineItem): number {
   return Math.max(0, li.quantity - (li.quantityShipped ?? 0));
 }
 
+type LoadingLineComputed = {
+  li: OrderLineItem;
+  rem: number;
+  onHand: number | null;
+  gap: number | null;
+  short: boolean;
+};
+
+function computeLoadingLines(
+  items: OrderLineItem[],
+  stockByVariant: Record<string, number>,
+): LoadingLineComputed[] {
+  return items.map((li) => {
+    const rem = orderLineRemaining(li);
+    const onHand = li.variantId ? Number(stockByVariant[li.variantId] ?? 0) : null;
+    const gap = li.variantId && rem > 0 && onHand != null ? onHand - rem : null;
+    const short = gap != null && gap < 0;
+    return { li, rem, onHand, gap, short };
+  });
+}
+
+function LoadingLineProduct({ li }: { li: OrderLineItem }) {
+  return (
+    <div className="flex items-center gap-2.5 min-w-0">
+      <LineItemThumb imageUrl={li.imageUrl} productName={li.productName} />
+      <div className="min-w-0">
+        {li.productId ? (
+          <a
+            href={finishedGoodProductHref(li.productId, li.categorySlug)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-blue-700 hover:text-blue-900 hover:underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {li.productName}
+          </a>
+        ) : (
+          <div className="font-medium text-gray-900">{li.productName}</div>
+        )}
+        {li.variantDescription && <div className="text-xs text-gray-500">{li.variantDescription}</div>}
+      </div>
+    </div>
+  );
+}
+
+function LoadingLineMetricsGrid({ row }: { row: LoadingLineComputed }) {
+  const { li, rem, onHand, gap, short } = row;
+  return (
+    <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm min-[401px]:grid-cols-3">
+      <div>
+        <dt className="text-[11px] font-medium uppercase tracking-wide text-gray-500">Ordered</dt>
+        <dd className="tabular-nums text-gray-900 mt-0.5">{li.quantity}</dd>
+      </div>
+      <div>
+        <dt className="text-[11px] font-medium uppercase tracking-wide text-gray-500">Shipped</dt>
+        <dd className="tabular-nums text-gray-900 mt-0.5">{li.quantityShipped ?? 0}</dd>
+      </div>
+      <div>
+        <dt className="text-[11px] font-medium uppercase tracking-wide text-gray-500">To ship</dt>
+        <dd className="tabular-nums text-gray-900 mt-0.5">{rem}</dd>
+      </div>
+      <div>
+        <dt className="text-[11px] font-medium uppercase tracking-wide text-gray-500">On hand</dt>
+        <dd className="tabular-nums text-gray-900 mt-0.5">{onHand == null ? '—' : onHand}</dd>
+      </div>
+      <div>
+        <dt className="text-[11px] font-medium uppercase tracking-wide text-gray-500">Gap</dt>
+        <dd className="tabular-nums text-gray-900 mt-0.5">
+          {gap == null ? '—' : <span className={short ? 'font-semibold text-red-700' : ''}>{gap}</span>}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 function LineItemThumb({ imageUrl, productName }: { imageUrl?: string; productName: string }) {
   const [broken, setBroken] = useState(false);
   const showImg = Boolean(imageUrl && !broken);
@@ -211,8 +286,10 @@ export function WarehouseTripLoadingModal({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-8">
-          {orders.map((ord) => (
+        <div className="flex-1 overflow-y-auto px-5 py-4 max-sm:px-3 space-y-8">
+          {orders.map((ord) => {
+            const loadingLines = computeLoadingLines(ord.items, stockByVariant);
+            return (
             <div key={ord.id} className="border border-gray-200 rounded-lg overflow-hidden">
               <div className="bg-gray-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -239,64 +316,52 @@ export function WarehouseTripLoadingModal({
                 </span>
               </div>
 
-              <div className="px-4 py-3 overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs text-gray-500 border-b">
-                      <th className="pb-2 pr-2">Product</th>
-                      <th className="pb-2 pr-2 text-right">Ordered</th>
-                      <th className="pb-2 pr-2 text-right">Shipped</th>
-                      <th className="pb-2 pr-2 text-right">To ship</th>
-                      <th className="pb-2 pr-2 text-right">On hand</th>
-                      <th className="pb-2 text-right">Gap</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {ord.items.map((li) => {
-                      const rem = orderLineRemaining(li);
-                      const onHand = li.variantId ? Number(stockByVariant[li.variantId] ?? 0) : null;
-                      const gap =
-                        li.variantId && rem > 0 && onHand != null ? onHand - rem : null;
-                      const short = gap != null && gap < 0;
-                      return (
-                        <tr key={li.id} className={short ? 'bg-red-50/80' : ''}>
-                          <td className="py-2 pr-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <LineItemThumb imageUrl={li.imageUrl} productName={li.productName} />
-                              <div className="min-w-0">
-                                {li.productId ? (
-                                  <a
-                                    href={finishedGoodProductHref(li.productId, li.categorySlug)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="font-medium text-blue-700 hover:text-blue-900 hover:underline"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    {li.productName}
-                                  </a>
-                                ) : (
-                                  <div className="font-medium text-gray-900">{li.productName}</div>
-                                )}
-                                {li.variantDescription && (
-                                  <div className="text-xs text-gray-500">{li.variantDescription}</div>
-                                )}
-                              </div>
-                            </div>
+              <div className="px-4 py-3 max-sm:px-3">
+                {loadingLines.map((row) => (
+                  <div
+                    key={row.li.id}
+                    className={`min-[641px]:hidden py-3 first:pt-0 last:pb-0 border-b border-gray-100 last:border-b-0 ${row.short ? 'bg-red-50/80 -mx-3 px-3 rounded-md' : ''}`}
+                  >
+                    <LoadingLineProduct li={row.li} />
+                    <LoadingLineMetricsGrid row={row} />
+                  </div>
+                ))}
+                <div className="hidden min-[641px]:block overflow-x-auto -mx-1 px-1">
+                  <table className="w-full min-w-[36rem] text-sm">
+                    <thead>
+                      <tr className="text-left text-xs text-gray-500 border-b">
+                        <th className="pb-2 pr-3">Product</th>
+                        <th className="pb-2 pr-3 text-right whitespace-nowrap">Ordered</th>
+                        <th className="pb-2 pr-3 text-right whitespace-nowrap">Shipped</th>
+                        <th className="pb-2 pr-3 text-right whitespace-nowrap">To ship</th>
+                        <th className="pb-2 pr-3 text-right whitespace-nowrap">On hand</th>
+                        <th className="pb-2 text-right whitespace-nowrap">Gap</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {loadingLines.map((row) => (
+                        <tr key={row.li.id} className={row.short ? 'bg-red-50/80' : ''}>
+                          <td className="py-2.5 pr-3">
+                            <LoadingLineProduct li={row.li} />
                           </td>
-                          <td className="py-2 pr-2 text-right tabular-nums">{li.quantity}</td>
-                          <td className="py-2 pr-2 text-right tabular-nums">{li.quantityShipped ?? 0}</td>
-                          <td className="py-2 pr-2 text-right tabular-nums">{rem}</td>
-                          <td className="py-2 pr-2 text-right tabular-nums">
-                            {onHand == null ? '—' : onHand}
+                          <td className="py-2.5 pr-3 text-right tabular-nums">{row.li.quantity}</td>
+                          <td className="py-2.5 pr-3 text-right tabular-nums">{row.li.quantityShipped ?? 0}</td>
+                          <td className="py-2.5 pr-3 text-right tabular-nums">{row.rem}</td>
+                          <td className="py-2.5 pr-3 text-right tabular-nums">
+                            {row.onHand == null ? '—' : row.onHand}
                           </td>
-                          <td className="py-2 text-right tabular-nums">
-                            {gap == null ? '—' : <span className={short ? 'font-semibold text-red-700' : ''}>{gap}</span>}
+                          <td className="py-2.5 text-right tabular-nums">
+                            {row.gap == null ? (
+                              '—'
+                            ) : (
+                              <span className={row.short ? 'font-semibold text-red-700' : ''}>{row.gap}</span>
+                            )}
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               <div className="px-4 py-3 bg-gray-50/80 border-t border-gray-200 flex flex-wrap gap-2">
@@ -377,7 +442,8 @@ export function WarehouseTripLoadingModal({
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
 
           <div className="border border-red-200 bg-red-50/50 rounded-lg p-4">
             <div className="flex items-center gap-2 text-red-900 font-medium text-sm mb-2">

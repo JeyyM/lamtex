@@ -162,16 +162,16 @@ export function ExecutiveDashboard(): React.ReactElement {
     bundle.approvals.pendingInterBranchRequestCount;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Executive Overview</h1>
-          <p className="text-sm text-gray-500 mt-1">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Executive Overview</h1>
+          <p className="text-sm text-gray-500 mt-1 text-pretty">
             {branchLabel} · Strategic oversight, approvals, finance &amp; performance
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             onClick={() => void load(true)}
@@ -200,7 +200,7 @@ export function ExecutiveDashboard(): React.ReactElement {
 
       {/* PROCUREMENT / IBR QUEUES */}
       {(prPerms.pageAccess || poPerms.pageAccess || ibrPerms.pageAccess) && (
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 min-[1300px]:grid-cols-3 gap-4">
         {prPerms.pageAccess && (
         <PendingPRsCard
           rows={bundle.approvals.pendingProductionRequests}
@@ -232,7 +232,7 @@ export function ExecutiveDashboard(): React.ReactElement {
       {bundle.branchBreakdown.length > 1 && <BranchBreakdownCard rows={bundle.branchBreakdown} />}
 
       {/* INVENTORY EXCEPTIONS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 min-[1176px]:grid-cols-2 gap-4">
         <LowStockProductsCard
           rows={bundle.inventory.lowStockProducts}
           count={bundle.inventory.lowStockProductCount}
@@ -253,7 +253,7 @@ export function ExecutiveDashboard(): React.ReactElement {
         <TopAgentsCard rows={bundle.topAgents} />
       </div>
 
-      <p className="text-xs text-gray-400 text-right">
+      <p className="text-xs text-gray-400 text-left sm:text-right text-pretty">
         Generated {new Date(bundle.generatedAt).toLocaleString()} ·{' '}
         {totalApprovalCount > 0 ? `${totalApprovalCount} item${totalApprovalCount === 1 ? '' : 's'} awaiting your approval` : 'All caught up'}
       </p>
@@ -274,15 +274,15 @@ function PendingOrdersCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2">
-            <ClipboardList className="w-5 h-5 text-amber-600" />
-            Pending Sales Approvals
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex min-w-0 flex-wrap items-center gap-2">
+            <ClipboardList className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>Pending Sales Approvals</span>
             {props.totalCount > 0 && (
-              <Badge variant="warning" className="ml-1">{props.totalCount} pending</Badge>
+              <Badge variant="warning">{props.totalCount} pending</Badge>
             )}
           </CardTitle>
-          <DashHeaderLink to="/orders">
+          <DashHeaderLink to="/orders" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors no-underline self-start">
             All orders <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
         </div>
@@ -293,131 +293,195 @@ function PendingOrdersCard(props: {
             No orders waiting for executive approval.
           </p>
         ) : (
-          <div className="overflow-x-auto -mx-1 px-1">
-            <table className="w-full min-w-[640px] table-fixed text-sm">
-              <colgroup>
-                <col className="w-[10%]" />
-                <col className="w-[20%]" />
-                <col className="w-[15%]" />
-                <col className="w-[10%]" />
-                <col className="w-[14%]" />
-                <col className="w-[10%]" />
-                <col className="w-[18%]" />
-                <col className="w-[3%]" />
-              </colgroup>
-              <thead>
-                <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
-                  <th className="py-2.5 px-2 text-left font-semibold">Order</th>
-                  <th className="py-2.5 px-2 text-left font-semibold">Customer</th>
-                  <th className="py-2.5 px-2 text-left font-semibold">Agent · Branch</th>
-                  <th className="py-2.5 px-2 text-center font-semibold">Original</th>
-                  <th className="py-2.5 px-2 text-center font-semibold">Net · margin</th>
-                  <th className="py-2.5 px-2 text-center font-semibold">Est. profit</th>
-                  <th className="py-2.5 px-2 text-right font-semibold">Required</th>
-                  <th className="py-2.5 px-1" aria-hidden />
-                </tr>
-              </thead>
-              <tbody>
-                {props.rows.map((r) => {
-                  const days = daysUntil(r.requiredDate);
-                  const urgencyClass =
-                    days != null && days <= 0
-                      ? 'text-red-600 font-semibold'
-                      : days != null && days <= 3
-                        ? 'text-amber-600 font-medium'
-                        : 'text-gray-600';
-                  const marginClass =
-                    r.lineCount === 0
-                      ? 'text-gray-400'
-                      : r.profitMarginPct < 0 || r.grossProfit < 0
-                        ? 'text-red-700 font-semibold'
-                        : r.profitMarginPct < 10
-                          ? 'text-red-600 font-semibold'
-                          : r.profitMarginPct < 20
-                            ? 'text-amber-600 font-medium'
-                            : 'text-emerald-700 font-medium';
-                  const hasDiscount =
-                    r.originalTotalAmount > r.netTotalAmount + 1 &&
-                    (r.discountPercent > 0.05 || r.discountAmount > 0);
-                  const profitClass =
-                    r.lineCount === 0
-                      ? 'text-gray-400'
-                      : r.grossProfit < 0
-                        ? 'text-red-700 font-semibold'
-                        : r.grossProfit > 0
-                          ? 'text-emerald-700 font-medium'
-                          : 'text-gray-600';
-                  return (
-                    <DashTableRowLink
-                      key={r.id}
-                      to={`/orders/${r.id}`}
-                      title={`${r.orderNumber} — right-click or Ctrl+click to open in new tab`}
-                    >
-                      <td className="table-cell py-2.5 px-2 align-middle font-mono text-xs text-gray-900 whitespace-nowrap">
-                        {r.orderNumber}
-                      </td>
-                      <td className="table-cell py-2.5 px-2 align-middle text-gray-800">
-                        <span className="block truncate" title={r.customerName}>
-                          {r.customerName}
-                        </span>
-                      </td>
-                      <td className="table-cell py-2.5 px-2 align-middle text-gray-600">
-                        <div className="leading-tight min-w-0">
-                          <div className="text-xs truncate" title={r.agentName ?? undefined}>
-                            {r.agentName ?? '—'}
-                          </div>
-                          <div className="text-xs text-gray-400 truncate" title={r.branchName ?? undefined}>
-                            {r.branchName ?? '—'}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="table-cell py-2.5 px-2 align-middle text-center tabular-nums whitespace-nowrap">
-                        <div className="font-medium text-gray-800">
-                          {formatExecutivePeso(r.originalTotalAmount)}
-                        </div>
-                        {hasDiscount && (
-                          <div
-                            className="text-[10px] text-amber-600 font-medium mt-0.5"
-                            title={`Discount ${r.discountPercent.toFixed(1)}% (${formatExecutivePeso(r.discountAmount)})`}
-                          >
-                            −{r.discountPercent.toFixed(1)}%
-                          </div>
-                        )}
-                      </td>
-                      <td className="table-cell py-2.5 px-2 align-middle text-center tabular-nums whitespace-nowrap">
-                        <span className="font-semibold text-gray-900">
-                          {formatExecutivePeso(r.netTotalAmount)}
-                        </span>
-                        <span className="text-gray-300 mx-1">·</span>
-                        <span className={marginClass}>
-                          {r.lineCount > 0
-                            ? formatExecutiveMarginPct(r.profitMarginPct, r.grossProfit)
-                            : '—'}
-                        </span>
-                      </td>
-                      <td className={`table-cell py-2.5 px-2 align-middle text-center tabular-nums whitespace-nowrap ${profitClass}`}>
-                        {r.lineCount > 0 ? formatExecutivePeso(r.grossProfit) : '—'}
-                      </td>
-                      <td className={`table-cell py-2.5 px-2 align-middle text-right whitespace-nowrap ${urgencyClass}`}>
-                        {formatDateShort(r.requiredDate)}
-                        {days != null && (
-                          <span className="ml-1 text-xs text-gray-400">
-                            ({days <= 0 ? `${Math.abs(days)}d overdue` : `${days}d`})
-                          </span>
-                        )}
-                      </td>
-                      <td className="table-cell py-2.5 px-1 align-middle text-right">
-                        <ChevronRight className="w-4 h-4 text-gray-400 inline-block" />
-                      </td>
-                    </DashTableRowLink>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="xl:hidden space-y-2">
+              {props.rows.map((r) => (
+                <PendingOrderMobileRow key={r.id} row={r} />
+              ))}
+            </div>
+            <div className="hidden xl:block overflow-x-auto -mx-1 px-1">
+              <table className="w-full min-w-[720px] text-sm">
+                <thead>
+                  <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                    <th className="py-2.5 px-2 text-left font-semibold">Order</th>
+                    <th className="py-2.5 px-2 text-left font-semibold">Customer</th>
+                    <th className="py-2.5 px-2 text-left font-semibold">Agent · Branch</th>
+                    <th className="py-2.5 px-2 text-right font-semibold">Original</th>
+                    <th className="py-2.5 px-2 text-right font-semibold">Net · margin</th>
+                    <th className="py-2.5 px-2 text-right font-semibold">Est. profit</th>
+                    <th className="py-2.5 px-2 text-right font-semibold">Required</th>
+                    <th className="py-2.5 px-1" aria-hidden />
+                  </tr>
+                </thead>
+                <tbody>
+                  {props.rows.map((r) => (
+                    <PendingOrderTableRow key={r.id} row={r} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function pendingOrderTone(row: PendingOrderApprovalRow) {
+  const days = daysUntil(row.requiredDate);
+  const urgencyClass =
+    days != null && days <= 0
+      ? 'text-red-600 font-semibold'
+      : days != null && days <= 3
+        ? 'text-amber-600 font-medium'
+        : 'text-gray-600';
+  const marginClass =
+    row.lineCount === 0
+      ? 'text-gray-400'
+      : row.profitMarginPct < 0 || row.grossProfit < 0
+        ? 'text-red-700 font-semibold'
+        : row.profitMarginPct < 10
+          ? 'text-red-600 font-semibold'
+          : row.profitMarginPct < 20
+            ? 'text-amber-600 font-medium'
+            : 'text-emerald-700 font-medium';
+  const hasDiscount =
+    row.originalTotalAmount > row.netTotalAmount + 1 &&
+    (row.discountPercent > 0.05 || row.discountAmount > 0);
+  const profitClass =
+    row.lineCount === 0
+      ? 'text-gray-400'
+      : row.grossProfit < 0
+        ? 'text-red-700 font-semibold'
+        : row.grossProfit > 0
+          ? 'text-emerald-700 font-medium'
+          : 'text-gray-600';
+  return { days, urgencyClass, marginClass, hasDiscount, profitClass };
+}
+
+function PendingOrderMobileRow(props: { row: PendingOrderApprovalRow }) {
+  const r = props.row;
+  const { days, urgencyClass, marginClass, hasDiscount, profitClass } = pendingOrderTone(r);
+  return (
+    <DashQueueLink
+      to={`/orders/${r.id}`}
+      title={`${r.orderNumber} — right-click or Ctrl+click to open in new tab`}
+      className="rounded-lg border border-gray-200 p-3 hover:border-amber-300 hover:bg-amber-50/30"
+    >
+      <div className="flex items-start justify-between gap-2 min-w-0">
+        <div className="min-w-0">
+          <div className="font-mono text-xs text-gray-900 break-all">{r.orderNumber}</div>
+          <div className="text-sm font-medium text-gray-900 mt-0.5 break-words">{r.customerName}</div>
+          <div className="text-xs text-gray-500 mt-0.5 break-words">
+            {r.agentName ?? '—'} · {r.branchName ?? '—'}
+          </div>
+        </div>
+        <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+        <div>
+          <div className="text-[11px] uppercase tracking-wide text-gray-400">Original</div>
+          <div className="font-medium text-gray-800 tabular-nums">{formatExecutivePeso(r.originalTotalAmount)}</div>
+          {hasDiscount && (
+            <div className="text-[10px] text-amber-600 font-medium">−{r.discountPercent.toFixed(1)}%</div>
+          )}
+        </div>
+        <div>
+          <div className="text-[11px] uppercase tracking-wide text-gray-400">Net · margin</div>
+          <div className="tabular-nums">
+            <span className="font-semibold text-gray-900">{formatExecutivePeso(r.netTotalAmount)}</span>
+            <span className={`ml-1 ${marginClass}`}>
+              {r.lineCount > 0 ? formatExecutiveMarginPct(r.profitMarginPct, r.grossProfit) : '—'}
+            </span>
+          </div>
+        </div>
+        <div>
+          <div className="text-[11px] uppercase tracking-wide text-gray-400">Est. profit</div>
+          <div className={`tabular-nums font-medium ${profitClass}`}>
+            {r.lineCount > 0 ? formatExecutivePeso(r.grossProfit) : '—'}
+          </div>
+        </div>
+        <div>
+          <div className="text-[11px] uppercase tracking-wide text-gray-400">Required</div>
+          <div className={`tabular-nums ${urgencyClass}`}>
+            {formatDateShort(r.requiredDate)}
+            {days != null && (
+              <span className="ml-1 text-gray-400 font-normal">
+                ({days <= 0 ? `${Math.abs(days)}d overdue` : `${days}d`})
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </DashQueueLink>
+  );
+}
+
+function PendingOrderTableRow(props: { row: PendingOrderApprovalRow }) {
+  const r = props.row;
+  const { days, urgencyClass, marginClass, hasDiscount, profitClass } = pendingOrderTone(r);
+  return (
+    <DashTableRowLink
+      to={`/orders/${r.id}`}
+      title={`${r.orderNumber} — right-click or Ctrl+click to open in new tab`}
+    >
+      <td className="py-2.5 px-2 align-middle font-mono text-xs text-gray-900 whitespace-nowrap">
+        {r.orderNumber}
+      </td>
+      <td className="py-2.5 px-2 align-middle text-gray-800 max-w-[12rem]">
+        <span className="block truncate" title={r.customerName}>
+          {r.customerName}
+        </span>
+      </td>
+      <td className="py-2.5 px-2 align-middle text-gray-600 max-w-[10rem]">
+        <div className="leading-tight min-w-0">
+          <div className="text-xs truncate" title={r.agentName ?? undefined}>
+            {r.agentName ?? '—'}
+          </div>
+          <div className="text-xs text-gray-400 truncate" title={r.branchName ?? undefined}>
+            {r.branchName ?? '—'}
+          </div>
+        </div>
+      </td>
+      <td className="py-2.5 px-2 align-middle text-right tabular-nums whitespace-nowrap">
+        <div className="font-medium text-gray-800">
+          {formatExecutivePeso(r.originalTotalAmount)}
+        </div>
+        {hasDiscount && (
+          <div
+            className="text-[10px] text-amber-600 font-medium mt-0.5"
+            title={`Discount ${r.discountPercent.toFixed(1)}% (${formatExecutivePeso(r.discountAmount)})`}
+          >
+            −{r.discountPercent.toFixed(1)}%
+          </div>
+        )}
+      </td>
+      <td className="py-2.5 px-2 align-middle text-right tabular-nums whitespace-nowrap">
+        <span className="font-semibold text-gray-900">
+          {formatExecutivePeso(r.netTotalAmount)}
+        </span>
+        <span className="text-gray-300 mx-1">·</span>
+        <span className={marginClass}>
+          {r.lineCount > 0
+            ? formatExecutiveMarginPct(r.profitMarginPct, r.grossProfit)
+            : '—'}
+        </span>
+      </td>
+      <td className={`py-2.5 px-2 align-middle text-right tabular-nums whitespace-nowrap ${profitClass}`}>
+        {r.lineCount > 0 ? formatExecutivePeso(r.grossProfit) : '—'}
+      </td>
+      <td className={`py-2.5 px-2 align-middle text-right whitespace-nowrap ${urgencyClass}`}>
+        {formatDateShort(r.requiredDate)}
+        {days != null && (
+          <span className="ml-1 text-xs text-gray-400">
+            ({days <= 0 ? `${Math.abs(days)}d overdue` : `${days}d`})
+          </span>
+        )}
+      </td>
+      <td className="py-2.5 px-1 align-middle text-right">
+        <ChevronRight className="w-4 h-4 text-gray-400 inline-block" />
+      </td>
+    </DashTableRowLink>
   );
 }
 
@@ -435,13 +499,17 @@ function ApprovalQueueCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
+        <div className="flex min-h-10 items-center justify-between gap-2 min-w-0">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-base">
             {props.icon}
-            {props.title}
-            {props.count > 0 && <Badge variant="warning">{props.count}</Badge>}
+            <span className="min-w-0 min-[1300px]:truncate">{props.title}</span>
+            {props.count > 0 && <Badge variant="warning" className="shrink-0">{props.count}</Badge>}
           </CardTitle>
-          <DashHeaderLink to={props.viewAllHref} className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm">
+          <DashHeaderLink
+            to={props.viewAllHref}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm max-[1299px]:px-3"
+          >
+            <span className="hidden max-[1299px]:inline">View all</span>
             <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
         </div>
@@ -456,35 +524,74 @@ function ApprovalQueueCard(props: {
   );
 }
 
+function QueueEntry(props: {
+  primary: string;
+  meta: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <>
+      {/* Wide cards below 1300px: ID + meta on one row, details below */}
+      <div className="min-[1300px]:hidden">
+        <div className="flex items-start justify-between gap-3 min-w-0">
+          <span className="min-w-0 break-all font-mono text-xs text-gray-900" title={props.primary}>
+            {props.primary}
+          </span>
+          <span className="shrink-0 text-right text-xs tabular-nums whitespace-nowrap text-gray-500 pt-0.5">
+            {props.meta}
+          </span>
+        </div>
+        {props.children ? <div className="mt-1.5 min-w-0 space-y-0.5">{props.children}</div> : null}
+      </div>
+
+      {/* Three-column dashboard: compact stacked lines */}
+      <div className="hidden min-[1300px]:block">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3">
+          <span className="min-w-0 truncate font-mono text-xs text-gray-900" title={props.primary}>
+            {props.primary}
+          </span>
+          <span className="shrink-0 text-right text-xs tabular-nums whitespace-nowrap text-gray-500">
+            {props.meta}
+          </span>
+        </div>
+        {props.children ? <div className="mt-1 min-w-0 space-y-0.5">{props.children}</div> : null}
+      </div>
+    </>
+  );
+}
+
 function PendingPRsCard(props: {
   rows: PendingPRRow[];
   count: number;
 }) {
   return (
     <ApprovalQueueCard
-      icon={<Factory className="w-4 h-4 text-violet-600" />}
+      icon={<Factory className="w-4 h-4 text-violet-600 shrink-0" />}
       title="Production requests"
       count={props.count}
       emptyText="No PRs awaiting approval"
       viewAllHref="/production-requests"
       footer={props.count > props.rows.length ? `${props.count - props.rows.length} more awaiting review` : undefined}
     >
-      <div className="space-y-2">
+      <div className="space-y-2 max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0">
         {props.rows.map((r) => (
           <DashQueueLink
             key={r.id}
             to={`/production-requests/${r.id}`}
             title={`${r.prNumber} — right-click or Ctrl+click to open in new tab`}
-            className="rounded-md border border-gray-200 p-2 hover:border-violet-300 hover:bg-violet-50/30"
+            className="rounded-md border border-gray-200 p-2.5 hover:border-violet-300 hover:bg-violet-50/30"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs text-gray-900">{r.prNumber}</span>
-              <span className="text-xs text-gray-500">{r.itemCount} items</span>
-            </div>
-            <div className="text-xs text-gray-600 mt-1">
-              {r.branchName ?? '—'} · expect {formatDateShort(r.expectedCompletionDate)}
-            </div>
-            {r.createdBy && <div className="text-[11px] text-gray-400 mt-0.5">by {r.createdBy}</div>}
+            <QueueEntry
+              primary={r.prNumber}
+              meta={`${r.itemCount} item${r.itemCount === 1 ? '' : 's'}`}
+            >
+              <div className="text-xs text-gray-600 break-words min-[1300px]:truncate">
+                {r.branchName ?? '—'} · expect {formatDateShort(r.expectedCompletionDate)}
+              </div>
+              {r.createdBy && (
+                <div className="text-[11px] text-gray-400 break-words min-[1300px]:truncate">by {r.createdBy}</div>
+              )}
+            </QueueEntry>
           </DashQueueLink>
         ))}
       </div>
@@ -510,24 +617,25 @@ function PendingPOsCard(props: {
           : undefined
       }
     >
-      <div className="space-y-2">
+      <div className="space-y-2 max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0">
         {props.rows.map((r) => (
           <DashQueueLink
             key={r.id}
             to={`/purchase-orders/${r.id}`}
             title={`${r.poNumber} — right-click or Ctrl+click to open in new tab`}
-            className="rounded-md border border-gray-200 p-2 hover:border-amber-300 hover:bg-amber-50/30"
+            className="rounded-md border border-gray-200 p-2.5 hover:border-amber-300 hover:bg-amber-50/30"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs text-gray-900">{r.poNumber}</span>
-              <span className="text-xs font-medium text-gray-900">{formatExecutivePeso(r.totalAmount)}</span>
-            </div>
-            <div className="text-xs text-gray-600 mt-1">
-              {r.supplierName ?? '—'} · {r.branchName ?? '—'}
-            </div>
-            <div className="text-[11px] text-gray-400 mt-0.5">
-              {r.itemCount} item{r.itemCount === 1 ? '' : 's'} · expect {formatDateShort(r.expectedDeliveryDate)}
-            </div>
+            <QueueEntry
+              primary={r.poNumber}
+              meta={<span className="font-medium text-gray-900">{formatExecutivePeso(r.totalAmount)}</span>}
+            >
+              <div className="text-xs text-gray-600 break-words min-[1300px]:truncate">
+                {r.supplierName ?? '—'} · {r.branchName ?? '—'}
+              </div>
+              <div className="text-[11px] text-gray-400 break-words min-[1300px]:truncate">
+                {r.itemCount} item{r.itemCount === 1 ? '' : 's'} · expect {formatDateShort(r.expectedDeliveryDate)}
+              </div>
+            </QueueEntry>
           </DashQueueLink>
         ))}
       </div>
@@ -548,25 +656,27 @@ function PendingIBRsCard(props: {
       viewAllHref="/inter-branch-requests"
       footer={props.count > props.rows.length ? `${props.count - props.rows.length} more awaiting review` : undefined}
     >
-      <div className="space-y-2">
+      <div className="space-y-2 max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0">
         {props.rows.map((r) => (
           <DashQueueLink
             key={r.id}
             to={`/inter-branch-requests/${r.id}`}
             title={`${r.ibrNumber} — right-click or Ctrl+click to open in new tab`}
-            className="rounded-md border border-gray-200 p-2 hover:border-blue-300 hover:bg-blue-50/30"
+            className="rounded-md border border-gray-200 p-2.5 hover:border-blue-300 hover:bg-blue-50/30"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs text-gray-900">{r.ibrNumber}</span>
-              <span className="text-xs text-gray-500">{formatDateShort(r.createdAt)}</span>
-            </div>
-            <div className="text-xs text-gray-600 mt-1">
-              {r.requestingBranchName ?? '—'} <ArrowRight className="w-3 h-3 inline" /> {r.fulfillingBranchName ?? '—'}
-            </div>
-            <div className="text-[11px] text-gray-400 mt-0.5">
-              Depart {formatDateShort(r.scheduledDepartureDate)}
-              {r.createdBy && ` · by ${r.createdBy}`}
-            </div>
+            <QueueEntry primary={r.ibrNumber} meta={formatDateShort(r.createdAt)}>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-gray-600 min-[1300px]:flex-nowrap">
+                <span className="break-words min-[1300px]:truncate">{r.requestingBranchName ?? '—'}</span>
+                <ArrowRight className="h-3 w-3 shrink-0 text-gray-400" />
+                <span className="break-words min-[1300px]:truncate">{r.fulfillingBranchName ?? '—'}</span>
+              </div>
+              <div className="text-[11px] text-gray-400 break-words min-[1300px]:truncate">
+                {r.scheduledDepartureDate
+                  ? `Depart ${formatDateShort(r.scheduledDepartureDate)}`
+                  : 'No departure date'}
+                {r.createdBy ? ` · by ${r.createdBy}` : ''}
+              </div>
+            </QueueEntry>
           </DashQueueLink>
         ))}
       </div>
@@ -585,18 +695,18 @@ function FinanceSnapshotCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2">
-            <DollarSign className="w-5 h-5 text-blue-600" />
-            Financial snapshot &amp; revenue trend
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex min-w-0 flex-wrap items-center gap-2">
+            <DollarSign className="w-5 h-5 text-blue-600 shrink-0" />
+            <span>Financial snapshot &amp; revenue trend</span>
           </CardTitle>
-          <DashHeaderLink to="/finance">
+          <DashHeaderLink to="/finance" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors no-underline self-start">
             Open finance <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
         </div>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 xl:grid-cols-4 gap-3 mb-4">
           <FinanceTile
             label="Outstanding"
             value={formatExecutivePeso(m.totalOutstanding)}
@@ -626,9 +736,9 @@ function FinanceSnapshotCard(props: {
             tone={m.pendingProofs > 0 ? 'warning' : 'good'}
           />
         </div>
-        <div className="h-64 min-h-0">
+        <div className="h-52 sm:h-64 min-h-0 min-w-0 overflow-hidden">
           <ResponsiveContainer width="100%" height="100%" minHeight={0}>
-            <ComposedChart data={props.revenueTrend}>
+            <ComposedChart data={props.revenueTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="execRevenue" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#2563EB" stopOpacity={0.3} />
@@ -636,13 +746,14 @@ function FinanceSnapshotCard(props: {
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-              <XAxis dataKey="label" stroke="#9CA3AF" />
+              <XAxis dataKey="label" stroke="#9CA3AF" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
               <YAxis
                 stroke="#9CA3AF"
+                tick={{ fontSize: 11 }}
                 tickFormatter={(v: number) =>
                   v >= 1_000_000 ? `₱${(v / 1_000_000).toFixed(1)}M` : v >= 1000 ? `₱${(v / 1000).toFixed(0)}K` : `₱${v}`
                 }
-                width={70}
+                width={52}
               />
               <Tooltip
                 formatter={(value: number, name: string) =>
@@ -678,9 +789,9 @@ function FinanceTile(props: {
     neutral: 'border-gray-200 bg-white text-gray-800',
   };
   return (
-    <div className={`rounded-md border p-3 ${toneClass[props.tone]}`}>
+    <div className={`rounded-md border p-3 min-w-0 ${toneClass[props.tone]}`}>
       <p className="text-[11px] uppercase tracking-wider opacity-80">{props.label}</p>
-      <p className="text-lg font-bold mt-1">{props.value}</p>
+      <p className="text-base sm:text-lg font-bold mt-1 break-words">{props.value}</p>
       {props.subtitle && <p className="text-[11px] mt-1 opacity-75">{props.subtitle}</p>}
     </div>
   );
@@ -705,17 +816,18 @@ function BranchBreakdownCard(props: { rows: ExecutiveDashboardBundle['branchBrea
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="h-72 min-h-0">
+        <div className="h-56 sm:h-72 min-h-0 min-w-0 overflow-hidden">
           <ResponsiveContainer width="100%" height="100%" minHeight={0}>
-            <BarChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+            <BarChart data={data} margin={{ top: 5, right: 8, left: 0, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-              <XAxis dataKey="name" stroke="#9CA3AF" />
+              <XAxis dataKey="name" stroke="#9CA3AF" tick={{ fontSize: 11 }} />
               <YAxis
                 stroke="#9CA3AF"
+                tick={{ fontSize: 11 }}
                 tickFormatter={(v: number) =>
                   v >= 1_000_000 ? `₱${(v / 1_000_000).toFixed(1)}M` : v >= 1000 ? `₱${(v / 1000).toFixed(0)}K` : `₱${v}`
                 }
-                width={70}
+                width={52}
               />
               <Tooltip
                 formatter={(value: number, name: string) =>
@@ -732,7 +844,37 @@ function BranchBreakdownCard(props: { rows: ExecutiveDashboardBundle['branchBrea
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <div className="overflow-x-auto mt-4">
+        <div className="md:hidden mt-4 space-y-2">
+          {props.rows.map((r) => (
+            <div key={r.branchId} className="rounded-lg border border-gray-200 p-3">
+              <div className="text-sm font-medium text-gray-900">
+                {r.branchName}
+                {r.branchCode && <span className="text-xs text-gray-400 ml-2">{r.branchCode}</span>}
+              </div>
+              <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <dt className="text-gray-400 uppercase tracking-wide">Revenue (MTD)</dt>
+                  <dd className="font-medium text-gray-900 tabular-nums">{formatExecutivePeso(r.revenueMTD)}</dd>
+                </div>
+                <div>
+                  <dt className="text-gray-400 uppercase tracking-wide">Orders</dt>
+                  <dd className="text-gray-700 tabular-nums">{r.orderCountMTD.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt className="text-gray-400 uppercase tracking-wide">Outstanding</dt>
+                  <dd className="text-gray-700 tabular-nums">{formatExecutivePeso(r.outstandingBalance)}</dd>
+                </div>
+                <div>
+                  <dt className="text-gray-400 uppercase tracking-wide">Overdue</dt>
+                  <dd className={`tabular-nums ${r.overdueBalance > 0 ? 'text-red-600 font-medium' : 'text-gray-500'}`}>
+                    {formatExecutivePeso(r.overdueBalance)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+        <div className="hidden md:block overflow-x-auto mt-4">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
@@ -775,13 +917,13 @@ function LowStockProductsCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Package className="w-4 h-4 text-orange-600" />
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <CardTitle className="flex min-w-0 flex-wrap items-center gap-2 text-base">
+            <Package className="w-4 h-4 text-orange-600 shrink-0" />
             Low-stock products
             {props.count > 0 && <Badge variant="warning">{props.count}</Badge>}
           </CardTitle>
-          <DashHeaderLink to="/warehouse">
+          <DashHeaderLink to="/warehouse" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors no-underline">
             Warehouse <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
         </div>
@@ -790,30 +932,30 @@ function LowStockProductsCard(props: {
         {props.rows.length === 0 ? (
           <p className="text-sm text-gray-500 py-4 text-center">All products are above reorder point.</p>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 max-[1175px]:sm:grid max-[1175px]:sm:grid-cols-2 max-[1175px]:sm:gap-3 max-[1175px]:sm:space-y-0">
             {props.rows.map((r) => (
               <DashQueueLink
                 key={r.variantId}
                 to={r.productId ? finishedGoodProductHref(r.productId, r.categorySlug) : '/products'}
                 title={`${r.productName} — right-click or Ctrl+click to open in new tab`}
-                className="rounded-md border border-gray-200 p-2 hover:border-orange-300 hover:bg-orange-50/30"
+                className="rounded-md border border-gray-200 p-2.5 hover:border-orange-300 hover:bg-orange-50/30"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="font-medium text-sm text-gray-900 truncate">{r.productName}</div>
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <div className="min-w-0 font-medium text-sm text-gray-900 break-words min-[1176px]:truncate">{r.productName}</div>
                   <Badge variant={r.totalStock === 0 ? 'danger' : 'warning'} className="text-[10px] shrink-0">
                     {r.totalStock === 0 ? 'Stockout' : 'Low'}
                   </Badge>
                 </div>
-                <div className="text-xs text-gray-600 mt-0.5">
+                <div className="text-xs text-gray-600 mt-0.5 break-words min-[1176px]:truncate">
                   {r.size} · SKU {r.sku}
                 </div>
-                <div className="text-xs text-gray-500 mt-1">
+                <div className="text-xs text-gray-500 mt-1 break-words">
                   Stock <span className="font-medium text-gray-900">{r.totalStock}</span> / reorder at {r.reorderPoint}
                 </div>
               </DashQueueLink>
             ))}
             {props.count > props.rows.length && (
-              <p className="text-xs text-gray-500 pt-2 border-t border-gray-100">
+              <p className="text-xs text-gray-500 pt-2 border-t border-gray-100 max-[1175px]:sm:col-span-2">
                 {props.count - props.rows.length} more product variant{props.count - props.rows.length === 1 ? '' : 's'} below reorder point
               </p>
             )}
@@ -831,13 +973,13 @@ function LowStockMaterialsCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <AlertTriangle className="w-4 h-4 text-orange-600" />
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <CardTitle className="flex min-w-0 flex-wrap items-center gap-2 text-base">
+            <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0" />
             Low-stock raw materials
             {props.count > 0 && <Badge variant="warning">{props.count}</Badge>}
           </CardTitle>
-          <DashHeaderLink to="/materials">
+          <DashHeaderLink to="/materials" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors no-underline">
             Materials <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
         </div>
@@ -846,25 +988,25 @@ function LowStockMaterialsCard(props: {
         {props.rows.length === 0 ? (
           <p className="text-sm text-gray-500 py-4 text-center">All raw materials are above reorder point.</p>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 max-[1175px]:sm:grid max-[1175px]:sm:grid-cols-2 max-[1175px]:sm:gap-3 max-[1175px]:sm:space-y-0">
             {props.rows.map((r) => (
               <DashQueueLink
                 key={r.materialId}
                 to={`/materials/${r.materialId}`}
                 title={`${r.name} — right-click or Ctrl+click to open in new tab`}
-                className="rounded-md border border-gray-200 p-2 hover:border-orange-300 hover:bg-orange-50/30"
+                className="rounded-md border border-gray-200 p-2.5 hover:border-orange-300 hover:bg-orange-50/30"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="font-medium text-sm text-gray-900 truncate">{r.name}</div>
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <div className="min-w-0 font-medium text-sm text-gray-900 break-words min-[1176px]:truncate">{r.name}</div>
                   <Badge variant={r.totalStock === 0 ? 'danger' : 'warning'} className="text-[10px] shrink-0">
                     {r.totalStock === 0 ? 'Stockout' : 'Low'}
                   </Badge>
                 </div>
-                <div className="text-xs text-gray-600 mt-0.5">
+                <div className="text-xs text-gray-600 mt-0.5 break-words min-[1176px]:truncate">
                   SKU {r.sku}
                   {r.primarySupplier && ` · ${r.primarySupplier}`}
                 </div>
-                <div className="text-xs text-gray-500 mt-1">
+                <div className="text-xs text-gray-500 mt-1 break-words">
                   Stock <span className="font-medium text-gray-900">{r.totalStock.toLocaleString()}{r.unit && ` ${r.unit}`}</span>
                   {' '}/ reorder at {r.reorderPoint.toLocaleString()}{r.unit && ` ${r.unit}`}
                   {r.daysOfCover != null && (
@@ -874,7 +1016,7 @@ function LowStockMaterialsCard(props: {
               </DashQueueLink>
             ))}
             {props.count > props.rows.length && (
-              <p className="text-xs text-gray-500 pt-2 border-t border-gray-100">
+              <p className="text-xs text-gray-500 pt-2 border-t border-gray-100 max-[1175px]:sm:col-span-2">
                 {props.count - props.rows.length} more material{props.count - props.rows.length === 1 ? '' : 's'} below reorder point
               </p>
             )}
@@ -894,18 +1036,18 @@ function LogisticsHealthCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2">
-            <Truck className="w-5 h-5 text-emerald-600" />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex min-w-0 flex-wrap items-center gap-2">
+            <Truck className="w-5 h-5 text-emerald-600 shrink-0" />
             Logistics health (MTD)
           </CardTitle>
-          <DashHeaderLink to="/logistics">
+          <DashHeaderLink to="/logistics" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors no-underline self-start">
             Logistics <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
         </div>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 xl:grid-cols-5 gap-3">
           <FinanceTile
             label="Total trips"
             value={l.totalTripsMTD.toLocaleString()}
@@ -950,9 +1092,9 @@ function TopProductsCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Package className="w-4 h-4 text-blue-600" /> Top products (MTD)
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <CardTitle className="text-base flex min-w-0 flex-wrap items-center gap-2">
+            <Package className="w-4 h-4 text-blue-600 shrink-0" /> Top products (MTD)
           </CardTitle>
           <DashHeaderLink to="/products" className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm">
             <ArrowRight className="w-4 h-4" />
@@ -998,9 +1140,9 @@ function TopCustomersCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Users className="w-4 h-4 text-blue-600" /> Top customers (YTD)
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <CardTitle className="text-base flex min-w-0 flex-wrap items-center gap-2">
+            <Users className="w-4 h-4 text-blue-600 shrink-0" /> Top customers (YTD)
           </CardTitle>
           <DashHeaderLink to="/customers" className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm">
             <ArrowRight className="w-4 h-4" />
@@ -1053,9 +1195,9 @@ function TopAgentsCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Clock className="w-4 h-4 text-blue-600" /> Top agents (MTD)
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <CardTitle className="text-base flex min-w-0 flex-wrap items-center gap-2">
+            <Clock className="w-4 h-4 text-blue-600 shrink-0" /> Top agents (MTD)
           </CardTitle>
           {agentAnalyticsPerms.pageAccess && (
           <DashHeaderLink to="/agents">

@@ -76,6 +76,19 @@ export function calendarKindChipClass(kind: WarehouseCalendarEvent['calendarKind
   }
 }
 
+export function calendarKindDotClass(kind: WarehouseCalendarEvent['calendarKind']): string {
+  switch (kind) {
+    case 'production':
+      return 'bg-green-500';
+    case 'purchase':
+      return 'bg-blue-500';
+    case 'ibr':
+      return 'bg-amber-600';
+    default:
+      return 'bg-gray-500';
+  }
+}
+
 export function calendarKindLabel(kind: WarehouseCalendarEvent['calendarKind']): string {
   switch (kind) {
     case 'production':

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAppContext } from '@/src/store/AppContext';
 import { useFinancePermissions } from '@/src/lib/permissions/financePermissions';
 import { useAgentAnalyticsPermissions } from '@/src/lib/permissions/agentAnalyticsPermissions';
@@ -76,6 +76,7 @@ import {
   formatReportsPesoExact,
   type ReportsBundle,
   type ReportsBranchTrendCompare,
+  type ReportsCustomerPeriodRow,
   type ReportsProductRow,
   type ReportsCategoryMarginRow,
   type ReportsProductVariantRow,
@@ -623,7 +624,138 @@ function useReportTableSort(defaultKey: string, defaultDir: SortDir = 'desc') {
       setSortDir('asc');
     }
   }, [sortKey]);
-  return { sortKey, sortDir, onSort };
+  return { sortKey, sortDir, onSort, setSortKey, setSortDir };
+}
+
+function ReportsCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
+function creditUseClass(pct: number | null): string {
+  if (pct == null) return 'text-gray-400';
+  if (pct >= 90) return 'text-red-700 font-medium';
+  if (pct >= 75) return 'text-amber-700 font-medium';
+  return 'text-gray-900';
+}
+
+function SalesCustomerCard({ c }: { c: ReportsCustomerPeriodRow }) {
+  const overdue = c.overdueBalance > 0;
+  const highCredit = c.creditUtilizationPct != null && c.creditUtilizationPct >= 80;
+  return (
+    <div className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm">
+      <Link
+        to={`/customers/${c.customerId}`}
+        aria-label={`Open customer ${c.customerName}`}
+        className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+      />
+      <div className="flex flex-row items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 relative z-0 pointer-events-none">
+          <div className="flex items-start gap-2 min-w-0">
+            <Building2 className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <div className="font-semibold text-gray-900 break-words">{c.customerName}</div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500">
+                {c.customerCode ? (
+                  <span className="font-mono tracking-tight">{c.customerCode}</span>
+                ) : null}
+                {c.customerCode && (c.agentName || c.branchName) ? (
+                  <span aria-hidden className="text-gray-300">·</span>
+                ) : null}
+                {c.agentName && c.agentId ? (
+                  <span className="pointer-events-auto relative z-20">
+                    <DashLink
+                      to={`/employees/${encodeURIComponent(c.agentId)}`}
+                      title={`Open agent ${c.agentName}`}
+                      stopPropagation
+                      className="text-blue-600 hover:text-blue-800 hover:underline"
+                    >
+                      {c.agentName}
+                    </DashLink>
+                  </span>
+                ) : (
+                  <span>{c.agentName ?? '—'}</span>
+                )}
+                {(c.agentName || c.customerCode) && c.branchName ? (
+                  <span aria-hidden className="text-gray-300">·</span>
+                ) : null}
+                {c.branchName ? <span>{c.branchName}</span> : null}
+              </div>
+            </div>
+          </div>
+        </div>
+        {overdue ? (
+          <Badge
+            variant={c.maxDaysOverdue > 60 ? 'danger' : c.maxDaysOverdue > 30 ? 'warning' : 'default'}
+            className="shrink-0 relative z-[1] pointer-events-none"
+          >
+            {c.maxDaysOverdue}d overdue
+          </Badge>
+        ) : highCredit ? (
+          <Badge variant="warning" className="shrink-0 relative z-[1] pointer-events-none">
+            {c.creditUtilizationPct!.toFixed(0)}% credit
+          </Badge>
+        ) : null}
+      </div>
+
+      <div className="relative z-0 pointer-events-none mt-3 grid grid-cols-2 gap-4 items-end">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Revenue</div>
+          <div className="mt-0.5 font-semibold tabular-nums text-gray-900">
+            {formatReportsPesoFull(c.revenue)}
+          </div>
+          <div className="mt-0.5 text-xs text-gray-500 tabular-nums">
+            AOV {formatReportsPesoFull(c.averageOrderValue)}
+          </div>
+        </div>
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Outstanding</div>
+          <div className={`mt-0.5 font-semibold tabular-nums ${c.outstandingBalance > 0 ? 'text-gray-900' : 'text-gray-400'}`}>
+            {c.outstandingBalance > 0 ? formatReportsPesoFull(c.outstandingBalance) : '—'}
+          </div>
+          <div
+            className={`mt-0.5 text-xs tabular-nums ${creditUseClass(c.creditUtilizationPct)}`}
+            title={
+              c.creditUtilizationPct != null
+                ? `${formatReportsPesoFull(c.creditUsed)} of ${formatReportsPesoFull(c.creditLimit)} limit`
+                : undefined
+            }
+          >
+            {c.creditUtilizationPct != null
+              ? `${c.creditUtilizationPct.toFixed(0)}% credit used`
+              : 'No credit limit'}
+          </div>
+        </div>
+      </div>
+
+      <div className="relative z-0 pointer-events-none grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-3">
+        <ReportsCardMeta label="Orders">
+          <span className="tabular-nums font-medium">{c.orderCount}</span>
+        </ReportsCardMeta>
+        <ReportsCardMeta label="Overdue">
+          {overdue ? (
+            <>
+              <span className="tabular-nums font-medium text-red-700">
+                {formatReportsPesoFull(c.overdueBalance)}
+              </span>
+              <span className="block text-xs text-red-600 font-normal">
+                {c.overdueOrderCount} late
+              </span>
+            </>
+          ) : (
+            <span className="text-gray-400">—</span>
+          )}
+        </ReportsCardMeta>
+        <ReportsCardMeta label="Oldest due">
+          <span className="tabular-nums">{c.oldestDueDate ?? '—'}</span>
+        </ReportsCardMeta>
+      </div>
+    </div>
+  );
 }
 
 const COLORS = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899'];
@@ -658,6 +790,331 @@ function agentAttainmentBarColor(pct: number): string {
   if (pct >= 100) return 'bg-emerald-500';
   if (pct >= 85) return 'bg-amber-400';
   return 'bg-red-500';
+}
+
+function agentAttainmentBadgeClass(pct: number): string {
+  if (pct >= 100) return 'bg-emerald-100 text-emerald-700';
+  if (pct >= 85) return 'bg-amber-100 text-amber-800';
+  return 'bg-red-100 text-red-700';
+}
+
+function ReportsAgentPerfCard({
+  a,
+  showBranch,
+}: {
+  a: AgentLeaderboardRow;
+  showBranch: boolean;
+}) {
+  return (
+    <div className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm">
+      <Link
+        to={employeeProfilePathFromAgent(a.employeePublicId, a.agentId)}
+        aria-label={`Open agent ${a.agentName}`}
+        className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+      />
+      <div className="flex flex-row items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 relative z-0 pointer-events-none">
+          <div className="flex items-start gap-2 min-w-0">
+            <AgentColorSwatch agentId={a.agentId} title={a.agentName} />
+            <div className="min-w-0">
+              <div className="font-semibold text-gray-900 break-words">{a.agentName}</div>
+              {showBranch ? (
+                <div className="mt-0.5 text-xs text-gray-500 truncate">{a.branchName ?? '—'}</div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        <span
+          className={`shrink-0 relative z-[1] pointer-events-none text-xs font-semibold px-2 py-0.5 rounded ${agentAttainmentBadgeClass(a.attainmentPct)}`}
+        >
+          {a.attainmentPct.toFixed(0)}%
+        </span>
+      </div>
+
+      <div className="relative z-0 pointer-events-none mt-3 grid grid-cols-2 gap-4 items-end">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Sales</div>
+          <div className="mt-0.5 font-semibold tabular-nums" style={{ color: agentChartColor(a.agentId) }}>
+            {formatReportsPeso(a.revenue)}
+          </div>
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center justify-between mb-1 text-xs text-gray-500">
+            <span>Target</span>
+            <span className="tabular-nums">
+              {a.effectiveTarget > 0 ? formatReportsPeso(a.effectiveTarget) : '—'}
+            </span>
+          </div>
+          <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+            <div
+              className={`h-1.5 rounded-full ${agentAttainmentBarColor(a.attainmentPct)}`}
+              style={{ width: `${Math.min(100, Math.max(2, a.attainmentPct))}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="relative z-0 pointer-events-none grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-3">
+        <ReportsCardMeta label="Orders">
+          <span className="tabular-nums font-medium">{a.orderCount}</span>
+        </ReportsCardMeta>
+        <ReportsCardMeta label="Customers">
+          <span className="tabular-nums font-medium">{a.distinctCustomers}</span>
+        </ReportsCardMeta>
+        <ReportsCardMeta label="Commission">
+          <span className="tabular-nums font-medium text-emerald-600">
+            {formatReportsPesoExact(a.commissionEarned)}
+          </span>
+          <span
+            className={`block text-xs font-normal ${
+              a.avgDiscountPercent >= 15 ? 'text-amber-700' : 'text-gray-500'
+            }`}
+            title="Average line discount % on orders in period"
+          >
+            {a.avgDiscountPercent > 0 ? `${a.avgDiscountPercent.toFixed(1)}% disc` : 'No discount'}
+          </span>
+        </ReportsCardMeta>
+      </div>
+    </div>
+  );
+}
+
+function ReportsChartSelectCheckbox(props: {
+  checked: boolean;
+  disabled?: boolean;
+  title: string;
+  ariaLabel: string;
+  onChange: () => void;
+}) {
+  return (
+    <input
+      type="checkbox"
+      className="relative z-20 shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-40"
+      checked={props.checked}
+      disabled={props.disabled}
+      title={props.title}
+      aria-label={props.ariaLabel}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        e.stopPropagation();
+        props.onChange();
+      }}
+    />
+  );
+}
+
+function ReportsCategoryMetricCard(props: {
+  c: ReportsCategoryMarginRow;
+  chartVisible: boolean;
+  onlyOneVisible: boolean;
+  onToggleChart: () => void;
+}) {
+  const { c, chartVisible, onlyOneVisible, onToggleChart } = props;
+  return (
+    <div
+      className={`relative rounded-xl border p-4 transition-all hover:border-red-300 hover:shadow-sm ${
+        chartVisible ? 'border-gray-200 bg-white' : 'border-gray-200 bg-white opacity-50'
+      }`}
+    >
+      <Link
+        to={productCategoryHref(c.categorySlug, c.categoryName)}
+        aria-label={`Open category ${c.categoryName}`}
+        className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+      />
+      <div className="flex flex-row items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 relative z-0 pointer-events-none">
+          <div className="flex items-start gap-2 min-w-0">
+            <span
+              className="inline-block w-2.5 h-2.5 rounded-full shrink-0 mt-1.5"
+              style={{ backgroundColor: agentChartColor(c.categoryName) }}
+              aria-hidden
+            />
+            <div className="font-semibold text-gray-900 break-words">{c.categoryName}</div>
+          </div>
+        </div>
+        <ReportsChartSelectCheckbox
+          checked={chartVisible}
+          disabled={chartVisible && onlyOneVisible}
+          title={
+            chartVisible && onlyOneVisible
+              ? 'At least one category must stay visible'
+              : chartVisible
+                ? 'Hide from charts'
+                : 'Show in charts'
+          }
+          ariaLabel={`${chartVisible ? 'Hide' : 'Show'} ${c.categoryName} in charts`}
+          onChange={onToggleChart}
+        />
+      </div>
+      <div className="relative z-0 pointer-events-none mt-3 grid grid-cols-2 gap-4 items-end">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Revenue</div>
+          <div className="mt-0.5 font-semibold tabular-nums text-blue-600">
+            {formatReportsPesoFull(c.revenue)}
+          </div>
+        </div>
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Margin</div>
+          <div className="mt-0.5 font-semibold tabular-nums text-gray-900">{c.marginPct.toFixed(1)}%</div>
+        </div>
+      </div>
+      <div className="relative z-0 pointer-events-none grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-2">
+        <ReportsCardMeta label="Units">
+          <span className="tabular-nums font-medium">{c.unitsSold.toLocaleString()}</span>
+        </ReportsCardMeta>
+        <ReportsCardMeta label="Profit">
+          <span className="tabular-nums font-medium">{formatReportsPesoFull(c.profit)}</span>
+        </ReportsCardMeta>
+      </div>
+    </div>
+  );
+}
+
+function ReportsProductSalesCard(props: {
+  p: ReportsProductRow;
+  selected: boolean;
+  atMax: boolean;
+  onToggle: () => void;
+}) {
+  const { p, selected, atMax, onToggle } = props;
+  const href = p.productId ? finishedGoodProductHref(p.productId, p.categorySlug) : null;
+  return (
+    <div
+      className={`relative rounded-xl border p-4 transition-all hover:border-red-300 hover:shadow-sm ${
+        selected ? 'border-blue-200 bg-blue-50/40' : 'border-gray-200 bg-white'
+      }`}
+    >
+      {href ? (
+        <Link
+          to={href}
+          aria-label={`Open product ${p.productName}`}
+          className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+        />
+      ) : null}
+      <div className="flex flex-row items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 relative z-0 pointer-events-none">
+          <div className="flex items-start gap-2 min-w-0">
+            <span
+              className="inline-block w-2.5 h-2.5 rounded-full shrink-0 mt-1.5"
+              style={{ backgroundColor: agentChartColor(p.productId ?? p.productName) }}
+              aria-hidden
+            />
+            <div className="min-w-0">
+              <div className="font-semibold text-gray-900 break-words">{p.productName}</div>
+              <div className="mt-0.5 text-xs">
+                <span className="pointer-events-auto relative z-20">
+                  <DashLink
+                    to={productCategoryHref(p.categorySlug, p.categoryName)}
+                    stopPropagation
+                    className="text-blue-600 hover:text-blue-800 hover:underline"
+                  >
+                    {p.categoryName}
+                  </DashLink>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ReportsChartSelectCheckbox
+          checked={selected}
+          disabled={!p.productId || atMax}
+          title={
+            !p.productId
+              ? 'No product link available'
+              : atMax
+                ? 'Maximum 6 products selected'
+                : 'Select for charts and top customers'
+          }
+          ariaLabel={`Select ${p.productName} for charts`}
+          onChange={onToggle}
+        />
+      </div>
+      <div className="relative z-0 pointer-events-none mt-3 grid grid-cols-2 gap-4 items-end">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Revenue</div>
+          <div className="mt-0.5 font-semibold tabular-nums text-blue-600">
+            {formatReportsPesoFull(p.revenue)}
+          </div>
+        </div>
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Margin</div>
+          <div className="mt-0.5 font-semibold tabular-nums text-gray-900">{p.marginPct.toFixed(1)}%</div>
+        </div>
+      </div>
+      <div className="relative z-0 pointer-events-none grid gap-3 pt-3 mt-3 border-t border-gray-100 grid-cols-3">
+        <ReportsCardMeta label="Units">
+          <span className="tabular-nums font-medium">{p.unitsSold.toLocaleString()}</span>
+        </ReportsCardMeta>
+        <ReportsCardMeta label="Orders">
+          <span className="tabular-nums font-medium">{p.orderCount}</span>
+        </ReportsCardMeta>
+        <ReportsCardMeta label="Profit">
+          <span className="tabular-nums font-medium">{formatReportsPesoFull(p.profit)}</span>
+        </ReportsCardMeta>
+      </div>
+    </div>
+  );
+}
+
+function ReportsConsumptionByProductCard(props: {
+  r: ReportsRawMaterialConsumptionByProductRow;
+  materialColor?: string;
+}) {
+  const { r, materialColor } = props;
+  const href = r.productId ? finishedGoodProductHref(r.productId) : null;
+  return (
+    <div className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm">
+      {href ? (
+        <Link
+          to={href}
+          aria-label={`Open product ${r.productName}`}
+          className="absolute inset-0 z-10 block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+        />
+      ) : null}
+      <div className="flex flex-row items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 relative z-0 pointer-events-none">
+          <div className={`font-semibold break-words ${r.productId ? 'text-gray-900' : 'text-gray-500 italic'}`}>
+            {r.productName}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500 min-w-0">
+            <span
+              className="inline-block w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: materialColor }}
+              aria-hidden
+            />
+            <span className="pointer-events-auto relative z-20 truncate">
+              <DashLink
+                to={`/materials/${r.materialId}`}
+                stopPropagation
+                className="text-blue-600 hover:text-blue-800 hover:underline"
+              >
+                {r.materialName}
+              </DashLink>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="relative z-0 pointer-events-none mt-3 grid grid-cols-2 gap-4 items-end">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Cost</div>
+          <div className="mt-0.5 font-semibold tabular-nums text-blue-700">
+            {formatReportsPesoFull(r.cost)}
+          </div>
+        </div>
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Qty</div>
+          <div className="mt-0.5 font-semibold tabular-nums text-gray-900">
+            {formatMaterialQty(r.qty, r.unit)}
+          </div>
+        </div>
+      </div>
+      <div className="relative z-0 pointer-events-none pt-3 mt-3 border-t border-gray-100">
+        <ReportsCardMeta label="Events">
+          <span className="tabular-nums font-medium">{r.eventCount}</span>
+        </ReportsCardMeta>
+      </div>
+    </div>
+  );
 }
 
 function paymentBehaviorBadge(
@@ -1685,18 +2142,7 @@ export function ReportsPage(): React.ReactElement {
 
       {/* Tabs */}
       <div className="rounded-xl border border-gray-200 bg-gray-50/80 p-1">
-        <div className="sm:hidden">
-          <select
-            value={viewMode}
-            onChange={(e) => setViewMode(e.target.value as ViewMode)}
-            className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm bg-white"
-          >
-            {reportTabs.map((tab) => (
-              <option key={tab.id} value={tab.id}>{tab.label}</option>
-            ))}
-          </select>
-        </div>
-        <nav className="hidden sm:flex flex-wrap gap-1">
+        <nav className="flex flex-wrap gap-1">
           {reportTabs.map((tab) => (
             <button
               key={tab.id}
@@ -1718,8 +2164,8 @@ export function ReportsPage(): React.ReactElement {
       {/* OVERVIEW */}
       {viewMode === 'overview' && (
         <div className="space-y-6">
-          {/* Period KPIs — 2 rows × 4 */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Period KPIs — 3 cols; 2 cols ≤900px; 1 col ≤450px */}
+          <div className="grid grid-cols-3 max-[900px]:grid-cols-2 max-[450px]:grid-cols-1 gap-3">
             <StatKpiCard
               label="Revenue"
               value={formatReportsPeso(summary.totalRevenue)}
@@ -1948,7 +2394,7 @@ export function ReportsPage(): React.ReactElement {
       {/* SALES */}
       {viewMode === 'sales' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 max-[900px]:grid-cols-2 max-[450px]:grid-cols-1 gap-3">
             <StatKpiCard
               label="Period revenue"
               value={formatReportsPeso(summary.totalRevenue)}
@@ -2204,178 +2650,114 @@ export function ReportsPage(): React.ReactElement {
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="space-y-4">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <CardTitle>Customers ({periodLabel})</CardTitle>
                   <p className="text-xs text-gray-500 mt-1">
-                    Period sales with live receivables · sort by any column to find overdue or top AR
+                    {salesCustomersRaw.length === 0
+                      ? 'Period sales with live receivables'
+                      : `${sortedSalesCustomers.length} of ${salesCustomersRaw.length} customers · period sales with live receivables`}
                   </p>
                 </div>
                 {financePerms.pageAccess && (
-                <Button variant="outline" size="sm" onClick={() => navigate('/finance')}>
+                <Button variant="outline" size="sm" onClick={() => navigate('/finance')} className="shrink-0">
                   Open finance
                 </Button>
                 )}
               </div>
+              {salesCustomersRaw.length > 0 ? (
+                <div className="flex flex-col gap-3">
+                  <div className="relative min-w-0 w-full">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Search customer, code, or agent…"
+                      value={salesCustSearch}
+                      onChange={(e) => setSalesCustSearch(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                      <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                      <select
+                        aria-label="Sort customers by"
+                        value={salesCustSort.sortKey}
+                        onChange={(e) => salesCustSort.setSortKey(e.target.value)}
+                        className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="revenue">Revenue</option>
+                        <option value="customer">Customer</option>
+                        <option value="agent">Agent</option>
+                        <option value="branch">Branch</option>
+                        <option value="orderCount">Orders</option>
+                        <option value="averageOrderValue">AOV</option>
+                        <option value="outstandingBalance">Outstanding</option>
+                        <option value="creditUtilizationPct">Credit use</option>
+                        <option value="overdueBalance">Overdue</option>
+                        <option value="maxDaysOverdue">Days overdue</option>
+                        <option value="overdueOrderCount">Late orders</option>
+                        <option value="oldestDueDate">Oldest due</option>
+                      </select>
+                    </div>
+                    <select
+                      aria-label="Sort direction"
+                      value={salesCustSort.sortDir}
+                      onChange={(e) => salesCustSort.setSortDir(e.target.value as SortDir)}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="desc">Descending</option>
+                      <option value="asc">Ascending</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <select
+                      aria-label="Filter by agent"
+                      value={salesCustAgentFilter}
+                      onChange={(e) => setSalesCustAgentFilter(e.target.value)}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">All agents</option>
+                      {salesAgentOptions.map((a) => (
+                        <option key={a} value={a}>{a}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Filter by receivables"
+                      value={salesCustArFilter}
+                      onChange={(e) => setSalesCustArFilter(e.target.value)}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">All customers</option>
+                      <option value="with_ar">With outstanding</option>
+                      <option value="no_ar">No outstanding</option>
+                      <option value="overdue">Overdue only</option>
+                      <option value="not_overdue">Not overdue</option>
+                      <option value="high_credit">High credit use (80%+)</option>
+                    </select>
+                  </div>
+                </div>
+              ) : null}
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent>
               {salesCustomersRaw.length === 0 ? (
-                <p className="text-sm text-gray-500 py-6 text-center px-6">No customer orders in this period.</p>
+                <p className="text-sm text-gray-500 py-6 text-center">No customer orders in this period.</p>
+              ) : sortedSalesCustomers.length === 0 ? (
+                <p className="text-sm text-gray-500 py-6 text-center">No customers match your search or filters.</p>
               ) : (
                 <>
-                  <div className="px-6 pt-2">
-                    <ReportsTableToolbar
-                      search={salesCustSearch}
-                      onSearchChange={setSalesCustSearch}
-                      placeholder="Search customer, code, or agent…"
-                      resultLabel={`${sortedSalesCustomers.length} of ${salesCustomersRaw.length} customers`}
-                    >
-                      <ReportsFilterSelect
-                        label="Filter by agent"
-                        value={salesCustAgentFilter}
-                        onChange={setSalesCustAgentFilter}
-                        options={[
-                          { value: '', label: 'All agents' },
-                          ...salesAgentOptions.map((a) => ({ value: a, label: a })),
-                        ]}
-                      />
-                      <ReportsFilterSelect
-                        label="Filter by receivables"
-                        value={salesCustArFilter}
-                        onChange={setSalesCustArFilter}
-                        options={[
-                          { value: '', label: 'All customers' },
-                          { value: 'with_ar', label: 'With outstanding' },
-                          { value: 'no_ar', label: 'No outstanding' },
-                          { value: 'overdue', label: 'Overdue only' },
-                          { value: 'not_overdue', label: 'Not overdue' },
-                          { value: 'high_credit', label: 'High credit use (80%+)' },
-                        ]}
-                      />
-                    </ReportsTableToolbar>
+                  <div className="grid grid-cols-2 max-[900px]:grid-cols-1 min-[1400px]:grid-cols-3 gap-3">
+                    {pagedSalesCustomers.map((c) => (
+                      <SalesCustomerCard key={c.customerId} c={c} />
+                    ))}
                   </div>
-                  {sortedSalesCustomers.length === 0 ? (
-                    <p className="text-sm text-gray-500 py-6 text-center px-6">No customers match your search or filters.</p>
-                  ) : (
-                    <>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                          <thead className="bg-gray-50 text-xs text-gray-500 uppercase border-y border-gray-200">
-                            <tr>
-                              <ReportsSortTh col="customer" label="Customer" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} />
-                              <ReportsSortTh col="agent" label="Agent" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} className="hidden md:table-cell" />
-                              <ReportsSortTh col="branch" label="Branch" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} className="hidden lg:table-cell" />
-                              <ReportsSortTh col="orderCount" label="Orders" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} align="right" />
-                              <ReportsSortTh col="revenue" label="Revenue" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} align="right" />
-                              <ReportsSortTh col="averageOrderValue" label="AOV" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} align="right" className="hidden sm:table-cell" />
-                              <ReportsSortTh col="outstandingBalance" label="Outstanding" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} align="right" />
-                              <ReportsSortTh col="creditUtilizationPct" label="Credit use" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} align="right" className="hidden md:table-cell" />
-                              <ReportsSortTh col="overdueBalance" label="Overdue" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} align="right" />
-                              <ReportsSortTh col="maxDaysOverdue" label="Days" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} align="center" className="hidden sm:table-cell" />
-                              <ReportsSortTh col="overdueOrderCount" label="Late orders" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} align="right" className="hidden lg:table-cell" />
-                              <ReportsSortTh col="oldestDueDate" label="Oldest due" sortKey={salesCustSort.sortKey} sortDir={salesCustSort.sortDir} onSort={salesCustSort.onSort} className="hidden xl:table-cell" />
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-gray-100">
-                            {pagedSalesCustomers.map((c) => (
-                              <tr key={c.customerId} className="hover:bg-gray-50/80">
-                                <td className="py-2.5 px-3">
-                                  <DashLink
-                                    to={`/customers/${c.customerId}`}
-                                    title={`Open customer ${c.customerName}`}
-                                  >
-                                    {c.customerName}
-                                  </DashLink>
-                                  {c.customerCode ? (
-                                    <DashLink
-                                      to={`/customers/${c.customerId}`}
-                                      className="block text-xs text-blue-600 hover:text-blue-800 hover:underline font-mono mt-0.5"
-                                      title={`Open customer ${c.customerCode}`}
-                                    >
-                                      {c.customerCode}
-                                    </DashLink>
-                                  ) : null}
-                                </td>
-                                <td className="py-2.5 px-3 hidden md:table-cell">
-                                  {c.agentName ? (
-                                    c.agentId ? (
-                                      <DashLink
-                                        to={`/employees/${encodeURIComponent(c.agentId)}`}
-                                        title={`Open agent ${c.agentName}`}
-                                      >
-                                        {c.agentName}
-                                      </DashLink>
-                                    ) : (
-                                      <span className="text-gray-600">{c.agentName}</span>
-                                    )
-                                  ) : (
-                                    <span className="text-gray-400">—</span>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 text-gray-600 hidden lg:table-cell">{c.branchName ?? '—'}</td>
-                                <td className="py-2.5 px-3 text-right tabular-nums">{c.orderCount}</td>
-                                <td className="py-2.5 px-3 text-right tabular-nums">{formatReportsPesoFull(c.revenue)}</td>
-                                <td className="py-2.5 px-3 text-right tabular-nums hidden sm:table-cell">
-                                  {formatReportsPesoFull(c.averageOrderValue)}
-                                </td>
-                                <td className="py-2.5 px-3 text-right tabular-nums">
-                                  {c.outstandingBalance > 0 ? (
-                                    <span className="font-medium">{formatReportsPesoFull(c.outstandingBalance)}</span>
-                                  ) : (
-                                    <span className="text-gray-400">—</span>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 text-right tabular-nums hidden md:table-cell">
-                                  {c.creditUtilizationPct != null ? (
-                                    <span
-                                      className={
-                                        c.creditUtilizationPct >= 90
-                                          ? 'text-red-700 font-medium'
-                                          : c.creditUtilizationPct >= 75
-                                            ? 'text-amber-700 font-medium'
-                                            : 'text-gray-900'
-                                      }
-                                      title={`${formatReportsPesoFull(c.creditUsed)} of ${formatReportsPesoFull(c.creditLimit)} limit`}
-                                    >
-                                      {c.creditUtilizationPct.toFixed(0)}%
-                                    </span>
-                                  ) : (
-                                    <span className="text-gray-400">—</span>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 text-right tabular-nums">
-                                  {c.overdueBalance > 0 ? (
-                                    <span className="text-red-700 font-medium">{formatReportsPesoFull(c.overdueBalance)}</span>
-                                  ) : (
-                                    <span className="text-gray-400">—</span>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 text-center hidden sm:table-cell">
-                                  {c.maxDaysOverdue > 0 ? (
-                                    <Badge variant={c.maxDaysOverdue > 60 ? 'danger' : c.maxDaysOverdue > 30 ? 'warning' : 'default'}>
-                                      {c.maxDaysOverdue}d
-                                    </Badge>
-                                  ) : (
-                                    <span className="text-gray-400">—</span>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 text-right text-gray-600 hidden lg:table-cell tabular-nums">
-                                  {c.overdueOrderCount > 0 ? c.overdueOrderCount : '—'}
-                                </td>
-                                <td className="py-2.5 px-3 text-gray-600 hidden xl:table-cell">{c.oldestDueDate ?? '—'}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                      <TablePagination
-                        page={salesCustPage}
-                        total={sortedSalesCustomers.length}
-                        onPageChange={setSalesCustPage}
-                      />
-                    </>
-                  )}
+                  <TablePagination
+                    page={salesCustPage}
+                    total={sortedSalesCustomers.length}
+                    onPageChange={setSalesCustPage}
+                    className="mt-4 px-0 pb-0 bg-transparent"
+                  />
                 </>
               )}
             </CardContent>
@@ -2431,7 +2813,7 @@ export function ReportsPage(): React.ReactElement {
             </div>
           )}
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 max-[900px]:grid-cols-2 max-[450px]:grid-cols-1 gap-3">
             <StatKpiCard
               label="Top performer"
               value={topAgentByRevenue?.agentName ?? '—'}
@@ -2555,122 +2937,72 @@ export function ReportsPage(): React.ReactElement {
           )}
 
           <Card>
-            <CardHeader>
+            <CardHeader className="space-y-4">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <CardTitle>Detailed agent performance metrics</CardTitle>
-                  <p className="text-xs text-gray-500 mt-1">{agentsScopeLabel} · {periodLabel}</p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {agentsDisplay.agents.length === 0
+                      ? `${agentsScopeLabel} · ${periodLabel}`
+                      : `${sortedAgentsForTable.length} agent${sortedAgentsForTable.length === 1 ? '' : 's'} · ${agentsScopeLabel} · ${periodLabel}`}
+                  </p>
                 </div>
                 {agentAnalyticsPerms.pageAccess && (
-                <Button variant="outline" size="sm" onClick={() => navigate('/agents')}>
+                <Button variant="outline" size="sm" onClick={() => navigate('/agents')} className="shrink-0">
                   Full analytics
                 </Button>
                 )}
               </div>
+              {agentsDisplay.agents.length > 0 ? (
+                <div className="flex flex-nowrap items-center gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    <select
+                      aria-label="Sort agents by"
+                      value={agentsPerfSort.sortKey}
+                      onChange={(e) => agentsPerfSort.setSortKey(e.target.value)}
+                      className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="revenue">Sales</option>
+                      <option value="agent">Agent</option>
+                      {showAgentBranchCol ? <option value="branch">Branch</option> : null}
+                      <option value="effectiveTarget">Target</option>
+                      <option value="attainmentPct">Achievement</option>
+                      <option value="orderCount">Orders</option>
+                      <option value="distinctCustomers">Customers</option>
+                      <option value="avgDiscountPercent">Avg discount</option>
+                      <option value="commissionEarned">Commission</option>
+                    </select>
+                  </div>
+                  <select
+                    aria-label="Sort direction"
+                    value={agentsPerfSort.sortDir}
+                    onChange={(e) => agentsPerfSort.setSortDir(e.target.value as SortDir)}
+                    className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="desc">Descending</option>
+                    <option value="asc">Ascending</option>
+                  </select>
+                </div>
+              ) : null}
             </CardHeader>
             <CardContent>
               {agentsDisplay.agents.length === 0 ? (
                 <p className="text-sm text-gray-500 py-6 text-center">No agent activity in this period.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 text-xs text-gray-500 uppercase border-y border-gray-200">
-                      <tr>
-                        <ReportsSortTh col="agent" label="Agent" sortKey={agentsPerfSort.sortKey} sortDir={agentsPerfSort.sortDir} onSort={agentsPerfSort.onSort} />
-                        {showAgentBranchCol ? (
-                          <ReportsSortTh col="branch" label="Branch" sortKey={agentsPerfSort.sortKey} sortDir={agentsPerfSort.sortDir} onSort={agentsPerfSort.onSort} className="hidden sm:table-cell" />
-                        ) : null}
-                        <ReportsSortTh col="revenue" label="Sales" sortKey={agentsPerfSort.sortKey} sortDir={agentsPerfSort.sortDir} onSort={agentsPerfSort.onSort} align="right" />
-                        <ReportsSortTh col="effectiveTarget" label="Target" sortKey={agentsPerfSort.sortKey} sortDir={agentsPerfSort.sortDir} onSort={agentsPerfSort.onSort} align="right" className="hidden sm:table-cell" />
-                        <ReportsSortTh col="attainmentPct" label="Achievement" sortKey={agentsPerfSort.sortKey} sortDir={agentsPerfSort.sortDir} onSort={agentsPerfSort.onSort} align="left" className="min-w-[140px]" />
-                        <ReportsSortTh col="orderCount" label="Orders" sortKey={agentsPerfSort.sortKey} sortDir={agentsPerfSort.sortDir} onSort={agentsPerfSort.onSort} align="right" />
-                        <ReportsSortTh col="distinctCustomers" label="Customers" sortKey={agentsPerfSort.sortKey} sortDir={agentsPerfSort.sortDir} onSort={agentsPerfSort.onSort} align="right" className="hidden md:table-cell" />
-                        <ReportsSortTh col="avgDiscountPercent" label="Avg discount" sortKey={agentsPerfSort.sortKey} sortDir={agentsPerfSort.sortDir} onSort={agentsPerfSort.onSort} align="right" className="hidden md:table-cell" />
-                        <ReportsSortTh col="commissionEarned" label="Commission" sortKey={agentsPerfSort.sortKey} sortDir={agentsPerfSort.sortDir} onSort={agentsPerfSort.onSort} align="right" className="hidden lg:table-cell" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {pagedAgentsForTable.map((a) => (
-                            <tr key={a.agentId} className="hover:bg-gray-50/80">
-                              <td className="py-2.5 px-3">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <AgentColorSwatch agentId={a.agentId} title={a.agentName} />
-                                  <DashLink
-                                    to={employeeProfilePathFromAgent(a.employeePublicId, a.agentId)}
-                                    title={`Open agent ${a.agentName}`}
-                                    className={`${DASH_LINK_CLASS} truncate block font-medium`}
-                                  >
-                                    {a.agentName}
-                                  </DashLink>
-                                </div>
-                              </td>
-                              {showAgentBranchCol ? (
-                                <td className="py-2.5 px-3 text-gray-600 hidden sm:table-cell">
-                                  {a.branchName ?? '—'}
-                                </td>
-                              ) : null}
-                              <td className="py-2.5 px-3 text-right tabular-nums font-semibold" style={{ color: agentChartColor(a.agentId) }}>
-                                {formatReportsPeso(a.revenue)}
-                              </td>
-                              <td className="py-2.5 px-3 text-right tabular-nums text-gray-700 hidden sm:table-cell">
-                                {a.effectiveTarget > 0 ? formatReportsPeso(a.effectiveTarget) : '—'}
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <div className="flex items-center justify-between gap-2 mb-1">
-                                  <span
-                                    className={`text-xs font-semibold tabular-nums ${
-                                      a.attainmentPct >= 100
-                                        ? 'text-emerald-700'
-                                        : a.attainmentPct >= 85
-                                          ? 'text-amber-700'
-                                          : 'text-red-700'
-                                    }`}
-                                  >
-                                    {a.attainmentPct.toFixed(0)}%
-                                  </span>
-                                </div>
-                                <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                                  <div
-                                    className={`h-1.5 rounded-full ${agentAttainmentBarColor(a.attainmentPct)}`}
-                                    style={{ width: `${Math.min(100, Math.max(2, a.attainmentPct))}%` }}
-                                  />
-                                </div>
-                              </td>
-                              <td className="py-2.5 px-3 text-right tabular-nums text-gray-900">
-                                {a.orderCount}
-                              </td>
-                              <td className="py-2.5 px-3 text-right tabular-nums text-gray-900 hidden md:table-cell">
-                                {a.distinctCustomers}
-                              </td>
-                              <td className="py-2.5 px-3 text-right tabular-nums hidden md:table-cell">
-                                {a.avgDiscountPercent > 0 ? (
-                                  <span
-                                    className={
-                                      a.avgDiscountPercent >= 15
-                                        ? 'text-amber-700 font-medium'
-                                        : 'text-gray-900'
-                                    }
-                                    title="Average line discount % on orders in period"
-                                  >
-                                    {a.avgDiscountPercent.toFixed(1)}%
-                                  </span>
-                                ) : (
-                                  <span className="text-gray-400">—</span>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-3 text-right tabular-nums font-medium text-emerald-600 hidden lg:table-cell">
-                                {formatReportsPesoExact(a.commissionEarned)}
-                              </td>
-                            </tr>
-                          ))}
-                    </tbody>
-                  </table>
+                <>
+                  <div className="grid grid-cols-2 max-[900px]:grid-cols-1 min-[1400px]:grid-cols-3 gap-3">
+                    {pagedAgentsForTable.map((a) => (
+                      <ReportsAgentPerfCard key={a.agentId} a={a} showBranch={showAgentBranchCol} />
+                    ))}
+                  </div>
                   <TablePagination
                     page={agentsPerfPageSafe}
                     total={sortedAgentsForTable.length}
                     onPageChange={setAgentsPerfPage}
+                    className="mt-4 px-0 pb-0 bg-transparent"
                   />
-                </div>
+                </>
               )}
             </CardContent>
           </Card>
@@ -2737,7 +3069,7 @@ export function ReportsPage(): React.ReactElement {
                 ) : null}
               </ReportsTableToolbar>
               <p className="text-xs text-gray-500 -mt-2">
-                Select products in the table to see variant breakdown, top customers, and focused charts (up to 6).
+                Select products to see variant breakdown, top customers, and focused charts (up to 6).
               </p>
             </CardContent>
           </Card>
@@ -2830,90 +3162,64 @@ export function ReportsPage(): React.ReactElement {
                 </div>
 
                 <div>
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
-                    <h3 className="text-sm font-semibold text-gray-800">Detailed metrics</h3>
-                    {visibleCategoryNames.length < categoryMarginSource.length ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          setVisibleCategoryNames(
-                            categoryMarginSource.map((c) => c.categoryName),
-                          )
-                        }
+                  <div className="flex flex-col gap-3 mb-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-gray-800">Detailed metrics</h3>
+                      {visibleCategoryNames.length < categoryMarginSource.length ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setVisibleCategoryNames(
+                              categoryMarginSource.map((c) => c.categoryName),
+                            )
+                          }
+                        >
+                          Show all in charts
+                        </Button>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-nowrap items-center gap-2">
+                      <div className="relative min-w-0 flex-1">
+                        <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                        <select
+                          aria-label="Sort categories by"
+                          value={productCategorySort.sortKey}
+                          onChange={(e) => productCategorySort.setSortKey(e.target.value)}
+                          className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="revenue">Revenue</option>
+                          <option value="category">Category</option>
+                          <option value="unitsSold">Units</option>
+                          <option value="profit">Profit</option>
+                          <option value="marginPct">Margin</option>
+                        </select>
+                      </div>
+                      <select
+                        aria-label="Sort direction"
+                        value={productCategorySort.sortDir}
+                        onChange={(e) => productCategorySort.setSortDir(e.target.value as SortDir)}
+                        className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                       >
-                        Show all in charts
-                      </Button>
-                    ) : null}
+                        <option value="desc">Descending</option>
+                        <option value="asc">Ascending</option>
+                      </select>
+                    </div>
                   </div>
-                  <div className="overflow-x-auto rounded-lg border border-gray-200">
-                    <table className="w-full text-sm">
-                      <thead className="bg-gray-50 text-xs text-gray-500 uppercase border-b border-gray-200">
-                        <tr>
-                          <th className="py-2.5 px-2 w-10 text-center" aria-label="Show in charts">
-                            <span className="sr-only">Chart</span>
-                          </th>
-                          <ReportsSortTh col="category" label="Category" sortKey={productCategorySort.sortKey} sortDir={productCategorySort.sortDir} onSort={productCategorySort.onSort} />
-                          <ReportsSortTh col="unitsSold" label="Units" sortKey={productCategorySort.sortKey} sortDir={productCategorySort.sortDir} onSort={productCategorySort.onSort} align="right" />
-                          <ReportsSortTh col="revenue" label="Revenue" sortKey={productCategorySort.sortKey} sortDir={productCategorySort.sortDir} onSort={productCategorySort.onSort} align="right" />
-                          <ReportsSortTh col="profit" label="Profit" sortKey={productCategorySort.sortKey} sortDir={productCategorySort.sortDir} onSort={productCategorySort.onSort} align="right" className="hidden sm:table-cell" />
-                          <ReportsSortTh col="marginPct" label="Margin" sortKey={productCategorySort.sortKey} sortDir={productCategorySort.sortDir} onSort={productCategorySort.onSort} align="right" />
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {categoryRowsForSection.map((c) => {
-                          const chartVisible = visibleCategoryNames.includes(c.categoryName);
-                          const onlyOneVisible = visibleCategoryNames.length <= 1;
-                          return (
-                          <tr
-                            key={c.categoryName}
-                            className={chartVisible ? 'hover:bg-gray-50/80' : 'opacity-50 hover:bg-gray-50/60'}
-                          >
-                            <td className="py-2.5 px-2 text-center">
-                              <input
-                                type="checkbox"
-                                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-40"
-                                checked={chartVisible}
-                                disabled={chartVisible && onlyOneVisible}
-                                title={
-                                  chartVisible && onlyOneVisible
-                                    ? 'At least one category must stay visible'
-                                    : chartVisible
-                                      ? 'Hide from charts'
-                                      : 'Show in charts'
-                                }
-                                onChange={() => toggleCategoryVisible(c.categoryName)}
-                                aria-label={`${chartVisible ? 'Hide' : 'Show'} ${c.categoryName} in charts`}
-                              />
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span
-                                  className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-                                  style={{ backgroundColor: agentChartColor(c.categoryName) }}
-                                  aria-hidden
-                                />
-                                <DashLink
-                                  to={productCategoryHref(c.categorySlug, c.categoryName)}
-                                  className={`${DASH_LINK_CLASS} font-medium truncate`}
-                                >
-                                  {c.categoryName}
-                                </DashLink>
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3 text-right tabular-nums">{c.unitsSold.toLocaleString()}</td>
-                            <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-blue-600">
-                              {formatReportsPesoFull(c.revenue)}
-                            </td>
-                            <td className="py-2.5 px-3 text-right tabular-nums hidden sm:table-cell">
-                              {formatReportsPesoFull(c.profit)}
-                            </td>
-                            <td className="py-2.5 px-3 text-right tabular-nums">{c.marginPct.toFixed(1)}%</td>
-                          </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                  <div className="grid grid-cols-2 max-[900px]:grid-cols-1 min-[1400px]:grid-cols-3 gap-3">
+                    {categoryRowsForSection.map((c) => {
+                      const chartVisible = visibleCategoryNames.includes(c.categoryName);
+                      const onlyOneVisible = visibleCategoryNames.length <= 1;
+                      return (
+                        <ReportsCategoryMetricCard
+                          key={c.categoryName}
+                          c={c}
+                          chartVisible={chartVisible}
+                          onlyOneVisible={onlyOneVisible}
+                          onToggleChart={() => toggleCategoryVisible(c.categoryName)}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               </CardContent>
@@ -3019,21 +3325,65 @@ export function ReportsPage(): React.ReactElement {
           )}
 
           <Card>
-            <CardHeader>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <CardHeader className="space-y-4">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <CardTitle>Product sales ({periodLabel})</CardTitle>
-                  <p className="text-xs text-gray-500 mt-1">{branchLabel}</p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {bundle.productsInPeriod.length === 0
+                      ? branchLabel
+                      : `${sortedProducts.length} of ${bundle.productsInPeriod.length} products · ${branchLabel}`}
+                    {selectedProductIds.length > 0
+                      ? ` · ${selectedProductIds.length} selected`
+                      : ''}
+                  </p>
                 </div>
-                {productCategoryOptions.length > 0 ? (
-                  <ReportsFilterSelect
-                    label="Category"
-                    value={productViewCategory}
-                    onChange={setProductViewCategory}
-                    options={productCategoryOptions.map((name) => ({ value: name, label: name }))}
-                  />
-                ) : null}
               </div>
+              {bundle.productsInPeriod.length > 0 ? (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                      <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                      <select
+                        aria-label="Sort products by"
+                        value={productsSort.sortKey}
+                        onChange={(e) => productsSort.setSortKey(e.target.value)}
+                        className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="revenue">Revenue</option>
+                        <option value="product">Product</option>
+                        <option value="category">Category</option>
+                        <option value="unitsSold">Units</option>
+                        <option value="orderCount">Orders</option>
+                        <option value="profit">Profit</option>
+                        <option value="marginPct">Margin</option>
+                      </select>
+                    </div>
+                    <select
+                      aria-label="Sort direction"
+                      value={productsSort.sortDir}
+                      onChange={(e) => productsSort.setSortDir(e.target.value as SortDir)}
+                      className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="desc">Descending</option>
+                      <option value="asc">Ascending</option>
+                    </select>
+                  </div>
+                  {productCategoryOptions.length > 0 ? (
+                    <select
+                      aria-label="Filter by category"
+                      value={productViewCategory}
+                      onChange={(e) => setProductViewCategory(e.target.value)}
+                      className="h-9 w-full text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">All categories</option>
+                      {productCategoryOptions.map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                    </select>
+                  ) : null}
+                </div>
+              ) : null}
             </CardHeader>
             <CardContent>
               {bundle.productsInPeriod.length === 0 ? (
@@ -3042,88 +3392,27 @@ export function ReportsPage(): React.ReactElement {
                 <p className="text-sm text-gray-500 py-6 text-center">No products match your filters.</p>
               ) : (
                 <>
-                  <div className="overflow-x-auto rounded-lg border border-gray-200">
-                    <table className="w-full text-sm">
-                      <thead className="bg-gray-50 text-xs text-gray-500 uppercase border-y border-gray-200">
-                        <tr>
-                          <th className="py-2.5 px-2 w-10 text-center" aria-label="Compare on chart">
-                            <span className="sr-only">Compare</span>
-                          </th>
-                          <ReportsSortTh col="product" label="Product" sortKey={productsSort.sortKey} sortDir={productsSort.sortDir} onSort={productsSort.onSort} />
-                          <ReportsSortTh col="category" label="Category" sortKey={productsSort.sortKey} sortDir={productsSort.sortDir} onSort={productsSort.onSort} className="hidden sm:table-cell" />
-                          <ReportsSortTh col="unitsSold" label="Units" sortKey={productsSort.sortKey} sortDir={productsSort.sortDir} onSort={productsSort.onSort} align="right" />
-                          <ReportsSortTh col="orderCount" label="Orders" sortKey={productsSort.sortKey} sortDir={productsSort.sortDir} onSort={productsSort.onSort} align="right" className="hidden md:table-cell" />
-                          <ReportsSortTh col="revenue" label="Revenue" sortKey={productsSort.sortKey} sortDir={productsSort.sortDir} onSort={productsSort.onSort} align="right" />
-                          <ReportsSortTh col="profit" label="Profit" sortKey={productsSort.sortKey} sortDir={productsSort.sortDir} onSort={productsSort.onSort} align="right" className="hidden lg:table-cell" />
-                          <ReportsSortTh col="marginPct" label="Margin" sortKey={productsSort.sortKey} sortDir={productsSort.sortDir} onSort={productsSort.onSort} align="right" className="hidden lg:table-cell" />
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {pagedProducts.map((p) => {
-                          const rowKey = p.productId ?? p.productName;
-                          const selected = p.productId ? selectedProductIds.includes(p.productId) : false;
-                          const atMax = selectedProductIds.length >= 6 && !selected;
-                          return (
-                            <tr key={rowKey} className={selected ? 'bg-blue-50/40 hover:bg-blue-50/60' : 'hover:bg-gray-50/80'}>
-                              <td className="py-2.5 px-2 text-center">
-                                <input
-                                  type="checkbox"
-                                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-40"
-                                  checked={selected}
-                                  disabled={!p.productId || atMax}
-                                  title={
-                                    !p.productId
-                                      ? 'No product link available'
-                                      : atMax
-                                        ? 'Maximum 6 products selected'
-                                        : 'Select for charts and top customers'
-                                  }
-                                  onChange={() => toggleProductCompare(p.productId)}
-                                  aria-label={`Select ${p.productName} for charts`}
-                                />
-                              </td>
-                              <td className="py-2.5 px-3">
-                                {p.productId ? (
-                                  <DashLink
-                                    to={finishedGoodProductHref(p.productId, p.categorySlug)}
-                                    title={`Open ${p.productName}`}
-                                    className={`${DASH_LINK_CLASS} font-medium`}
-                                  >
-                                    {p.productName}
-                                  </DashLink>
-                                ) : (
-                                  <span className="font-medium text-gray-900">{p.productName}</span>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-3 hidden sm:table-cell">
-                                <DashLink
-                                  to={productCategoryHref(p.categorySlug, p.categoryName)}
-                                  className="text-blue-600 hover:text-blue-800 hover:underline text-sm"
-                                >
-                                  {p.categoryName}
-                                </DashLink>
-                              </td>
-                              <td className="py-2.5 px-3 text-right tabular-nums">{p.unitsSold.toLocaleString()}</td>
-                              <td className="py-2.5 px-3 text-right tabular-nums hidden md:table-cell">{p.orderCount}</td>
-                              <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-blue-600">
-                                {formatReportsPesoFull(p.revenue)}
-                              </td>
-                              <td className="py-2.5 px-3 text-right tabular-nums hidden lg:table-cell">
-                                {formatReportsPesoFull(p.profit)}
-                              </td>
-                              <td className="py-2.5 px-3 text-right tabular-nums hidden lg:table-cell">
-                                {p.marginPct.toFixed(1)}%
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                  <div className="grid grid-cols-2 max-[900px]:grid-cols-1 min-[1400px]:grid-cols-3 gap-3">
+                    {pagedProducts.map((p) => {
+                      const rowKey = p.productId ?? p.productName;
+                      const selected = p.productId ? selectedProductIds.includes(p.productId) : false;
+                      const atMax = selectedProductIds.length >= 6 && !selected;
+                      return (
+                        <ReportsProductSalesCard
+                          key={rowKey}
+                          p={p}
+                          selected={selected}
+                          atMax={atMax}
+                          onToggle={() => toggleProductCompare(p.productId)}
+                        />
+                      );
+                    })}
                   </div>
                   <TablePagination
                     page={productsPageSafe}
                     total={sortedProducts.length}
                     onPageChange={setProductsPage}
+                    className="mt-4 px-0 pb-0 bg-transparent"
                   />
                 </>
               )}
@@ -3557,7 +3846,7 @@ export function ReportsPage(): React.ReactElement {
       {/* INVENTORY */}
       {viewMode === 'inventory' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 max-[900px]:grid-cols-2 max-[450px]:grid-cols-1 gap-3">
             <StatKpiCard
               label="PO spend"
               value={formatReportsPeso(invSummary.purchaseOrderSpend)}
@@ -3966,7 +4255,7 @@ export function ReportsPage(): React.ReactElement {
       {/* LOGISTICS TAB — disabled; revisit later
       {viewMode === 'logistics' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 max-[900px]:grid-cols-2 max-[450px]:grid-cols-1 gap-3">
             <StatKpiCard
               label="Trips scheduled"
               value={String(logSummary.totalTrips)}
@@ -4924,7 +5213,7 @@ function RawMaterialConsumptionCard(props: {
         )}
         <>
             {/* Selected materials KPIs */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-3 max-[900px]:grid-cols-2 max-[450px]:grid-cols-1 gap-3">
               <StatKpiCard
                 label="Selected materials"
                 value={String(selectedOptions.length)}
@@ -5180,8 +5469,13 @@ function RawMaterialConsumptionCard(props: {
 
             {/* By-product breakdown */}
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="mb-3">
                 <h3 className="text-sm font-semibold text-gray-900">Which products consumed it</h3>
+                <p className="text-xs text-gray-500 mt-1">
+                  {baseByProductRows.length === 0
+                    ? 'Product attribution for the selected materials'
+                    : `${sortedByProductRows.length} of ${baseByProductRows.length} rows`}
+                </p>
               </div>
               {baseByProductRows.length === 0 ? (
                 <p className="text-sm text-gray-500 py-4 text-center bg-gray-50 rounded-lg">
@@ -5189,109 +5483,70 @@ function RawMaterialConsumptionCard(props: {
                 </p>
               ) : (
                 <>
-                  <ReportsTableToolbar
-                    search={byProductSearch}
-                    onSearchChange={setByProductSearch}
-                    placeholder="Search product or raw material…"
-                    resultLabel={`${sortedByProductRows.length} of ${baseByProductRows.length} rows`}
-                  >
-                    {byProductMaterialOptions.length > 1 ? (
-                      <ReportsFilterSelect
-                        label="Filter by raw material"
-                        value={byProductMaterialFilter}
-                        onChange={setByProductMaterialFilter}
-                        options={[
-                          { value: '', label: 'All raw materials' },
-                          ...byProductMaterialOptions,
-                        ]}
+                  <div className="flex flex-col gap-3 mb-3">
+                    <div className="relative min-w-0 w-full">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        type="text"
+                        placeholder="Search product or raw material…"
+                        value={byProductSearch}
+                        onChange={(e) => setByProductSearch(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
                       />
+                    </div>
+                    <div className="flex flex-nowrap items-center gap-2">
+                      <div className="relative min-w-0 flex-1">
+                        <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                        <select
+                          aria-label="Sort consumption by"
+                          value={byProductSort.sortKey}
+                          onChange={(e) => byProductSort.setSortKey(e.target.value)}
+                          className="w-full h-9 pl-9 pr-3 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="cost">Cost</option>
+                          <option value="product">Product</option>
+                          <option value="material">Raw material</option>
+                          <option value="qty">Qty</option>
+                          <option value="events">Events</option>
+                        </select>
+                      </div>
+                      <select
+                        aria-label="Sort direction"
+                        value={byProductSort.sortDir}
+                        onChange={(e) => byProductSort.setSortDir(e.target.value as SortDir)}
+                        className="h-9 min-w-0 flex-1 text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="desc">Descending</option>
+                        <option value="asc">Ascending</option>
+                      </select>
+                    </div>
+                    {byProductMaterialOptions.length > 1 ? (
+                      <select
+                        aria-label="Filter by raw material"
+                        value={byProductMaterialFilter}
+                        onChange={(e) => setByProductMaterialFilter(e.target.value)}
+                        className="h-9 w-full text-sm text-gray-900 border border-gray-300 rounded-lg px-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="">All raw materials</option>
+                        {byProductMaterialOptions.map((o) => (
+                          <option key={o.value} value={o.value}>{o.label}</option>
+                        ))}
+                      </select>
                     ) : null}
-                  </ReportsTableToolbar>
+                  </div>
                   {sortedByProductRows.length === 0 ? (
                     <p className="text-sm text-gray-500 py-4 text-center bg-gray-50 rounded-lg">
                       No rows match your search or filters.
                     </p>
                   ) : (
-                    <div className="overflow-x-auto rounded-lg border border-gray-200">
-                      <table className="w-full text-sm">
-                        <thead className="bg-gray-50 text-xs text-gray-500 uppercase border-y border-gray-200">
-                          <tr>
-                            <ReportsSortTh
-                              col="product"
-                              label="Product"
-                              sortKey={byProductSort.sortKey}
-                              sortDir={byProductSort.sortDir}
-                              onSort={byProductSort.onSort}
-                            />
-                            <ReportsSortTh
-                              col="material"
-                              label="Raw material"
-                              sortKey={byProductSort.sortKey}
-                              sortDir={byProductSort.sortDir}
-                              onSort={byProductSort.onSort}
-                            />
-                            <ReportsSortTh
-                              col="qty"
-                              label="Qty"
-                              sortKey={byProductSort.sortKey}
-                              sortDir={byProductSort.sortDir}
-                              onSort={byProductSort.onSort}
-                              align="right"
-                            />
-                            <ReportsSortTh
-                              col="cost"
-                              label="Cost"
-                              sortKey={byProductSort.sortKey}
-                              sortDir={byProductSort.sortDir}
-                              onSort={byProductSort.onSort}
-                              align="right"
-                            />
-                            <ReportsSortTh
-                              col="events"
-                              label="Events"
-                              sortKey={byProductSort.sortKey}
-                              sortDir={byProductSort.sortDir}
-                              onSort={byProductSort.onSort}
-                              align="right"
-                            />
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {sortedByProductRows.map((r) => (
-                            <tr key={`${r.materialId}:${r.productId ?? '__none__'}`} className="hover:bg-gray-50/80">
-                              <td className="py-2 px-3">
-                                {r.productId ? (
-                                  <DashLink
-                                    to={finishedGoodProductHref(r.productId)}
-                                    className={`${DASH_LINK_CLASS} font-medium`}
-                                  >
-                                    {r.productName}
-                                  </DashLink>
-                                ) : (
-                                  <span className="text-gray-500 italic">{r.productName}</span>
-                                )}
-                              </td>
-                              <td className="py-2 px-3">
-                                <span className="inline-flex items-center gap-1.5">
-                                  <span
-                                    className="inline-block w-2 h-2 rounded-full"
-                                    style={{ backgroundColor: colorByMaterial.get(r.materialId) }}
-                                    aria-hidden
-                                  />
-                                  <span className="text-gray-700">{r.materialName}</span>
-                                </span>
-                              </td>
-                              <td className="py-2 px-3 text-right tabular-nums">
-                                {formatMaterialQty(r.qty, r.unit)}
-                              </td>
-                              <td className="py-2 px-3 text-right tabular-nums font-semibold text-blue-700">
-                                {formatReportsPesoFull(r.cost)}
-                              </td>
-                              <td className="py-2 px-3 text-right tabular-nums text-gray-600">{r.eventCount}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                    <div className="grid grid-cols-2 max-[900px]:grid-cols-1 min-[1400px]:grid-cols-3 gap-3">
+                      {sortedByProductRows.map((r) => (
+                        <ReportsConsumptionByProductCard
+                          key={`${r.materialId}:${r.productId ?? '__none__'}`}
+                          r={r}
+                          materialColor={colorByMaterial.get(r.materialId)}
+                        />
+                      ))}
                     </div>
                   )}
                 </>

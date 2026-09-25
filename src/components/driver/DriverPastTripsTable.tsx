@@ -20,9 +20,13 @@ import {
   ArrowUpDown,
   CalendarRange,
   CheckCircle,
+  ChevronRight,
   Search,
   X,
 } from 'lucide-react';
+
+const MOBILE_CARD_GRID =
+  'space-y-2 min-[1281px]:hidden max-[1280px]:sm:grid max-[1280px]:sm:grid-cols-2 max-[1280px]:sm:gap-3 max-[1280px]:sm:space-y-0 px-4 pb-4';
 
 type SortKey = 'tripNumber' | 'customerName' | 'orderNumber' | 'deliveryAddress' | 'scheduledDate' | 'status';
 
@@ -255,8 +259,8 @@ export function DriverPastTripsTable({ pastTrips, orderStops, onOpenTrip }: Prop
             Past deliveries
             <Badge variant="default">{filtered.length}</Badge>
           </CardTitle>
-          <div className="mt-3 flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-stretch">
+            <div className="relative min-w-0 flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="search"
@@ -266,37 +270,96 @@ export function DriverPastTripsTable({ pastTrips, orderStops, onOpenTrip }: Prop
                 className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
               />
             </div>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white min-w-[10rem]"
-              aria-label="Filter by status"
-            >
-              <option value="">All statuses</option>
-              {statusOptions.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-            <Button
-              type="button"
-              variant="outline"
-              className="gap-2 border-gray-300 bg-white min-w-[10rem] sm:max-w-[14rem]"
-              aria-haspopup="dialog"
-              aria-expanded={periodModalOpen}
-              aria-label="Choose date range"
-              onClick={openPeriodModal}
-            >
-              <CalendarRange className="w-4 h-4 shrink-0 text-gray-600" aria-hidden />
-              <span className="truncate text-left text-sm font-normal">
-                {periodTriggerLabel(periodKind, customStart, customEnd)}
-              </span>
-            </Button>
+            <div className="flex min-w-0 gap-2 sm:contents">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="min-w-0 flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white sm:min-w-[10rem] sm:flex-none"
+                aria-label="Filter by status"
+              >
+                <option value="">All statuses</option>
+                {statusOptions.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-w-0 flex-1 gap-2 border-gray-300 bg-white sm:min-w-[10rem] sm:max-w-[14rem] sm:flex-none"
+                aria-haspopup="dialog"
+                aria-expanded={periodModalOpen}
+                aria-label="Choose date range"
+                onClick={openPeriodModal}
+              >
+                <CalendarRange className="w-4 h-4 shrink-0 text-gray-600" aria-hidden />
+                <span className="truncate text-left text-sm font-normal">
+                  {periodTriggerLabel(periodKind, customStart, customEnd)}
+                </span>
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          {pagedRows.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-gray-500 min-[1281px]:hidden">
+              {rows.length === 0
+                ? 'No completed deliveries on record.'
+                : periodQuery.invalid
+                  ? 'Invalid date range selected.'
+                  : 'No deliveries match your search, filters, or date range.'}
+            </p>
+          ) : (
+            <div className={MOBILE_CARD_GRID}>
+              {pagedRows.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => onOpenTrip(r.tripId)}
+                  className="flex w-full items-start justify-between gap-2 rounded-lg border border-gray-200 p-3 text-left hover:border-emerald-300 hover:bg-emerald-50/30 transition-colors"
+                >
+                  <div className="min-w-0 flex-1">
+                    <dl className="space-y-1.5">
+                      <div>
+                        <dt className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Trip</dt>
+                        <dd className="font-mono text-xs font-medium text-gray-900 break-all mt-0.5">{r.tripNumber}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Customer</dt>
+                        <dd className="text-sm font-medium text-gray-900 break-words mt-0.5">{r.customerName}</dd>
+                      </div>
+                      {r.deliveryAddress && (
+                        <div>
+                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Address</dt>
+                          <dd className="text-xs text-gray-600 break-words mt-0.5">{r.deliveryAddress}</dd>
+                        </div>
+                      )}
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-1 border-t border-gray-100">
+                        <div>
+                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Order</dt>
+                          <dd className="text-xs text-gray-800 font-medium mt-0.5 break-all">{r.orderNumber}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Date</dt>
+                          <dd className="text-xs text-gray-800 mt-0.5">{formatDate(r.scheduledDate)}</dd>
+                        </div>
+                      </div>
+                    </dl>
+                    <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-gray-100">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Status</span>
+                      <Badge variant={orderStatusVariant(r.status)} className="shrink-0">
+                        {r.status}
+                      </Badge>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-1" aria-hidden />
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="hidden min-[1281px]:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b border-gray-200">
                 <tr>
@@ -353,9 +416,6 @@ export function DriverPastTripsTable({ pastTrips, orderStops, onOpenTrip }: Prop
                       <td className="px-4 py-3 font-medium text-gray-900 whitespace-nowrap font-mono text-xs">{r.tripNumber}</td>
                       <td className="px-4 py-3">
                         <p className="font-medium text-gray-900">{r.customerName}</p>
-                        {r.deliveryAddress && (
-                          <p className="text-xs text-gray-500 mt-0.5 line-clamp-1 lg:hidden">{r.deliveryAddress}</p>
-                        )}
                       </td>
                       <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{r.orderNumber}</td>
                       <td className="px-4 py-3 text-gray-600 hidden lg:table-cell max-w-[16rem] truncate">

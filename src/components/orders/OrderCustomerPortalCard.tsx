@@ -166,7 +166,7 @@ export function OrderCustomerPortalCard({ orderUuid, customerEmail }: Props) {
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex flex-row items-center gap-2">
             <input
               type="email"
               value={emailInput}
@@ -176,7 +176,7 @@ export function OrderCustomerPortalCard({ orderUuid, customerEmail }: Props) {
                 setSendSuccess(null);
               }}
               placeholder="customer@email.com"
-              className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg"
+              className="flex-1 min-w-0 px-3 py-2 text-sm border border-gray-300 rounded-lg"
             />
             <Button
               variant="outline"

@@ -233,7 +233,7 @@ export function AgentDashboard(): React.ReactElement {
         <QuotaProgressCard stats={stats} periodLabel={bundle.periodLabel} />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 min-[1301px]:grid-cols-2 gap-4">
         <OrdersCard
           title="Orders"
           icon={<ShoppingCart className="w-5 h-5 text-blue-600" />}
@@ -331,20 +331,22 @@ function OrdersCard(props: {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
+        <div className="flex min-h-10 items-center justify-between gap-2 min-w-0">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-base">
             {props.icon}
-            {props.title}
+            <span className="min-w-0 min-[1300px]:truncate">{props.title}</span>
             {props.badgeCount != null && props.badgeCount > 0 && (
-              <Badge variant={props.badgeVariant ?? 'warning'}>{props.badgeCount}</Badge>
+              <Badge variant={props.badgeVariant ?? 'warning'} className="shrink-0">{props.badgeCount}</Badge>
             )}
           </CardTitle>
           {props.viewAllHref && (
           <DashHeaderLink
             to={props.viewAllHref}
-            className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm max-[1299px]:px-3"
           >
-            {props.viewAllLabel ?? 'Orders'} <ArrowRight className="w-4 h-4" />
+            <span className="hidden max-[1299px]:inline">View all</span>
+            <span className="max-[1299px]:hidden">{props.viewAllLabel ?? 'Orders'}</span>
+            <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
           )}
         </div>
@@ -353,13 +355,13 @@ function OrdersCard(props: {
         {props.rows.length === 0 ? (
           <p className="text-sm text-gray-500 py-6 text-center">{props.emptyText}</p>
         ) : (
-          <div className="divide-y divide-gray-100 -mx-1">
+          <div className="space-y-2 max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0">
             {props.rows.map((o) => (
               <DashQueueLink
                 key={o.id}
                 to={`/orders/${o.id}`}
                 title={`${o.orderNumber} — right-click or Ctrl+click to open in new tab`}
-                className="group flex items-start gap-3 px-2 py-3 hover:bg-gray-50 rounded-md"
+                className="group flex items-start gap-3 rounded-md border border-gray-200 p-2.5 hover:border-blue-300 hover:bg-blue-50/30"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -371,8 +373,8 @@ function OrdersCard(props: {
                       {o.paymentStatus}
                     </Badge>
                   </div>
-                  <p className="text-sm text-gray-800 truncate mt-0.5">{o.customerName}</p>
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-sm text-gray-800 mt-0.5 break-words min-[1300px]:truncate">{o.customerName}</p>
+                  <p className="text-xs text-gray-500 mt-1 break-words">
                     {formatCurrencyShort(o.totalAmount)}
                     {o.balanceDue > 0 && (
                       <span className="text-red-600"> · {formatCurrencyShort(o.balanceDue)} due</span>
@@ -395,18 +397,20 @@ function CustomersAtRiskCard(props: { rows: AgentDashboardCustomerRow[] }) {
   return (
     <Card className={props.rows.length > 0 ? 'border-amber-200' : undefined}>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <AlertTriangle className="w-5 h-5 text-amber-600" />
-            Customers at risk
-            {props.rows.length > 0 && <Badge variant="warning">{props.rows.length}</Badge>}
+        <div className="flex min-h-10 items-center justify-between gap-2 min-w-0">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-base">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+            <span className="min-w-0 min-[1300px]:truncate">Customers at risk</span>
+            {props.rows.length > 0 && <Badge variant="warning" className="shrink-0">{props.rows.length}</Badge>}
           </CardTitle>
           {financePerms.pageAccess && (
           <DashHeaderLink
             to="/finance"
-            className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm max-[1299px]:px-3"
           >
-            Collections <ArrowRight className="w-4 h-4" />
+            <span className="hidden max-[1299px]:inline">View all</span>
+            <span className="max-[1299px]:hidden">Collections</span>
+            <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
           )}
         </div>
@@ -415,37 +419,61 @@ function CustomersAtRiskCard(props: { rows: AgentDashboardCustomerRow[] }) {
         {props.rows.length === 0 ? (
           <p className="text-sm text-gray-500 py-6 text-center">All assigned customers are current on payments.</p>
         ) : (
-          <div className="overflow-x-auto -mx-1 px-1">
-            <table className="w-full min-w-[280px] text-sm">
-              <thead>
-                <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
-                  <th className="py-2 px-2 text-left font-semibold">Customer</th>
-                  <th className="py-2 px-2 text-right font-semibold">Overdue</th>
-                  <th className="py-2 px-1 w-8" aria-hidden />
-                </tr>
-              </thead>
-              <tbody>
-                {props.rows.map((c) => (
-                  <DashTableRowLink
-                    key={c.id}
-                    to={`/customers/${c.id}`}
-                    title={`${c.name} — right-click or Ctrl+click to open in new tab`}
-                  >
-                    <td className="table-cell py-2 px-2 align-middle">
-                      <span className={`${DASH_LINK_CLASS} text-sm block truncate`}>{c.name}</span>
-                      {c.city && <span className="block text-xs text-gray-500">{c.city}</span>}
-                    </td>
-                    <td className="table-cell py-2 px-2 align-middle text-right font-semibold text-red-700">
-                      {formatCurrencyShort(c.overdueBalance)}
-                    </td>
-                    <td className="table-cell py-2 px-1 align-middle text-right">
-                      <ChevronRight className="w-4 h-4 text-gray-400 inline-block" />
-                    </td>
-                  </DashTableRowLink>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="xl:hidden space-y-2">
+              {props.rows.map((c) => (
+                <DashQueueLink
+                  key={c.id}
+                  to={`/customers/${c.id}`}
+                  title={`${c.name} — right-click or Ctrl+click to open in new tab`}
+                  className="flex items-start justify-between gap-3 rounded-lg border border-gray-200 p-3 hover:border-amber-300 hover:bg-amber-50/30"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className={`${DASH_LINK_CLASS} text-sm font-medium break-words`}>{c.name}</div>
+                    {c.city && <div className="text-xs text-gray-500 mt-0.5">{c.city}</div>}
+                    <div className="text-xs text-gray-500 mt-2">
+                      Overdue:{' '}
+                      <span className="font-semibold text-red-700 tabular-nums">
+                        {formatCurrencyShort(c.overdueBalance)}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+                </DashQueueLink>
+              ))}
+            </div>
+            <div className="hidden xl:block overflow-x-auto -mx-1 px-1">
+              <table className="w-full min-w-[280px] text-sm">
+                <thead>
+                  <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                    <th className="py-2 px-2 text-left font-semibold">Customer</th>
+                    <th className="py-2 px-2 text-right font-semibold">Overdue</th>
+                    <th className="py-2 px-1 w-8" aria-hidden />
+                  </tr>
+                </thead>
+                <tbody>
+                  {props.rows.map((c) => (
+                    <DashTableRowLink
+                      key={c.id}
+                      to={`/customers/${c.id}`}
+                      title={`${c.name} — right-click or Ctrl+click to open in new tab`}
+                    >
+                      <td className="table-cell py-2 px-2 align-middle">
+                        <span className={`${DASH_LINK_CLASS} text-sm block truncate`}>{c.name}</span>
+                        {c.city && <span className="block text-xs text-gray-500">{c.city}</span>}
+                      </td>
+                      <td className="table-cell py-2 px-2 align-middle text-right font-semibold text-red-700">
+                        {formatCurrencyShort(c.overdueBalance)}
+                      </td>
+                      <td className="table-cell py-2 px-1 align-middle text-right">
+                        <ChevronRight className="w-4 h-4 text-gray-400 inline-block" />
+                      </td>
+                    </DashTableRowLink>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </CardContent>
     </Card>
@@ -459,18 +487,20 @@ function PendingCommissionsCard(props: { rows: AgentDashboardPendingCommissionRo
   return (
     <Card className={props.rows.length > 0 ? 'border-violet-200' : undefined}>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Award className="w-5 h-5 text-violet-600" />
-            Pending commissions
-            {props.rows.length > 0 && <Badge variant="warning">{props.rows.length}</Badge>}
+        <div className="flex min-h-10 items-center justify-between gap-2 min-w-0">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-base">
+            <Award className="w-5 h-5 text-violet-600 shrink-0" />
+            <span className="min-w-0 min-[1300px]:truncate">Pending commissions</span>
+            {props.rows.length > 0 && <Badge variant="warning" className="shrink-0">{props.rows.length}</Badge>}
           </CardTitle>
           {financePerms.pageAccess && financePerms.commissions && (
           <DashHeaderLink
             to="/finance?tab=commissions"
-            className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm max-[1299px]:px-3"
           >
-            Invoices &amp; payments <ArrowRight className="w-4 h-4" />
+            <span className="hidden max-[1299px]:inline">View all</span>
+            <span className="max-[1299px]:hidden">Invoices &amp; payments</span>
+            <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
           )}
         </div>
@@ -486,13 +516,13 @@ function PendingCommissionsCard(props: { rows: AgentDashboardPendingCommissionRo
             No payment proofs waiting for commission release.
           </p>
         ) : (
-          <div className="divide-y divide-gray-100 -mx-1">
+          <div className="space-y-2 max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0">
             {props.rows.map((r) => (
               <DashQueueLink
                 key={r.proofId}
                 to={`/orders/${r.orderId}`}
                 title={`${r.orderNumber} — right-click or Ctrl+click to open in new tab`}
-                className="group flex items-start gap-3 px-2 py-3 hover:bg-gray-50 rounded-md"
+                className="group flex items-start gap-3 rounded-md border border-gray-200 p-2.5 hover:border-violet-300 hover:bg-violet-50/30"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -501,7 +531,7 @@ function PendingCommissionsCard(props: { rows: AgentDashboardPendingCommissionRo
                       Awaiting payout
                     </Badge>
                   </div>
-                  <p className="text-sm text-gray-800 truncate mt-0.5">{r.customerName}</p>
+                  <p className="text-sm text-gray-800 mt-0.5 break-words min-[1300px]:truncate">{r.customerName}</p>
                   <p className="text-xs text-gray-500 mt-1">
                     <span className="font-semibold text-violet-700">{formatCurrencyShort(r.commissionAmount)}</span>
                     <span className="text-gray-400"> commission on </span>

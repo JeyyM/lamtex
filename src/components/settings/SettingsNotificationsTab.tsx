@@ -48,15 +48,15 @@ function Toggle({
 
 function GroupSectionHeader({ title }: { title: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-gray-200 pb-2">
-      <h3 className="font-semibold text-gray-900 shrink-0">{title}</h3>
-      <div className="flex items-center gap-4 sm:gap-6 shrink-0 text-[10px] sm:text-xs font-semibold uppercase tracking-wide text-gray-500">
-        <div className="flex items-center gap-1.5 sm:gap-2 w-[72px] sm:w-[88px] justify-end">
-          <Bell className="w-3.5 h-3.5" aria-hidden />
+    <div className="flex flex-nowrap items-center justify-between gap-3 border-b border-gray-200 pb-2">
+      <h3 className="font-semibold text-gray-900 min-w-0 truncate">{title}</h3>
+      <div className="flex items-center gap-4 max-[450px]:gap-2 sm:gap-6 shrink-0 text-[10px] max-[450px]:text-[9px] sm:text-xs font-semibold uppercase tracking-wide max-[450px]:tracking-normal text-gray-500">
+        <div className="flex items-center gap-1.5 sm:gap-2 w-[72px] max-[450px]:w-12 sm:w-[88px] justify-end max-[450px]:justify-center whitespace-nowrap">
+          <Bell className="w-3.5 h-3.5 shrink-0 max-[450px]:hidden" aria-hidden />
           In-app
         </div>
-        <div className="flex items-center gap-1.5 sm:gap-2 w-[72px] sm:w-[88px] justify-end">
-          <Mail className="w-3.5 h-3.5" aria-hidden />
+        <div className="flex items-center gap-1.5 sm:gap-2 w-[72px] max-[450px]:w-12 sm:w-[88px] justify-end max-[450px]:justify-center whitespace-nowrap">
+          <Mail className="w-3.5 h-3.5 shrink-0 max-[450px]:hidden" aria-hidden />
           Email
         </div>
       </div>
@@ -78,16 +78,14 @@ function NotificationRow({
   const row = prefs[entry.key] ?? { in_app: true, email: true };
 
   return (
-    <div className="flex flex-col gap-3 p-4 bg-gray-50 rounded-lg sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-nowrap items-center justify-between gap-3 p-4 bg-gray-50 rounded-lg">
       <div className="min-w-0 flex-1">
         <p className="font-medium text-gray-900">{entry.label}</p>
         <p className="text-sm text-gray-500 mt-1">{entry.description}</p>
       </div>
-      <div className="flex items-center gap-6 shrink-0 sm:w-[192px] sm:justify-end">
+      <div className="flex items-center gap-4 max-[450px]:gap-2 sm:gap-6 shrink-0 w-[152px] max-[450px]:w-[104px] sm:w-[192px] justify-end">
         {entry.supports.in_app ? (
-          <div className="flex items-center gap-2 sm:w-[88px] sm:justify-end">
-            <Bell className="w-4 h-4 text-gray-500 sm:hidden" aria-hidden />
-            <span className="text-xs font-medium text-gray-600 w-12 sm:sr-only">In-app</span>
+          <div className="flex items-center justify-end max-[450px]:justify-center w-[72px] max-[450px]:w-12 sm:w-[88px]">
             <Toggle
               checked={row.in_app}
               disabled={disabled}
@@ -96,12 +94,10 @@ function NotificationRow({
             />
           </div>
         ) : (
-          <div className="hidden sm:block sm:w-[88px]" aria-hidden />
+          <div className="w-[72px] max-[450px]:w-12 sm:w-[88px]" aria-hidden />
         )}
         {entry.supports.email ? (
-          <div className="flex items-center gap-2 sm:w-[88px] sm:justify-end">
-            <Mail className="w-4 h-4 text-gray-500 sm:hidden" aria-hidden />
-            <span className="text-xs font-medium text-gray-600 w-12 sm:sr-only">Email</span>
+          <div className="flex items-center justify-end max-[450px]:justify-center w-[72px] max-[450px]:w-12 sm:w-[88px]">
             <Toggle
               checked={row.email}
               disabled={disabled}
@@ -110,7 +106,7 @@ function NotificationRow({
             />
           </div>
         ) : (
-          <div className="hidden sm:block sm:w-[88px]" aria-hidden />
+          <div className="w-[72px] max-[450px]:w-12 sm:w-[88px]" aria-hidden />
         )}
       </div>
     </div>

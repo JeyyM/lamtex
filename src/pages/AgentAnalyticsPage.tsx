@@ -299,15 +299,17 @@ const AgentAnalyticsPage: React.FC = () => {
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
             Refresh
           </Button>
-          <Button
-            variant="primary"
-            onClick={() => void exportCurrentSection()}
-            disabled={exportingSection || !bundle}
-            className="gap-2"
-          >
-            {exportingSection ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-            Export {activeTabLabel}
-          </Button>
+          {tab === 'trends' ? (
+            <Button
+              variant="primary"
+              onClick={() => void exportCurrentSection()}
+              disabled={exportingSection || !bundle}
+              className="gap-2"
+            >
+              {exportingSection ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              Export {activeTabLabel}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -381,7 +383,13 @@ const AgentAnalyticsPage: React.FC = () => {
           {tab === 'overview' && (
                 <div className="space-y-6">
               <AgentKpiStrip summary={bundle.summary} />
-              <AgentLeaderboard rows={bundle.agents.slice(0, 10)} title="Top agents" />
+              <AgentLeaderboard
+                rows={bundle.agents.slice(0, 10)}
+                title="Top agents"
+                onExport={() => void exportCurrentSection()}
+                exporting={exportingSection}
+                exportDisabled={!bundle}
+              />
               <BranchComparison
                 branches={bundle.branches}
                 selectedBranchId={analyticsBranchId}

@@ -375,6 +375,12 @@ export default function ProductFamilyPage() {
     }
   }, [familyViewTab, perms.productionRequestsHistory]);
 
+  useEffect(() => {
+    if (familyViewTab !== 'prHistory') return;
+    setIsEditingVariant(false);
+    setEditedVariant(null);
+  }, [familyViewTab]);
+
   // â”€â”€ Fetch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!familyId) return;
@@ -1289,7 +1295,7 @@ export default function ProductFamilyPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col min-[501px]:flex-row min-[501px]:items-center justify-between gap-4">
         <div className="flex items-center gap-3 md:gap-4 min-w-0">
           <Button variant="ghost" onClick={() => navigate(`/products/category/${categoryName}`)} className="flex-shrink-0">
             <ArrowLeft className="w-4 h-4 md:w-5 md:h-5" />
@@ -1304,6 +1310,7 @@ export default function ProductFamilyPage() {
             </p>
           </div>
         </div>
+        {familyViewTab === 'overview' && (
         <div className="flex flex-wrap gap-2 flex-shrink-0">
           {isEditingVariant ? (
             <>
@@ -1352,6 +1359,7 @@ export default function ProductFamilyPage() {
             </>
           )}
         </div>
+        )}
       </div>
 
       <div className="border-b border-gray-200">
@@ -1370,7 +1378,11 @@ export default function ProductFamilyPage() {
           {perms.productionRequestsHistory && (
             <button
               type="button"
-              onClick={() => setFamilyViewTab('prHistory')}
+              onClick={() => {
+                setIsEditingVariant(false);
+                setEditedVariant(null);
+                setFamilyViewTab('prHistory');
+              }}
               className={`py-2 px-1 border-b-2 font-medium text-sm ${
                 familyViewTab === 'prHistory'
                   ? 'border-red-500 text-red-600'
@@ -1395,89 +1407,89 @@ export default function ProductFamilyPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
-            {/* Image Carousel */}
-            <div className="lg:col-span-1">
-              <div className="relative group">
-                <div className="aspect-square rounded-lg overflow-hidden bg-gray-100 border-2 border-gray-200 flex items-center justify-center">
-                  {productImages.length > 0 ? (
-                  <img
-                    src={productImages[currentImageIndex]}
-                    alt={`${product?.name} - Image ${currentImageIndex + 1}`}
-                    className="w-full h-full object-cover"
-                  />
-                  ) : (
-                    <Package className="w-16 h-16 text-gray-300" aria-hidden />
+          <div className="grid grid-cols-3 max-[500px]:grid-cols-1 gap-4 md:gap-6 max-[769px]:gap-3">
+            <div className="max-[500px]:col-span-full max-[500px]:flex max-[500px]:items-start max-[500px]:gap-3 min-[501px]:contents">
+              {/* Image Carousel */}
+              <div className="min-w-0 min-[501px]:col-span-1 max-[500px]:w-[7.25rem] max-[500px]:shrink-0">
+                <div className="relative group">
+                  <div className="aspect-square rounded-lg overflow-hidden bg-gray-100 border-2 border-gray-200 flex items-center justify-center">
+                    {productImages.length > 0 ? (
+                    <img
+                      src={productImages[currentImageIndex]}
+                      alt={`${product?.name} - Image ${currentImageIndex + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                    ) : (
+                      <Package className="w-16 h-16 text-gray-300 max-[500px]:w-10 max-[500px]:h-10" aria-hidden />
+                    )}
+                  </div>
+                  <button
+                    onClick={() => setShowImageGalleryModal(true)}
+                    className="absolute top-3 right-3 bg-white/90 hover:bg-white p-2 rounded-lg shadow-lg transition-all hover:scale-105 max-[500px]:top-1.5 max-[500px]:right-1.5 max-[500px]:p-1.5"
+                    title="Edit product images"
+                  >
+                    <Edit className="w-4 h-4 text-gray-700 max-[500px]:w-3.5 max-[500px]:h-3.5" />
+                  </button>
+                  {productImages.length > 1 && (
+                  <button
+                    onClick={handlePreviousImage}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white p-2 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <ChevronLeft className="w-5 h-5 text-gray-700" />
+                  </button>
+                  )}
+                  {productImages.length > 1 && (
+                  <button
+                    onClick={handleNextImage}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white p-2 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <ChevronRight className="w-5 h-5 text-gray-700" />
+                  </button>
+                  )}
+                  {productImages.length > 1 && (
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
+                    {productImages.map((_, index) => (
+                      <button
+                        key={index}
+                        onClick={() => setCurrentImageIndex(index)}
+                        className={`w-2 h-2 rounded-full transition-all ${index === currentImageIndex ? 'bg-white w-6' : 'bg-white/50 hover:bg-white/75'}`}
+                      />
+                    ))}
+                  </div>
                   )}
                 </div>
-                <button
-                  onClick={() => setShowImageGalleryModal(true)}
-                  className="absolute top-3 right-3 bg-white/90 hover:bg-white p-2 rounded-lg shadow-lg transition-all hover:scale-105"
-                  title="Edit product images"
-                >
-                  <Edit className="w-4 h-4 text-gray-700" />
-                </button>
-                {productImages.length > 1 && (
-                <button
-                  onClick={handlePreviousImage}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white p-2 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
-                >
-                  <ChevronLeft className="w-5 h-5 text-gray-700" />
-                </button>
-                )}
-                {productImages.length > 1 && (
-                <button
-                  onClick={handleNextImage}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white p-2 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
-                >
-                  <ChevronRight className="w-5 h-5 text-gray-700" />
-                </button>
-                )}
-                {productImages.length > 1 && (
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
-                  {productImages.map((_, index) => (
-                    <button
-                      key={index}
-                      onClick={() => setCurrentImageIndex(index)}
-                      className={`w-2 h-2 rounded-full transition-all ${index === currentImageIndex ? 'bg-white w-6' : 'bg-white/50 hover:bg-white/75'}`}
-                    />
-                  ))}
-                </div>
-                )}
+              </div>
+
+              <div className="min-w-0 min-[501px]:col-span-1 max-[500px]:flex-1">
+                <p className="text-sm text-gray-500 mb-2 max-[500px]:mb-1">Description</p>
+                <p className="text-sm text-gray-700 leading-relaxed max-[500px]:text-[13px] max-[500px]:leading-snug">
+                  {product?.description ?? 'No description available.'}
+                </p>
               </div>
             </div>
 
-            {/* Product Information */}
-            <div className="lg:col-span-2">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 h-full">
-                <div>
-                  <p className="text-sm text-gray-500 mb-2">Description</p>
-                  <p className="text-sm text-gray-700 leading-relaxed">{product?.description ?? 'No description available.'}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">Category</p>
-                    <p className="text-sm font-medium text-gray-900">{product?.product_categories?.name ?? categoryTitle}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">Status</p>
-                    {familyCatalogHidden ? (
-                      <Badge variant="secondary" size="sm">Hidden</Badge>
-                    ) : (
-                      <Badge variant={product?.status === 'Active' ? 'success' : 'secondary'} size="sm">
-                        {product?.status === 'Active' ? 'In Stock' : product?.status ?? 'Active'}
-                      </Badge>
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">Branch</p>
-                    <p className="text-sm font-medium text-gray-900">{product?.branch ?? selectedBranch ?? 'All'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">Variants</p>
-                    <p className="text-sm font-medium text-gray-900">{variants.length} sizes</p>
-                  </div>
-                </div>
+            <div className="grid grid-cols-2 gap-4 min-[501px]:col-span-1 min-w-0 max-[500px]:col-span-full max-[500px]:gap-3 max-[500px]:border-t max-[500px]:border-gray-100 max-[500px]:pt-3">
+              <div>
+                <p className="text-xs text-gray-500 mb-1">Category</p>
+                <p className="text-sm font-medium text-gray-900">{product?.product_categories?.name ?? categoryTitle}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-1">Status</p>
+                {familyCatalogHidden ? (
+                  <Badge variant="secondary" size="sm">Hidden</Badge>
+                ) : (
+                  <Badge variant={product?.status === 'Active' ? 'success' : 'secondary'} size="sm">
+                    {product?.status === 'Active' ? 'In Stock' : product?.status ?? 'Active'}
+                  </Badge>
+                )}
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-1">Branch</p>
+                <p className="text-sm font-medium text-gray-900">{product?.branch ?? selectedBranch ?? 'All'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-1">Variants</p>
+                <p className="text-sm font-medium text-gray-900">{variants.length} sizes</p>
               </div>
             </div>
           </div>
@@ -1540,7 +1552,7 @@ export default function ProductFamilyPage() {
       </Card>
 
       {/* Variant Detail Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 min-[1400px]:grid-cols-3 gap-6">
         {/* Basic Information */}
         <Card>
           <CardHeader><CardTitle className="text-base">Basic Information</CardTitle></CardHeader>

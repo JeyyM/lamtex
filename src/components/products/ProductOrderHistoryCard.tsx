@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ArrowUpDown, Loader2, ShoppingCart } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowUpDown, Loader2, ShoppingCart } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
 import { TablePagination, TABLE_PAGE_SIZE } from '@/src/components/ui/TablePagination';
@@ -23,6 +23,26 @@ const getOrderStatusVariant = (
   return 'default';
 };
 
+type HistorySortKey =
+  | 'customer'
+  | 'order_date'
+  | 'required_date'
+  | 'trip'
+  | 'status'
+  | 'variant'
+  | 'quantity'
+  | 'branch'
+  | 'order_number';
+
+function HistoryCardMeta({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
 export interface ProductOrderHistoryCardProps {
   productId: string;
   active: boolean;
@@ -34,10 +54,9 @@ export function ProductOrderHistoryCard({
   active,
   canOpenDetail,
 }: ProductOrderHistoryCardProps) {
-  const navigate = useNavigate();
   const [rows, setRows] = useState<ProductOrderHistoryRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [sortKey, setSortKey] = useState<string>('order_date');
+  const [sortKey, setSortKey] = useState<HistorySortKey>('order_date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [tablePage, setTablePage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
@@ -64,24 +83,6 @@ export function ProductOrderHistoryCard({
     setStatusFilter('');
     setTablePage(1);
   }, [productId]);
-
-  const handleSort = (key: string) => {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
-  };
-
-  const sortIcon = (col: string) => {
-    if (sortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return sortDir === 'asc' ? (
-      <ArrowUp className="w-3 h-3 ml-1 inline text-red-600" />
-    ) : (
-      <ArrowDown className="w-3 h-3 ml-1 inline text-red-600" />
-    );
-  };
 
   const distinctStatuses = useMemo(() => {
     const s = new Set(rows.map((r) => r.status).filter(Boolean));
@@ -130,7 +131,7 @@ export function ProductOrderHistoryCard({
           av = a.orderDate ?? '';
           bv = b.orderDate ?? '';
           break;
-        case 'required':
+        case 'required_date':
           av = a.requiredDate ?? '';
           bv = b.requiredDate ?? '';
           break;
@@ -167,15 +168,11 @@ export function ProductOrderHistoryCard({
 
   useEffect(() => {
     setTablePage(1);
-  }, [productId, rows.length, statusFilter]);
-
-  const openDetail = (orderId: string) => {
-    if (canOpenDetail) navigate(`/orders/${orderId}`);
-  };
+  }, [productId, rows.length, statusFilter, sortKey, sortDir]);
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="px-4 py-3 sm:px-4 sm:py-3 max-[475px]:px-3 max-[475px]:py-2.5">
         <CardTitle className="flex items-center gap-2 flex-wrap">
           <ShoppingCart className="w-5 h-5" />
           <span>Order History</span>
@@ -184,24 +181,56 @@ export function ProductOrderHistoryCard({
           </span>
         </CardTitle>
         {!loading && rows.length > 0 && (
-          <div className="md:hidden mt-3">
-            <select
-              aria-label="Filter by order status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
-            >
-              <option value="">Status</option>
-              {distinctStatuses.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-col gap-3 mt-3 w-full min-w-0 max-[475px]:gap-2">
+            <div className="flex flex-nowrap items-center gap-3 max-[600px]:flex-col max-[600px]:items-stretch max-[475px]:gap-2">
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 min-w-[10.5rem] max-[600px]:min-w-0 max-[600px]:w-full"
+              >
+                <option value="">All Statuses</option>
+                {distinctStatuses.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              <div className="flex flex-nowrap items-center gap-3 min-w-0 max-[600px]:w-full max-[475px]:gap-2">
+                <div className="relative shrink-0 min-w-[13.5rem] max-[600px]:min-w-0 max-[600px]:flex-1">
+                  <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                  <select
+                    aria-label="Sort order history by"
+                    value={sortKey}
+                    onChange={(e) => setSortKey(e.target.value as HistorySortKey)}
+                    className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
+                  >
+                    <option value="order_date">Order Date</option>
+                    <option value="required_date">Required Date</option>
+                    <option value="customer">Customer</option>
+                    <option value="trip">Trip ID</option>
+                    <option value="status">Status</option>
+                    <option value="variant">Variant</option>
+                    <option value="quantity">Quantity</option>
+                    <option value="branch">Branch</option>
+                    <option value="order_number">Order Number</option>
+                  </select>
+                </div>
+                <select
+                  aria-label="Sort direction"
+                  value={sortDir}
+                  onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')}
+                  className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 max-[475px]:px-2"
+                >
+                  <option value="desc">Descending</option>
+                  <option value="asc">Ascending</option>
+                </select>
+              </div>
+            </div>
           </div>
         )}
       </CardHeader>
-      <CardContent className="p-0">
+      <CardContent className="p-4 sm:p-4">
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-6 h-6 animate-spin text-red-400" />
@@ -212,172 +241,117 @@ export function ProductOrderHistoryCard({
             <p className="text-gray-500 text-sm font-medium">No orders yet for this product</p>
             <p className="text-gray-400 text-xs mt-1">Order lines appear here once customers place orders</p>
           </div>
+        ) : rowsMatchingFilters.length === 0 ? (
+          <div className="px-4 py-12 text-center text-sm text-gray-500">
+            No orders match the selected status. Choose{' '}
+            <span className="font-medium text-gray-700">All Statuses</span> to show all.
+          </div>
         ) : (
-          <>
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b">
-                  <tr>
-                    <th
-                      onClick={() => handleSort('order_number')}
-                      className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                    >
-                      <span className="inline-flex items-center">
-                        Order Number{sortIcon('order_number')}
-                      </span>
-                    </th>
-                    <th
-                      onClick={() => handleSort('branch')}
-                      className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                    >
-                      <span className="inline-flex items-center">Branch{sortIcon('branch')}</span>
-                    </th>
-                    <th
-                      onClick={() => handleSort('trip')}
-                      className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                    >
-                      <span className="inline-flex items-center">Trip ID{sortIcon('trip')}</span>
-                    </th>
-                    <th className="px-3 py-3 text-center font-medium align-top min-w-[8.5rem] max-w-[12rem]">
-                      <div className="normal-case flex justify-center">
-                        <select
-                          aria-label="Filter by order status"
-                          value={statusFilter}
-                          onChange={(e) => setStatusFilter(e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-full max-w-[10rem] text-sm font-medium text-gray-800 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500"
-                        >
-                          <option value="">Status</option>
-                          {distinctStatuses.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
+          <div className="space-y-3">
+            {pagedRows.map((row) => {
+              const statusBadge = (
+                <Badge variant={getOrderStatusVariant(row.status)}>{row.status}</Badge>
+              );
+              const cardInner = (
+                <div className="relative z-10 pointer-events-none space-y-3">
+                  <div className="flex flex-row items-start justify-between gap-3 max-[550px]:flex-col">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-gray-900 truncate">{row.customerName ?? '—'}</div>
+                      <div className="mt-1.5 hidden max-[550px]:flex flex-wrap items-center gap-1.5">
+                        {statusBadge}
                       </div>
-                    </th>
-                    <th
-                      onClick={() => handleSort('order_date')}
-                      className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                    >
-                      <span className="inline-flex items-center">
-                        Order Date{sortIcon('order_date')}
-                      </span>
-                    </th>
-                    <th
-                      onClick={() => handleSort('required')}
-                      className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                    >
-                      <span className="inline-flex items-center">Required{sortIcon('required')}</span>
-                    </th>
-                    <th
-                      onClick={() => handleSort('customer')}
-                      className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                    >
-                      <span className="inline-flex items-center">Customer{sortIcon('customer')}</span>
-                    </th>
-                    <th
-                      onClick={() => handleSort('variant')}
-                      className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                    >
-                      <span className="inline-flex items-center">Variant{sortIcon('variant')}</span>
-                    </th>
-                    <th
-                      onClick={() => handleSort('quantity')}
-                      className="px-5 py-3 text-right font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                    >
-                      <span className="inline-flex items-center justify-end w-full">
-                        Qty{sortIcon('quantity')}
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {rowsMatchingFilters.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="px-5 py-12 text-center text-sm text-gray-500">
-                        No orders match the selected status. Choose{' '}
-                        <span className="font-medium text-gray-700">Status</span> to show all.
-                      </td>
-                    </tr>
-                  ) : (
-                    pagedRows.map((row) => (
-                      <tr
-                        key={row.lineId}
-                        className={canOpenDetail ? 'hover:bg-gray-50 cursor-pointer' : undefined}
-                        onClick={() => openDetail(row.orderId)}
-                      >
-                        <td className="px-5 py-3 font-mono text-xs text-blue-600 font-semibold">
-                          {row.orderNumber}
-                        </td>
-                        <td className="px-5 py-3 text-gray-900">{row.branchName ?? '—'}</td>
-                        <td className="px-5 py-3">
-                          <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
-                        </td>
-                        <td className="px-5 py-3 text-center align-middle">
-                          <Badge variant={getOrderStatusVariant(row.status)}>{row.status}</Badge>
-                        </td>
-                        <td className="px-5 py-3 text-gray-600 text-xs">{fmt(row.orderDate)}</td>
-                        <td className="px-5 py-3 text-gray-600 text-xs">{fmt(row.requiredDate)}</td>
-                        <td className="px-5 py-3 text-gray-900">{row.customerName ?? '—'}</td>
-                        <td className="px-5 py-3 text-gray-900">{row.variantLabel}</td>
-                        <td className="px-5 py-3 text-right font-medium text-gray-900">
-                          {row.quantity.toLocaleString()}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="md:hidden divide-y divide-gray-200">
-              {rowsMatchingFilters.length === 0 ? (
-                <div className="p-6 text-center text-sm text-gray-500">
-                  No orders match the selected status.
-                </div>
-              ) : (
-                pagedRows.map((row) => (
-                  <div
-                    key={row.lineId}
-                    className={
-                      canOpenDetail
-                        ? 'p-4 space-y-2 cursor-pointer hover:bg-gray-50'
-                        : 'p-4 space-y-2'
-                    }
-                    onClick={() => openDetail(row.orderId)}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-mono text-xs text-blue-600 font-semibold break-all">
-                          {row.orderNumber}
-                        </p>
-                        <p className="text-sm text-gray-900 mt-0.5">{row.customerName ?? '—'}</p>
-                        <p className="text-xs text-gray-500">{row.variantLabel}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 max-[550px]:mt-1">
+                        <span className="tabular-nums text-gray-600">{row.orderNumber}</span>
+                        {row.branchName && (
+                          <>
+                            <span aria-hidden className="text-gray-300">·</span>
+                            <span className="truncate">{row.branchName}</span>
+                          </>
+                        )}
+                        {row.variantLabel && (
+                          <>
+                            <span aria-hidden className="text-gray-300">·</span>
+                            <span className="truncate">{row.variantLabel}</span>
+                          </>
+                        )}
                       </div>
-                      <Badge variant={getOrderStatusVariant(row.status)}>{row.status}</Badge>
+                      <div className="mt-1 hidden max-[600px]:flex items-center gap-1.5 text-xs text-gray-500">
+                        <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Trip ID</span>
+                        <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
+                      </div>
                     </div>
-                    <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-gray-500">
-                      <span>{row.branchName ?? '—'}</span>
-                      <span>{fmt(row.orderDate)}</span>
-                      <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 max-[550px]:hidden">
+                      {statusBadge}
                     </div>
-                    <p className="text-xs font-medium text-gray-900">Qty: {row.quantity.toLocaleString()}</p>
                   </div>
-                ))
-              )}
-            </div>
+                  <div className="grid gap-3 pt-3 border-t border-gray-100 grid-cols-4 max-[600px]:grid-cols-3 max-[400px]:grid-cols-2">
+                    <div className="hidden max-[400px]:block min-w-0">
+                      <HistoryCardMeta label="Dates">
+                        <div className="space-y-2">
+                          <div>
+                            <div className="text-xs text-gray-500">Order</div>
+                            <span className="tabular-nums">{fmt(row.orderDate)}</span>
+                          </div>
+                          <div>
+                            <div className="text-xs text-gray-500">Required</div>
+                            <span className="tabular-nums">{fmt(row.requiredDate)}</span>
+                          </div>
+                        </div>
+                      </HistoryCardMeta>
+                    </div>
+                    <div className="max-[400px]:hidden">
+                      <HistoryCardMeta label="Order Date">
+                        <span className="tabular-nums">{fmt(row.orderDate)}</span>
+                      </HistoryCardMeta>
+                    </div>
+                    <div className="max-[400px]:hidden">
+                      <HistoryCardMeta label="Required Date">
+                        <span className="tabular-nums">{fmt(row.requiredDate)}</span>
+                      </HistoryCardMeta>
+                    </div>
+                    <div className="max-[600px]:hidden">
+                      <HistoryCardMeta label="Trip ID">
+                        <OrderTripIdCell tripNumber={row.tripNumber} tripId={row.tripId} />
+                      </HistoryCardMeta>
+                    </div>
+                    <HistoryCardMeta label="Qty">
+                      <span className="font-semibold tabular-nums">{row.quantity.toLocaleString()}</span>
+                    </HistoryCardMeta>
+                  </div>
+                </div>
+              );
 
-            {rowsMatchingFilters.length > 0 && (
-              <TablePagination
-                page={tablePage}
-                total={sortedRows.length}
-                onPageChange={setTablePage}
-              />
-            )}
-          </>
+              return (
+                <div
+                  key={row.lineId}
+                  className={`relative rounded-xl border border-gray-200 bg-white p-4 transition-all ${
+                    canOpenDetail
+                      ? 'hover:border-red-300 hover:shadow-sm focus-within:border-red-400 focus-within:ring-2 focus-within:ring-red-500/20'
+                      : ''
+                  }`}
+                >
+                  {canOpenDetail && (
+                    <Link
+                      to={`/orders/${row.orderId}`}
+                      className="absolute inset-0 z-0 rounded-xl outline-none"
+                      aria-label={`Open order ${row.orderNumber}`}
+                    />
+                  )}
+                  {cardInner}
+                </div>
+              );
+            })}
+          </div>
         )}
       </CardContent>
+      {!loading && rowsMatchingFilters.length > 0 && (
+        <TablePagination
+          page={tablePage}
+          total={sortedRows.length}
+          onPageChange={setTablePage}
+          className="flex-row items-center justify-between"
+        />
+      )}
     </Card>
   );
 }

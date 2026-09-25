@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardList, Factory, Loader2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowUpDown, ClipboardList, Factory, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
 import { TablePagination, TABLE_PAGE_SIZE } from '@/src/components/ui/TablePagination';
@@ -40,6 +40,31 @@ type ValidPrHistoryRow = ProductPrHistoryRow & {
   production_requests: NonNullable<ProductPrHistoryRow['production_requests']>;
 };
 
+type HistorySortKey =
+  | 'pr_number'
+  | 'branch'
+  | 'status'
+  | 'request_date'
+  | 'expected'
+  | 'variant'
+  | 'qty_requested'
+  | 'qty_completed';
+
+function HistoryCardMeta({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
+function completedClass(pct: number): string {
+  if (pct >= 100) return 'text-green-600 font-semibold';
+  if (pct > 0) return 'text-amber-600 font-semibold';
+  return 'text-gray-400';
+}
+
 export interface ProductProductionRequestHistoryCardProps {
   productId: string;
   active: boolean;
@@ -51,10 +76,9 @@ export function ProductProductionRequestHistoryCard({
   active,
   canOpenDetail,
 }: ProductProductionRequestHistoryCardProps) {
-  const navigate = useNavigate();
   const [rows, setRows] = useState<ProductPrHistoryRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [sortKey, setSortKey] = useState<string>('request_date');
+  const [sortKey, setSortKey] = useState<HistorySortKey>('request_date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [tablePage, setTablePage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
@@ -82,24 +106,6 @@ export function ProductProductionRequestHistoryCard({
     setTablePage(1);
   }, [productId]);
 
-  const handleSort = (key: string) => {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
-  };
-
-  const sortIcon = (col: string) => {
-    if (sortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return sortDir === 'asc' ? (
-      <ArrowUp className="w-3 h-3 ml-1 inline text-red-600" />
-    ) : (
-      <ArrowDown className="w-3 h-3 ml-1 inline text-red-600" />
-    );
-  };
-
   const distinctStatuses = useMemo(() => {
     const s = new Set<string>(PR_STATUSES);
     for (const r of rows) {
@@ -110,9 +116,7 @@ export function ProductProductionRequestHistoryCard({
   }, [rows]);
 
   const rowsMatchingFilters = useMemo(() => {
-    const valid = rows.filter(
-      (r): r is ValidPrHistoryRow => r.production_requests != null,
-    );
+    const valid = rows.filter((r): r is ValidPrHistoryRow => r.production_requests != null);
     if (statusFilter === '') return valid;
     return valid.filter((r) => r.production_requests.status === statusFilter);
   }, [rows, statusFilter]);
@@ -189,284 +193,197 @@ export function ProductProductionRequestHistoryCard({
 
   useEffect(() => {
     setTablePage(1);
-  }, [productId, rows.length, statusFilter]);
-
-  const openDetail = (requestId: string) => {
-    if (canOpenDetail) navigate(`/production-requests/${requestId}`);
-  };
+  }, [productId, rows.length, statusFilter, sortKey, sortDir]);
 
   return (
     <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 flex-wrap">
-            <ClipboardList className="w-5 h-5" />
-            <span>Production Request History</span>
-            <span className="text-base font-medium text-gray-500 tabular-nums">
-              ({rowsMatchingFilters.length})
-            </span>
-          </CardTitle>
-          {!loading && rows.length > 0 && (
-            <div className="md:hidden mt-3">
+      <CardHeader className="px-4 py-3 sm:px-4 sm:py-3 max-[475px]:px-3 max-[475px]:py-2.5">
+        <CardTitle className="flex items-center gap-2 flex-wrap">
+          <ClipboardList className="w-5 h-5" />
+          <span>Production Request History</span>
+          <span className="text-base font-medium text-gray-500 tabular-nums">
+            ({rowsMatchingFilters.length})
+          </span>
+        </CardTitle>
+        {!loading && rows.length > 0 && (
+          <div className="flex flex-col gap-3 mt-3 w-full min-w-0 max-[475px]:gap-2">
+            <div className="flex flex-nowrap items-center gap-3 max-[600px]:flex-col max-[600px]:items-stretch max-[475px]:gap-2">
               <select
                 aria-label="Filter by production request status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
+                className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 min-w-[10.5rem] max-[600px]:min-w-0 max-[600px]:w-full"
               >
-                <option value="">Status</option>
+                <option value="">All Statuses</option>
                 {distinctStatuses.map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
                 ))}
               </select>
-            </div>
-          )}
-        </CardHeader>
-        <CardContent className="p-0">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-6 h-6 animate-spin text-red-400" />
-            </div>
-          ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center px-4">
-              <Factory className="w-12 h-12 text-gray-300 mb-4" />
-              <p className="text-gray-500 text-sm font-medium">
-                No production requests yet for this product
-              </p>
-              <p className="text-gray-400 text-xs mt-1">
-                Use Request Production above to start a new request
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b">
-                    <tr>
-                      <th
-                        onClick={() => handleSort('pr_number')}
-                        className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">
-                          PR Number{sortIcon('pr_number')}
-                        </span>
-                      </th>
-                      <th
-                        onClick={() => handleSort('branch')}
-                        className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">
-                          Branch{sortIcon('branch')}
-                        </span>
-                      </th>
-                      <th className="px-3 py-3 text-center font-medium align-top min-w-[8.5rem] max-w-[12rem]">
-                        <div className="normal-case flex justify-center">
-                          <select
-                            aria-label="Filter by production request status"
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-full max-w-[10rem] text-sm font-medium text-gray-800 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500"
-                          >
-                            <option value="">Status</option>
-                            {distinctStatuses.map((s) => (
-                              <option key={s} value={s}>
-                                {s}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleSort('request_date')}
-                        className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">
-                          Request Date{sortIcon('request_date')}
-                        </span>
-                      </th>
-                      <th
-                        onClick={() => handleSort('expected')}
-                        className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">
-                          Expected{sortIcon('expected')}
-                        </span>
-                      </th>
-                      <th
-                        onClick={() => handleSort('variant')}
-                        className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center">
-                          Variant{sortIcon('variant')}
-                        </span>
-                      </th>
-                      <th
-                        onClick={() => handleSort('qty_requested')}
-                        className="px-5 py-3 text-right font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center justify-end w-full">
-                          Qty Requested{sortIcon('qty_requested')}
-                        </span>
-                      </th>
-                      <th
-                        onClick={() => handleSort('qty_completed')}
-                        className="px-5 py-3 text-right font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        <span className="inline-flex items-center justify-end w-full">
-                          Qty Completed{sortIcon('qty_completed')}
-                        </span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {rowsMatchingFilters.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="px-5 py-12 text-center text-sm text-gray-500">
-                          No production requests match the selected status. Choose{' '}
-                          <span className="font-medium text-gray-700">Status</span> to show all.
-                        </td>
-                      </tr>
-                    ) : (
-                      pagedRows.map((row) => {
-                        const pr = row.production_requests;
-                        const pct =
-                          row.quantity > 0
-                            ? Math.round((row.quantity_completed / row.quantity) * 100)
-                            : 0;
-                        const variantLabel =
-                          row.product_variants?.size ||
-                          row.product_variants?.sku ||
-                          '—';
-                        return (
-                          <tr
-                            key={row.id}
-                            className={
-                              canOpenDetail ? 'hover:bg-gray-50 cursor-pointer' : undefined
-                            }
-                            onClick={() => openDetail(pr.id)}
-                          >
-                            <td className="px-5 py-3 font-mono text-xs text-indigo-600 font-semibold">
-                              {pr.pr_number}
-                            </td>
-                            <td className="px-5 py-3 text-gray-900">
-                              {pr.branches?.name ?? '—'}
-                            </td>
-                            <td className="px-5 py-3 text-center align-middle">
-                              <Badge variant={getStatusVariant(pr.status)}>{pr.status}</Badge>
-                            </td>
-                            <td className="px-5 py-3 text-gray-600 text-xs">{fmt(pr.request_date)}</td>
-                            <td className="px-5 py-3 text-gray-600 text-xs">
-                              {fmt(pr.expected_completion_date)}
-                            </td>
-                            <td className="px-5 py-3 text-gray-900">{variantLabel}</td>
-                            <td className="px-5 py-3 text-right font-medium text-gray-900">
-                              {Number(row.quantity).toLocaleString()}
-                            </td>
-                            <td className="px-5 py-3 text-right">
-                              <span
-                                className={
-                                  pct >= 100
-                                    ? 'text-green-600 font-semibold'
-                                    : pct > 0
-                                      ? 'text-amber-600 font-semibold'
-                                      : 'text-gray-400'
-                                }
-                              >
-                                {Number(row.quantity_completed).toLocaleString()}
-                              </span>
-                              <span className="text-gray-400 text-xs ml-1">({pct}%)</span>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+              <div className="flex flex-nowrap items-center gap-3 min-w-0 max-[600px]:w-full max-[475px]:gap-2">
+                <div className="relative shrink-0 min-w-[13.5rem] max-[600px]:min-w-0 max-[600px]:flex-1">
+                  <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                  <select
+                    aria-label="Sort production request history by"
+                    value={sortKey}
+                    onChange={(e) => setSortKey(e.target.value as HistorySortKey)}
+                    className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
+                  >
+                    <option value="request_date">Request Date</option>
+                    <option value="expected">Expected Date</option>
+                    <option value="pr_number">PR Number</option>
+                    <option value="branch">Branch</option>
+                    <option value="status">Status</option>
+                    <option value="variant">Variant</option>
+                    <option value="qty_requested">Qty Requested</option>
+                    <option value="qty_completed">Qty Completed</option>
+                  </select>
+                </div>
+                <select
+                  aria-label="Sort direction"
+                  value={sortDir}
+                  onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')}
+                  className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 max-[475px]:px-2"
+                >
+                  <option value="desc">Descending</option>
+                  <option value="asc">Ascending</option>
+                </select>
               </div>
-
-              <div className="md:hidden divide-y divide-gray-200">
-                {rowsMatchingFilters.length === 0 ? (
-                  <div className="p-6 text-center text-sm text-gray-500">
-                    No production requests match the selected status. Choose{' '}
-                    <span className="font-medium text-gray-700">Status</span> to show all.
-                  </div>
-                ) : (
-                  pagedRows.map((row) => {
-                    const pr = row.production_requests;
-                    const pct =
-                      row.quantity > 0
-                        ? Math.round((row.quantity_completed / row.quantity) * 100)
-                        : 0;
-                    const variantLabel =
-                      row.product_variants?.size || row.product_variants?.sku || '—';
-                    return (
-                      <div
-                        key={row.id}
-                        className={
-                          canOpenDetail
-                            ? 'p-4 space-y-3 cursor-pointer hover:bg-gray-50'
-                            : 'p-4 space-y-3'
-                        }
-                        onClick={() => openDetail(pr.id)}
-                      >
-                        <div className="space-y-2">
-                          <div className="min-w-0">
-                            <p className="font-mono text-xs text-indigo-600 font-semibold break-all">
-                              {pr.pr_number}
-                            </p>
-                            <p className="text-sm font-medium text-gray-900 mt-0.5">
-                              {pr.branches?.name ?? '—'}
-                            </p>
-                            <p className="text-xs text-gray-500 mt-0.5">{variantLabel}</p>
-                          </div>
-                          <div className="flex justify-center">
-                            <Badge variant={getStatusVariant(pr.status)}>{pr.status}</Badge>
-                          </div>
+            </div>
+          </div>
+        )}
+      </CardHeader>
+      <CardContent className="p-4 sm:p-4">
+        {loading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="w-6 h-6 animate-spin text-red-400" />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center px-4">
+            <Factory className="w-12 h-12 text-gray-300 mb-4" />
+            <p className="text-gray-500 text-sm font-medium">
+              No production requests yet for this product
+            </p>
+            <p className="text-gray-400 text-xs mt-1">
+              Use Request Production above to start a new request
+            </p>
+          </div>
+        ) : rowsMatchingFilters.length === 0 ? (
+          <div className="px-4 py-12 text-center text-sm text-gray-500">
+            No production requests match the selected status. Choose{' '}
+            <span className="font-medium text-gray-700">All Statuses</span> to show all.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {pagedRows.map((row) => {
+              const pr = row.production_requests;
+              const pct =
+                row.quantity > 0 ? Math.round((row.quantity_completed / row.quantity) * 100) : 0;
+              const variantLabel =
+                row.product_variants?.size || row.product_variants?.sku || '—';
+              const statusBadge = (
+                <Badge variant={getStatusVariant(pr.status)}>{pr.status}</Badge>
+              );
+              return (
+                <div
+                  key={row.id}
+                  className={`relative rounded-xl border border-gray-200 bg-white p-4 transition-all ${
+                    canOpenDetail
+                      ? 'hover:border-red-300 hover:shadow-sm focus-within:border-red-400 focus-within:ring-2 focus-within:ring-red-500/20'
+                      : ''
+                  }`}
+                >
+                  {canOpenDetail && (
+                    <Link
+                      to={`/production-requests/${pr.id}`}
+                      className="absolute inset-0 z-0 rounded-xl outline-none"
+                      aria-label={`Open production request ${pr.pr_number}`}
+                    />
+                  )}
+                  <div className="relative z-10 pointer-events-none space-y-3">
+                    <div className="flex flex-row items-start justify-between gap-3 max-[550px]:flex-col">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-gray-900 truncate">{pr.pr_number}</div>
+                        <div className="mt-1.5 hidden max-[550px]:flex flex-wrap items-center gap-1.5">
+                          {statusBadge}
                         </div>
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div>
-                            <p className="text-gray-500">Requested</p>
-                            <p className="font-medium text-gray-900">
-                              {Number(row.quantity).toLocaleString()}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-gray-500">Completed</p>
-                            <p
-                              className={`font-medium ${
-                                pct >= 100
-                                  ? 'text-green-600'
-                                  : pct > 0
-                                    ? 'text-amber-600'
-                                    : 'text-gray-400'
-                              }`}
-                            >
-                              {Number(row.quantity_completed).toLocaleString()}{' '}
-                              <span className="text-gray-400">({pct}%)</span>
-                            </p>
-                          </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 max-[550px]:mt-1">
+                          <span className="truncate">{pr.branches?.name ?? '—'}</span>
+                          {variantLabel !== '—' && (
+                            <>
+                              <span aria-hidden className="text-gray-300">·</span>
+                              <span className="truncate">{variantLabel}</span>
+                            </>
+                          )}
                         </div>
-                        <p className="text-xs text-gray-400 pt-1 border-t">
-                          Requested: {fmt(pr.request_date)}
-                        </p>
+                        <div className="mt-1 hidden max-[600px]:flex items-center gap-1.5 text-xs text-gray-500">
+                          <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">
+                            Completed
+                          </span>
+                          <span className={`tabular-nums ${completedClass(pct)}`}>
+                            {Number(row.quantity_completed).toLocaleString()} ({pct}%)
+                          </span>
+                        </div>
                       </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {rowsMatchingFilters.length > 0 && (
-                <TablePagination
-                  page={tablePage}
-                  total={sortedRows.length}
-                  onPageChange={setTablePage}
-                />
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 max-[550px]:hidden">
+                        {statusBadge}
+                      </div>
+                    </div>
+                    <div className="grid gap-3 pt-3 border-t border-gray-100 grid-cols-4 max-[600px]:grid-cols-3 max-[400px]:grid-cols-2">
+                      <div className="hidden max-[400px]:block min-w-0">
+                        <HistoryCardMeta label="Dates">
+                          <div className="space-y-2">
+                            <div>
+                              <div className="text-xs text-gray-500">Request</div>
+                              <span className="tabular-nums">{fmt(pr.request_date)}</span>
+                            </div>
+                            <div>
+                              <div className="text-xs text-gray-500">Expected</div>
+                              <span className="tabular-nums">{fmt(pr.expected_completion_date)}</span>
+                            </div>
+                          </div>
+                        </HistoryCardMeta>
+                      </div>
+                      <div className="max-[400px]:hidden">
+                        <HistoryCardMeta label="Request Date">
+                          <span className="tabular-nums">{fmt(pr.request_date)}</span>
+                        </HistoryCardMeta>
+                      </div>
+                      <div className="max-[400px]:hidden">
+                        <HistoryCardMeta label="Expected">
+                          <span className="tabular-nums">{fmt(pr.expected_completion_date)}</span>
+                        </HistoryCardMeta>
+                      </div>
+                      <HistoryCardMeta label="Qty Requested">
+                        <span className="font-semibold tabular-nums">
+                          {Number(row.quantity).toLocaleString()}
+                        </span>
+                      </HistoryCardMeta>
+                      <div className="max-[600px]:hidden">
+                        <HistoryCardMeta label="Qty Completed">
+                          <span className={`tabular-nums ${completedClass(pct)}`}>
+                            {Number(row.quantity_completed).toLocaleString()}
+                            <span className="text-gray-400 text-xs font-normal ml-1">({pct}%)</span>
+                          </span>
+                        </HistoryCardMeta>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </CardContent>
+      {!loading && rowsMatchingFilters.length > 0 && (
+        <TablePagination
+          page={tablePage}
+          total={sortedRows.length}
+          onPageChange={setTablePage}
+          className="flex-row items-center justify-between"
+        />
+      )}
+    </Card>
   );
 }

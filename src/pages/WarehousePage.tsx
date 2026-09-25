@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Package, FileText, Truck, Calendar, History, Search, AlertTriangle, CheckCircle, X, Factory, ShoppingCart, Clock, TrendingUp, Activity, RefreshCw, GitBranch, Loader2, ArrowUp, ArrowDown, ArrowUpDown, ChevronLeft, ChevronRight, Camera, CheckCircle2, Box, DollarSign, CalendarRange } from 'lucide-react';
+import { Package, FileText, Truck, Calendar, History, Search, AlertTriangle, CheckCircle, X, Factory, ShoppingCart, Clock, TrendingUp, Activity, RefreshCw, GitBranch, Loader2, ArrowUpDown, ChevronLeft, ChevronRight, Camera, CheckCircle2, Box, DollarSign, CalendarRange, ClipboardList, Send } from 'lucide-react';
 import { FulfillOrderModal, type FulfillmentData, type DeliveryProofDetails } from '@/src/components/orders/FulfillOrderModal';
 import { MarkInTransitModal } from '@/src/components/orders/MarkInTransitModal';
 import type { OrderLineItem } from '@/src/types/orders';
 import { Button } from '@/src/components/ui/Button';
-import { StatKpiCard } from '@/src/components/ui/StatKpiCard';
+import { StatKpiCard, STAT_KPI_GRID_CLASS } from '@/src/components/ui/StatKpiCard';
+import { Card, CardContent } from '@/src/components/ui/Card';
+import { WarehousePrPoCalendar } from '@/src/components/warehouse/WarehousePrPoCalendar';
 import { PortalModalOverlay } from '@/src/components/ui/PortalModalOverlay';
 import { ModalPortal } from '@/src/components/ui/ModalPortal';
 import { TablePagination, TABLE_PAGE_SIZE } from '@/src/components/ui/TablePagination';
@@ -80,6 +82,48 @@ import {
 type TabType = 'inventory' | 'requests' | 'orders' | 'movements';
 type StockStatus = 'healthy' | 'warning' | 'critical';
 type RequestType = 'production' | 'purchase';
+type FinishedSortKey =
+  | 'productName'
+  | 'variantSize'
+  | 'category'
+  | 'currentStock'
+  | 'quota'
+  | 'status'
+  | 'lastRestocked';
+type RawSortKey = 'name' | 'category' | 'currentStock' | 'status' | 'lastRestocked';
+type PrScheduleSortKey =
+  | 'productName'
+  | 'productSku'
+  | 'quantity'
+  | 'requestDateIso'
+  | 'expectedCompletionIso'
+  | 'status'
+  | 'requestedBy';
+type PoScheduleSortKey =
+  | 'materialName'
+  | 'materialCode'
+  | 'quantity'
+  | 'supplier'
+  | 'requestedDeliveryFmt'
+  | 'estimatedArrivalFmt'
+  | 'status'
+  | 'requestedBy'
+  | 'orderDateIso';
+
+function WarehouseCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
+function quotaBarClass(pct: number): string {
+  if (pct > 60) return 'bg-green-500';
+  if (pct > 30) return 'bg-yellow-500';
+  return 'bg-red-500';
+}
 
 type MovementsTabSelection =
   | {
@@ -303,23 +347,6 @@ function normalizeAnchorDateKey(isoOrYmd: string | null | undefined): string | n
   const s = String(isoOrYmd).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   return dateKeyLocalFromIso(s);
-}
-
-interface WarehouseCalendarEvent {
-  id: string;
-  calendarKind: 'production' | 'purchase' | 'ibr';
-  anchorDateKey: string;
-  title: string;
-  detail?: string;
-  recordRoute: 'production' | 'purchase' | 'ibr';
-  recordId: string;
-  quantity?: number;
-  unit?: string;
-  supplier?: string;
-  status: string;
-  /** Set on standalone IBR rows for tab filter (product lines → PR tab, raw lines → PO tab). */
-  ibrHasProduct?: boolean;
-  ibrHasRawMaterial?: boolean;
 }
 
 // ── Order Delivery Calendar ────────────────────────────────────────────────
@@ -575,149 +602,6 @@ function orderDeliveryStatusBadge(status: string): string {
       return 'bg-gray-100 text-gray-800 border-gray-300';
   }
 }
-// ──────────────────────────────────────────────────────────────────────────
-
-function calendarKindChipClass(kind: WarehouseCalendarEvent['calendarKind']): string {
-  switch (kind) {
-    case 'production':
-      return 'bg-green-500 text-white';
-    case 'purchase':
-      return 'bg-blue-500 text-white';
-    case 'ibr':
-      return 'bg-amber-600 text-white';
-    default:
-      return 'bg-gray-500 text-white';
-  }
-}
-
-function calendarKindLabel(kind: WarehouseCalendarEvent['calendarKind']): string {
-  switch (kind) {
-    case 'production':
-      return 'Production';
-    case 'purchase':
-      return 'Purchase';
-    case 'ibr':
-      return 'Inter-branch';
-    default:
-      return 'Event';
-  }
-}
-
-/** Mirrors logistics status semantics from InterBranchRequestsPage. */
-function ibrScheduleBadgeClass(status: string): string {
-  switch (status) {
-    case 'Fulfilled':
-    case 'Completed':
-    case 'Delivered':
-      return 'bg-green-100 text-green-800 border-green-300';
-    case 'Cancelled':
-    case 'Rejected':
-      return 'bg-red-100 text-red-800 border-red-300';
-    case 'Pending':
-    case 'Loading':
-    case 'Packed':
-    case 'Ready':
-    case 'In Transit':
-    case 'Partially Fulfilled':
-      return 'bg-amber-100 text-amber-900 border-amber-300';
-    case 'Approved':
-    case 'Scheduled':
-      return 'bg-indigo-100 text-indigo-800 border-indigo-300';
-    case 'Draft':
-      return 'bg-gray-100 text-gray-800 border-gray-300';
-    default:
-      return 'bg-gray-100 text-gray-800 border-gray-300';
-  }
-}
-
-function calendarEventStatusBadgeClass(ev: WarehouseCalendarEvent): string {
-  switch (ev.recordRoute) {
-    case 'production':
-      return prScheduleBadgeClass(ev.status);
-    case 'purchase':
-      return poScheduleBadgeClass(ev.status);
-    case 'ibr':
-      return ibrScheduleBadgeClass(ev.status);
-    default:
-      return 'bg-gray-100 text-gray-800 border-gray-300';
-  }
-}
-
-/**
- * PR tab: production rows + standalone IBR rows that include product lines.
- * PO tab: purchase rows + standalone IBR rows that include raw-material lines.
- */
-function warehouseCalendarEventMatchesRequestTab(ev: WarehouseCalendarEvent, tab: RequestType): boolean {
-  if (ev.recordRoute === 'production') return tab === 'production';
-  if (ev.recordRoute === 'purchase') return tab === 'purchase';
-  if (ev.recordRoute === 'ibr') {
-    if (tab === 'production') return ev.ibrHasProduct === true;
-    return ev.ibrHasRawMaterial === true;
-  }
-  return false;
-}
-
-function stripCalendarEventHeadline(ev: WarehouseCalendarEvent): string {
-  switch (ev.recordRoute) {
-    case 'production':
-      return 'Production request';
-    case 'purchase':
-      return 'Purchase order';
-    case 'ibr':
-      return 'Inter-branch';
-    default:
-      return 'Schedule';
-  }
-}
-
-function stripCalendarItemLabel(ev: WarehouseCalendarEvent): string {
-  switch (ev.recordRoute) {
-    case 'production':
-      return 'Product';
-    case 'purchase':
-      return 'Material';
-    case 'ibr':
-      return 'Details';
-    default:
-      return 'Item';
-  }
-}
-
-function stripCalendarIconWrapClass(ev: WarehouseCalendarEvent): string {
-  if (ev.calendarKind === 'ibr') return 'bg-amber-100';
-  if (ev.calendarKind === 'purchase') return 'bg-blue-100';
-  return 'bg-green-100';
-}
-
-function stripCalendarIconClass(ev: WarehouseCalendarEvent): string {
-  if (ev.calendarKind === 'ibr') return 'text-amber-700';
-  if (ev.calendarKind === 'purchase') return 'text-blue-600';
-  return 'text-green-600';
-}
-
-function stripCalendarPrimaryCtaLabel(ev: WarehouseCalendarEvent): string {
-  switch (ev.recordRoute) {
-    case 'production':
-      return 'View production request';
-    case 'purchase':
-      return 'View purchase order';
-    case 'ibr':
-      return 'View inter-branch request';
-    default:
-      return 'Open';
-  }
-}
-
-function buildMonthGrid(year: number, month: number): (Date | null)[] {
-  const first = new Date(year, month, 1);
-  const pad = first.getDay();
-  const dim = new Date(year, month + 1, 0).getDate();
-  const cells: (Date | null)[] = [];
-  for (let i = 0; i < pad; i++) cells.push(null);
-  for (let d = 1; d <= dim; d++) cells.push(new Date(year, month, d));
-  while (cells.length % 7 !== 0) cells.push(null);
-  return cells;
-}
 
 /* ── Legacy mock demand forecast (disabled — Movements tab uses live DB data; see warehouseMovementsData.ts)
 interface DemandDataPoint {
@@ -726,15 +610,13 @@ interface DemandDataPoint {
   forecast?: number;
   confidenceLow?: number;
   confidenceHigh?: number;
-  isForecast: boolean;
 }
 interface ForecastItem {
   id: string;
   name: string;
-  type: 'product' | 'material';
+  sku: string;
   category: string;
   currentStock: number;
-  unit: string;
   avgDailyDemand: number;
   forecastedDailyDemand: number;
   daysOfCover: number;
@@ -750,27 +632,6 @@ function stockComputeToUi(computed: string): StockStatus {
   if (computed === 'Critical' || computed === 'Out of Stock') return 'critical';
   if (computed === 'Low Stock') return 'warning';
   return 'healthy';
-}
-
-function WarehouseScheduleRecordLink({
-  canOpen,
-  to,
-  className,
-  children,
-}: {
-  canOpen: boolean;
-  to: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  if (!canOpen) {
-    return <div className={className}>{children}</div>;
-  }
-  return (
-    <Link to={to} className={className}>
-      {children}
-    </Link>
-  );
 }
 
 export default function WarehousePage() {
@@ -798,7 +659,7 @@ export default function WarehousePage() {
   const [requestType, setRequestType] = useState<RequestType>('production');
   const [showOrderDetailModal, setShowOrderDetailModal] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
-  const [scheduleStripDetailDateKey, setScheduleStripDetailDateKey] = useState<string | null>(null);
+  const [warehouseBranchId, setWarehouseBranchId] = useState<string | null>(null);
 
   const [schedulePrLines, setSchedulePrLines] = useState<WarehouseProductionLineRow[]>([]);
   const [schedulePoLines, setSchedulePoLines] = useState<WarehousePurchaseLineRow[]>([]);
@@ -813,20 +674,12 @@ export default function WarehousePage() {
   const [draftSchedulePeriodKind, setDraftSchedulePeriodKind] = useState<DatePeriodKind>('month');
   const [draftScheduleCustomStart, setDraftScheduleCustomStart] = useState('');
   const [draftScheduleCustomEnd, setDraftScheduleCustomEnd] = useState('');
-  const [prScheduleSortKey, setPrScheduleSortKey] = useState('requestDateIso');
+  const [prScheduleSortKey, setPrScheduleSortKey] = useState<PrScheduleSortKey>('requestDateIso');
   const [prScheduleSortDir, setPrScheduleSortDir] = useState<'asc' | 'desc'>('desc');
-  const [poScheduleSortKey, setPoScheduleSortKey] = useState('orderDateIso');
+  const [poScheduleSortKey, setPoScheduleSortKey] = useState<PoScheduleSortKey>('orderDateIso');
   const [poScheduleSortDir, setPoScheduleSortDir] = useState<'asc' | 'desc'>('desc');
   const [prSchedulePage, setPrSchedulePage] = useState(1);
   const [poSchedulePage, setPoSchedulePage] = useState(1);
-
-  const [scheduleCalendarModalOpen, setScheduleCalendarModalOpen] = useState(false);
-  const [calendarModalYear, setCalendarModalYear] = useState(() => new Date().getFullYear());
-  const [calendarModalMonth, setCalendarModalMonth] = useState(() => new Date().getMonth());
-  const [calendarModalSelectedDateKey, setCalendarModalSelectedDateKey] = useState<string | null>(null);
-  const [warehouseCalendarEvents, setWarehouseCalendarEvents] = useState<WarehouseCalendarEvent[]>([]);
-  const [warehouseCalendarLoading, setWarehouseCalendarLoading] = useState(false);
-  const [warehouseCalendarError, setWarehouseCalendarError] = useState<string | null>(null);
 
   // Orders Delivery Calendar
   const [ordersCalOpen, setOrdersCalOpen] = useState(false);
@@ -1437,283 +1290,6 @@ export default function WarehousePage() {
     }
   }, [branch]);
 
-  const fetchWarehouseCalendarEvents = useCallback(async () => {
-    setWarehouseCalendarLoading(true);
-    setWarehouseCalendarError(null);
-    try {
-      const branchResult = branch
-        ? await supabase.from('branches').select('id').eq('name', branch).maybeSingle()
-        : { data: null as { id: string } | null };
-      const resolvedBranchId = branchResult.data?.id ?? null;
-
-      const [prRes, poRes, ibrRes] = await Promise.all([
-        supabase
-          .from('production_requests')
-          .select(
-            `id, pr_number, branch_id, status, request_date, expected_completion_date, created_by, created_at,
-            is_transfer_request, inter_branch_request_id,
-            branches:branches!branch_id(name),
-            production_request_items(
-              id, quantity,
-              product_variants(sku, size, products(name))
-            )`,
-          )
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('purchase_orders')
-          .select(
-            `id, po_number, branch_id, status, order_date, expected_delivery_date, actual_delivery_date, created_by, created_at,
-            is_transfer_request, inter_branch_request_id,
-            suppliers(name),
-            branches:branches!branch_id(name),
-            purchase_order_items(
-              id, quantity_ordered, unit_of_measure,
-              raw_materials(name, sku, unit_of_measure)
-            )`,
-          )
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('inter_branch_requests')
-          .select(
-            `id, ibr_number, status, scheduled_departure_date, created_at, submitted_at, approved_at, fulfilled_at,
-            requesting_branch_id, fulfilling_branch_id,
-            req_br:branches!requesting_branch_id(name),
-            ful_br:branches!fulfilling_branch_id(name),
-            inter_branch_request_items(line_kind)`,
-          )
-          .order('created_at', { ascending: false }),
-      ]);
-
-      if (prRes.error) throw prRes.error;
-      if (poRes.error) throw poRes.error;
-      if (ibrRes.error) throw ibrRes.error;
-
-      const prRows = (prRes.data ?? []) as Array<{
-        id: string;
-        pr_number: string;
-        branch_id: string | null;
-        status: string;
-        request_date: string;
-        expected_completion_date: string | null;
-        created_by: string | null;
-        inter_branch_request_id: string | null;
-        production_request_items: Array<{
-          id: string;
-          quantity: number | string;
-          product_variants: { sku?: string; size?: string; products?: { name?: string } | { name?: string }[] } | { sku?: string; size?: string; products?: { name?: string } | { name?: string }[] }[] | null;
-        }> | null;
-      }>;
-
-      const poRows = (poRes.data ?? []) as Array<{
-        id: string;
-        po_number: string;
-        branch_id: string | null;
-        status: string;
-        order_date: string;
-        expected_delivery_date: string | null;
-        actual_delivery_date: string | null;
-        created_by: string | null;
-        is_transfer_request: boolean;
-        inter_branch_request_id: string | null;
-        suppliers: { name?: string } | null;
-        purchase_order_items: Array<{
-          id: string;
-          quantity_ordered: number | string;
-          unit_of_measure?: string | null;
-          raw_materials: { name?: string; sku?: string; unit_of_measure?: string } | null;
-        }> | null;
-      }>;
-
-      const ibrRows = (ibrRes.data ?? []) as Array<{
-        id: string;
-        ibr_number: string;
-        status: string;
-        scheduled_departure_date: string | null;
-        created_at: string;
-        submitted_at: string | null;
-        approved_at: string | null;
-        fulfilled_at: string | null;
-        requesting_branch_id: string;
-        fulfilling_branch_id: string;
-        req_br: { name?: string } | null;
-        ful_br: { name?: string } | null;
-        inter_branch_request_items: Array<{ line_kind?: string }> | null;
-      }>;
-
-      const events: WarehouseCalendarEvent[] = [];
-
-      for (const pr of prRows) {
-        if (resolvedBranchId && pr.branch_id !== resolvedBranchId) continue;
-        const ibrFlow = isIbrFlowProductionRequest(pr);
-        const calKind = ibrFlow ? 'ibr' : 'production';
-        const items = pr.production_request_items ?? [];
-        for (const it of items) {
-          const pv = scheduleAsOne(it.product_variants as Parameters<typeof scheduleAsOne>[0]);
-          const prod = pv ? scheduleAsOne(pv.products as Parameters<typeof scheduleAsOne>[0]) : null;
-          const productName = prod?.name ? String(prod.name) : '—';
-          const size = pv?.size ? String(pv.size) : '';
-          const sku = pv?.sku ? String(pv.sku) : '';
-          const displayName = size ? `${productName} — ${size}` : productName;
-          const qty = Number(it.quantity) || 0;
-          const reqKey = normalizeAnchorDateKey(pr.request_date);
-          const expKey = normalizeAnchorDateKey(pr.expected_completion_date);
-          const base = {
-            calendarKind: calKind,
-            recordRoute: 'production' as const,
-            recordId: pr.id,
-            quantity: qty,
-            unit: 'pcs',
-            status: pr.status,
-          };
-          if (reqKey && expKey && reqKey === expKey) {
-            events.push({
-              id: `cal-pr-${pr.id}-${it.id}-both-${reqKey}`,
-              ...base,
-              anchorDateKey: reqKey,
-              title: `${pr.pr_number} · ${displayName}`,
-              detail: 'Request / expected completion',
-            });
-          } else {
-            if (reqKey) {
-              events.push({
-                id: `cal-pr-${pr.id}-${it.id}-req-${reqKey}`,
-                ...base,
-                anchorDateKey: reqKey,
-                title: `${pr.pr_number} · ${displayName}`,
-                detail: 'Request date',
-              });
-            }
-            if (expKey) {
-              events.push({
-                id: `cal-pr-${pr.id}-${it.id}-exp-${expKey}`,
-                ...base,
-                anchorDateKey: expKey,
-                title: `${pr.pr_number} · ${displayName}`,
-                detail: 'Expected completion',
-              });
-            }
-          }
-        }
-      }
-
-      for (const po of poRows) {
-        if (resolvedBranchId && po.branch_id !== resolvedBranchId) continue;
-        const ibrFlow = hidePoFromSchedule(po);
-        const calKind = ibrFlow ? 'ibr' : 'purchase';
-        const supplier = po.suppliers?.name?.trim() || '—';
-        const items = po.purchase_order_items ?? [];
-        for (const it of items) {
-          const rm = it.raw_materials;
-          const uom =
-            (it.unit_of_measure && String(it.unit_of_measure).trim()) ||
-            rm?.unit_of_measure ||
-            'units';
-          const materialName = rm?.name?.trim() || '—';
-          const ordKey = normalizeAnchorDateKey(po.order_date);
-          const delKey = normalizeAnchorDateKey(po.expected_delivery_date || po.actual_delivery_date);
-          const qty = Number(it.quantity_ordered) || 0;
-          const base = {
-            calendarKind: calKind,
-            recordRoute: 'purchase' as const,
-            recordId: po.id,
-            quantity: qty,
-            unit: String(uom),
-            supplier,
-            status: po.status,
-          };
-          if (ordKey && delKey && ordKey === delKey) {
-            events.push({
-              id: `cal-po-${po.id}-${it.id}-both-${ordKey}`,
-              ...base,
-              anchorDateKey: ordKey,
-              title: `${po.po_number} · ${materialName}`,
-              detail: 'Order / delivery',
-            });
-          } else {
-            if (ordKey) {
-              events.push({
-                id: `cal-po-${po.id}-${it.id}-ord-${ordKey}`,
-                ...base,
-                anchorDateKey: ordKey,
-                title: `${po.po_number} · ${materialName}`,
-                detail: 'Order date',
-              });
-            }
-            if (delKey) {
-              events.push({
-                id: `cal-po-${po.id}-${it.id}-del-${delKey}`,
-                ...base,
-                anchorDateKey: delKey,
-                title: `${po.po_number} · ${materialName}`,
-                detail: po.actual_delivery_date ? 'Actual delivery' : 'Expected delivery',
-              });
-            }
-          }
-        }
-      }
-
-      for (const ib of ibrRows) {
-        if (
-          resolvedBranchId &&
-          ib.requesting_branch_id !== resolvedBranchId &&
-          ib.fulfilling_branch_id !== resolvedBranchId
-        ) {
-          continue;
-        }
-        const routeLabel =
-          resolvedBranchId && ib.fulfilling_branch_id === resolvedBranchId ? 'Shipping branch' : 'Receiving branch';
-        const partner =
-          resolvedBranchId && ib.fulfilling_branch_id === resolvedBranchId
-            ? ib.req_br?.name ?? 'Requesting branch'
-            : ib.ful_br?.name ?? 'Fulfilling branch';
-
-        const lineItems = ib.inter_branch_request_items ?? [];
-        const ibrHasProduct = lineItems.some((i) => i.line_kind === 'product');
-        const ibrHasRawMaterial = lineItems.some((i) => i.line_kind === 'raw_material');
-
-        if (ib.scheduled_departure_date) {
-          const dk = normalizeAnchorDateKey(ib.scheduled_departure_date);
-          if (dk) {
-            events.push({
-              id: `cal-ibr-${ib.id}-dep-${dk}`,
-              calendarKind: 'ibr',
-              anchorDateKey: dk,
-              title: `${ib.ibr_number} · Scheduled departure`,
-              detail: `${routeLabel} · ${partner}`,
-              recordRoute: 'ibr',
-              recordId: ib.id,
-              status: ib.status,
-              ibrHasProduct,
-              ibrHasRawMaterial,
-            });
-          }
-        }
-        const fulfilledKey = normalizeAnchorDateKey(ib.fulfilled_at);
-        if (fulfilledKey) {
-          events.push({
-            id: `cal-ibr-${ib.id}-ful-${fulfilledKey}`,
-            calendarKind: 'ibr',
-            anchorDateKey: fulfilledKey,
-            title: `${ib.ibr_number} · Fulfilled`,
-            detail: partner,
-            recordRoute: 'ibr',
-            recordId: ib.id,
-            status: ib.status,
-            ibrHasProduct,
-            ibrHasRawMaterial,
-          });
-        }
-      }
-
-      setWarehouseCalendarEvents(events);
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Failed to load calendar';
-      setWarehouseCalendarError(msg);
-      setWarehouseCalendarEvents([]);
-    } finally {
-      setWarehouseCalendarLoading(false);
-    }
-  }, [branch]);
 
   const fetchOrdersCalendarEvents = useCallback(async () => {
     setOrdersCalLoading(true);
@@ -2028,8 +1604,14 @@ export default function WarehousePage() {
   }, [activeTab, fetchSchedule]);
 
   useEffect(() => {
-    if (activeTab === 'requests') void fetchWarehouseCalendarEvents();
-  }, [activeTab, branch, fetchWarehouseCalendarEvents]);
+    let cancelled = false;
+    void resolveBranchIdByName(branch ?? '').then((id) => {
+      if (!cancelled) setWarehouseBranchId(id);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [branch]);
 
   useEffect(() => {
     if (activeTab === 'orders') void fetchOrdersCalendarEvents();
@@ -2561,40 +2143,12 @@ export default function WarehousePage() {
 
   const rawMaterialsCategories = ['all', ...Array.from(new Set(rawMaterialsRows.map((item) => item.category)))];
 
-  const [finishedSortKey, setFinishedSortKey] = useState('productName');
+  const [finishedSortKey, setFinishedSortKey] = useState<FinishedSortKey>('productName');
   const [finishedSortDir, setFinishedSortDir] = useState<'asc' | 'desc'>('asc');
   const [finishedTablePage, setFinishedTablePage] = useState(1);
-  const [rawSortKey, setRawSortKey] = useState('name');
+  const [rawSortKey, setRawSortKey] = useState<RawSortKey>('name');
   const [rawSortDir, setRawSortDir] = useState<'asc' | 'desc'>('asc');
   const [rawTablePage, setRawTablePage] = useState(1);
-
-  const handleFinishedSort = (key: string) => {
-    if (finishedSortKey === key) setFinishedSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else {
-      setFinishedSortKey(key);
-      setFinishedSortDir('asc');
-    }
-  };
-  const finishedSortIcon = (col: string) => {
-    if (finishedSortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return finishedSortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-red-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-red-600" />;
-  };
-
-  const handleRawSort = (key: string) => {
-    if (rawSortKey === key) setRawSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else {
-      setRawSortKey(key);
-      setRawSortDir('asc');
-    }
-  };
-  const rawSortIcon = (col: string) => {
-    if (rawSortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return rawSortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-red-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-red-600" />;
-  };
 
   const stockStatusRank: Record<StockStatus, number> = { healthy: 0, warning: 1, critical: 2 };
 
@@ -2718,12 +2272,12 @@ export default function WarehousePage() {
   useEffect(() => {
     setFinishedTablePage(1);
     setRawTablePage(1);
-  }, [searchQuery, categoryFilter, statusFilter, branch, viewMode]);
+  }, [searchQuery, categoryFilter, statusFilter, branch, viewMode, finishedSortKey, finishedSortDir, rawSortKey, rawSortDir]);
 
   useEffect(() => {
     setPrSchedulePage(1);
     setPoSchedulePage(1);
-  }, [scheduleSearch, scheduleStatusFilter, schedulePeriodKind, scheduleCustomStart, scheduleCustomEnd]);
+  }, [scheduleSearch, scheduleStatusFilter, schedulePeriodKind, scheduleCustomStart, scheduleCustomEnd, requestType, prScheduleSortKey, prScheduleSortDir, poScheduleSortKey, poScheduleSortDir]);
 
   const schedulePeriodQuery = useMemo(
     () => resolveDatePeriodQuery(schedulePeriodKind, scheduleCustomStart, scheduleCustomEnd),
@@ -2852,36 +2406,6 @@ export default function WarehousePage() {
       completed: rows.filter((r) => r.status === 'Completed').length,
     };
   }, [filteredSchedulePo]);
-
-  const handlePrScheduleSort = (key: string) => {
-    if (prScheduleSortKey === key) setPrScheduleSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else {
-      setPrScheduleSortKey(key);
-      setPrScheduleSortDir('asc');
-    }
-  };
-
-  const handlePoScheduleSort = (key: string) => {
-    if (poScheduleSortKey === key) setPoScheduleSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else {
-      setPoScheduleSortKey(key);
-      setPoScheduleSortDir('asc');
-    }
-  };
-
-  const prScheduleSortIcon = (col: string) => {
-    if (prScheduleSortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return prScheduleSortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-red-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-red-600" />;
-  };
-
-  const poScheduleSortIcon = (col: string) => {
-    if (poScheduleSortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return poScheduleSortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-red-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-red-600" />;
-  };
 
   const sortedSchedulePr = useMemo(() => {
     return [...filteredSchedulePr].sort((a, b) => {
@@ -3013,38 +2537,6 @@ export default function WarehousePage() {
     if (poSchedulePage > poScheduleTotalPages) setPoSchedulePage(poScheduleTotalPages);
   }, [poSchedulePage, poScheduleTotalPages]);
 
-  const warehouseEventsByDateKey = useMemo(() => {
-    const filtered = warehouseCalendarEvents.filter((e) => warehouseCalendarEventMatchesRequestTab(e, requestType));
-    const m: Record<string, WarehouseCalendarEvent[]> = {};
-    for (const e of filtered) {
-      if (!m[e.anchorDateKey]) m[e.anchorDateKey] = [];
-      m[e.anchorDateKey].push(e);
-    }
-    for (const k of Object.keys(m)) {
-      m[k].sort((a, b) => {
-        const byKind = a.calendarKind.localeCompare(b.calendarKind);
-        if (byKind !== 0) return byKind;
-        return a.title.localeCompare(b.title);
-      });
-    }
-    return m;
-  }, [warehouseCalendarEvents, requestType]);
-
-  const openScheduleCalendarModal = () => {
-    const t = new Date();
-    setCalendarModalYear(t.getFullYear());
-    setCalendarModalMonth(t.getMonth());
-    setCalendarModalSelectedDateKey(dateKeyLocalFromDate(t));
-    setScheduleCalendarModalOpen(true);
-    void fetchWarehouseCalendarEvents();
-  };
-
-  const shiftCalendarModalMonth = (delta: number) => {
-    const d = new Date(calendarModalYear, calendarModalMonth + delta, 1);
-    setCalendarModalYear(d.getFullYear());
-    setCalendarModalMonth(d.getMonth());
-  };
-
   const openOrdersCalendar = () => {
     const t = new Date();
     setOrdersCalYear(t.getFullYear());
@@ -3091,24 +2583,26 @@ export default function WarehousePage() {
       {/* Header */}
       <div className="bg-white border-b border-gray-200 w-full max-w-full">
         <div className="px-4 md:px-6 py-4 w-full max-w-full">
-          <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-            <div>
+          <div className="flex flex-col gap-3 min-[701px]:flex-row min-[701px]:items-start min-[701px]:gap-4 min-[1201px]:items-center">
+            <div className="min-w-0 shrink-0">
               <h1 className="text-xl md:text-2xl font-bold text-gray-900">Warehouse Management</h1>
               <p className="text-sm text-gray-600 mt-1">Track inventory, manage requests, and coordinate logistics</p>
             </div>
-            <div className="flex flex-wrap gap-2 justify-end md:shrink-0">
-              {(productionRequestPerms.pageAccess || productionRequestPerms.creation) && (
-              <Link to="/production-requests" className={warehouseHeaderNavLinkClass}>
-                <Factory className="h-4 w-4" />
-                Production requests
-              </Link>
-              )}
-              {(purchaseOrderPerms.pageAccess || purchaseOrderPerms.creation) && (
-              <Link to="/purchase-orders" className={warehouseHeaderNavLinkClass}>
-                <ShoppingCart className="h-4 w-4" />
-                Purchase orders
-              </Link>
-              )}
+            <div className="flex w-full flex-wrap justify-end gap-2 min-[701px]:ml-auto min-[701px]:w-auto min-[701px]:min-w-0 min-[701px]:shrink max-[1200px]:min-[701px]:flex-col max-[1200px]:min-[701px]:items-end min-[1201px]:flex-row min-[1201px]:items-center">
+              <div className="flex flex-wrap justify-end gap-2 min-[1201px]:contents">
+                {(productionRequestPerms.pageAccess || productionRequestPerms.creation) && (
+                <Link to="/production-requests" className={warehouseHeaderNavLinkClass}>
+                  <Factory className="h-4 w-4" />
+                  Production requests
+                </Link>
+                )}
+                {(purchaseOrderPerms.pageAccess || purchaseOrderPerms.creation) && (
+                <Link to="/purchase-orders" className={warehouseHeaderNavLinkClass}>
+                  <ShoppingCart className="h-4 w-4" />
+                  Purchase orders
+                </Link>
+                )}
+              </div>
               {(interBranchRequestPerms.pageAccess || interBranchRequestPerms.creation) && (
               <Link to="/inter-branch-requests" className={warehouseHeaderNavLinkClass}>
                 <GitBranch className="h-4 w-4" />
@@ -3119,34 +2613,24 @@ export default function WarehousePage() {
           </div>
         </div>
 
-        {/* Tabs */}
+        {/* Tabs — 2×2 grid below 769px; single row at 769px+ */}
         <div className="px-4 md:px-6 w-full max-w-full">
-          <div className="md:hidden pb-3">
-            <select
-              value={activeTab}
-              onChange={(e) => setActiveTab(e.target.value as TabType)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              {tabs.map((tab) => (
-                <option key={tab.id} value={tab.id}>{tab.label}</option>
-              ))}
-            </select>
-          </div>
-          <div className="hidden md:flex gap-2 md:gap-4 border-b border-gray-200">
+          <div className="grid grid-cols-2 gap-x-2 gap-y-1 border-b border-gray-200 min-[769px]:flex min-[769px]:flex-nowrap min-[769px]:gap-4">
             {tabs.map(tab => {
               const Icon = tab.icon;
               return (
                 <button
                   key={tab.id}
+                  type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-3 md:px-4 py-3 border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
+                  className={`flex items-center justify-center min-[769px]:justify-start gap-2 px-3 min-[769px]:px-4 py-3 border-b-2 transition-colors whitespace-nowrap min-w-0 ${
                     activeTab === tab.id
                       ? 'border-blue-600 text-blue-600'
                       : 'border-transparent text-gray-600 hover:text-gray-900'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  <span className="font-medium text-sm md:text-base">{tab.label}</span>
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="font-medium text-sm min-[769px]:text-base truncate">{tab.label}</span>
                 </button>
               );
             })}
@@ -3160,71 +2644,112 @@ export default function WarehousePage() {
           <div className="space-y-4">
             {/* Controls */}
             <div className="bg-white rounded-lg border border-gray-200 p-4">
-              <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 mb-4">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 md:gap-4 w-full lg:w-auto">
-                  {/* View Mode Toggle */}
-                  <div className="flex bg-gray-100 rounded-lg p-1 w-full sm:w-auto">
-                    <button
-                      onClick={() => setViewMode('finished')}
-                      className={`flex-1 sm:flex-none px-3 md:px-4 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors ${
-                        viewMode === 'finished'
-                          ? 'bg-white text-gray-900 shadow-sm'
-                          : 'text-gray-600 hover:text-gray-900'
-                      }`}
-                    >
-                      Finished Goods
-                    </button>
-                    <button
-                      onClick={() => setViewMode('raw')}
-                      className={`flex-1 sm:flex-none px-3 md:px-4 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors ${
-                        viewMode === 'raw'
-                          ? 'bg-white text-gray-900 shadow-sm'
-                          : 'text-gray-600 hover:text-gray-900'
-                      }`}
-                    >
-                      Raw Materials
-                    </button>
-                  </div>
-
-                  {/* Search */}
-                  <div className="relative w-full sm:w-auto">
-                    <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                    <input
-                      type="text"
-                      placeholder="Search by name or code..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full sm:w-64 md:w-80 pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-3 mb-4">
+                {/* View Mode Toggle */}
+                <div className="flex bg-gray-100 rounded-lg p-1 w-full sm:w-auto shrink-0">
+                  <button
+                    onClick={() => setViewMode('finished')}
+                    className={`flex-1 sm:flex-none px-3 md:px-4 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors ${
+                      viewMode === 'finished'
+                        ? 'bg-white text-gray-900 shadow-sm'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    Finished Goods
+                  </button>
+                  <button
+                    onClick={() => setViewMode('raw')}
+                    className={`flex-1 sm:flex-none px-3 md:px-4 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors ${
+                      viewMode === 'raw'
+                        ? 'bg-white text-gray-900 shadow-sm'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    Raw Materials
+                  </button>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
-                  {/* Category Filter */}
-                  <div className="w-full sm:w-auto">
-                    <select
-                      value={viewMode === 'finished' ? safeCategoryFilter : categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="w-full sm:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      {(viewMode === 'finished' ? finishedGoodsCategories : rawMaterialsCategories).map(cat => (
-                        <option key={cat} value={cat}>
-                          {cat === 'all' ? 'All Categories' : cat}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                {/* Search — grows until filters need their own row */}
+                <div className="relative flex-1 min-w-[12rem] basis-[min(100%,20rem)] sm:basis-auto sm:min-w-[16rem]">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Search by name or code..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
 
-                  {/* Status Filter */}
+                {/* Category, status, sort — 2×2 below 1201px; single row when wide enough */}
+                <div className="grid grid-cols-2 gap-3 w-full basis-full min-[1201px]:flex min-[1201px]:flex-nowrap min-[1201px]:w-auto min-[1201px]:basis-auto min-[1201px]:ml-auto items-center">
+                  <select
+                    value={viewMode === 'finished' ? safeCategoryFilter : categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    className="w-full min-w-0 min-[1201px]:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  >
+                    {(viewMode === 'finished' ? finishedGoodsCategories : rawMaterialsCategories).map(cat => (
+                      <option key={cat} value={cat}>
+                        {cat === 'all' ? 'All Categories' : cat}
+                      </option>
+                    ))}
+                  </select>
+
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value as StockStatus | 'all')}
-                    className="w-full sm:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full min-w-0 min-[1201px]:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                   >
                     <option value="all">All Status</option>
                     <option value="healthy">Healthy</option>
                     <option value="warning">Low Stock</option>
                     <option value="critical">Critical</option>
+                  </select>
+
+                  <div className="relative w-full min-w-0 min-[1201px]:w-auto min-[1201px]:min-w-[13.5rem]">
+                    <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    {viewMode === 'finished' ? (
+                      <select
+                        aria-label="Sort finished goods by"
+                        value={finishedSortKey}
+                        onChange={(e) => setFinishedSortKey(e.target.value as FinishedSortKey)}
+                        className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="productName">Product</option>
+                        <option value="variantSize">Size</option>
+                        <option value="category">Category</option>
+                        <option value="currentStock">Current Stock</option>
+                        <option value="quota">Quota</option>
+                        <option value="status">Status</option>
+                        <option value="lastRestocked">Last Restocked</option>
+                      </select>
+                    ) : (
+                      <select
+                        aria-label="Sort raw materials by"
+                        value={rawSortKey}
+                        onChange={(e) => setRawSortKey(e.target.value as RawSortKey)}
+                        className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="name">Material Name</option>
+                        <option value="category">Category</option>
+                        <option value="currentStock">Current Stock</option>
+                        <option value="status">Status</option>
+                        <option value="lastRestocked">Last Restocked</option>
+                      </select>
+                    )}
+                  </div>
+                  <select
+                    aria-label="Sort direction"
+                    value={viewMode === 'finished' ? finishedSortDir : rawSortDir}
+                    onChange={(e) => {
+                      const dir = e.target.value as 'asc' | 'desc';
+                      if (viewMode === 'finished') setFinishedSortDir(dir);
+                      else setRawSortDir(dir);
+                    }}
+                    className="w-full min-w-0 min-[1201px]:w-auto text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="desc">Descending</option>
+                    <option value="asc">Ascending</option>
                   </select>
                 </div>
               </div>
@@ -3267,222 +2792,100 @@ export default function WarehousePage() {
               </div>
             </div>
 
-            {/* Inventory Tables */}
+            {/* Inventory cards */}
             {viewMode === 'finished' ? (
-              /* Finished Goods Table */
               <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                {/* Desktop Table */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-200">
-                      <tr>
-                        <th
-                          onClick={() => handleFinishedSort('productName')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Product{finishedSortIcon('productName')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleFinishedSort('variantSize')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Size{finishedSortIcon('variantSize')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleFinishedSort('category')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Category{finishedSortIcon('category')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleFinishedSort('currentStock')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Current Stock{finishedSortIcon('currentStock')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleFinishedSort('quota')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Quota{finishedSortIcon('quota')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleFinishedSort('status')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Status{finishedSortIcon('status')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleFinishedSort('lastRestocked')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Last Restocked{finishedSortIcon('lastRestocked')}</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {inventoryLoading ? (
-                        <tr>
-                          <td colSpan={7} className="px-3 py-12 text-center text-gray-500">
-                            <Loader2 className="w-8 h-8 animate-spin mx-auto text-red-500" />
-                            <p className="mt-2 text-sm">Loading inventory…</p>
-                          </td>
-                        </tr>
-                      ) : sortedFinishedGoods.length === 0 ? (
-                        <tr>
-                          <td colSpan={7} className="px-3 py-12 text-center text-sm text-gray-500">
-                            No finished goods to show. Try another branch or filters.
-                          </td>
-                        </tr>
-                      ) : (
-                        pagedFinishedGoods.map((item) => {
-                          const quotaDenom = Math.max(item.quota, 1);
-                          const pct = Math.min(100, Math.round((item.currentStock / quotaDenom) * 100));
-                          return (
-                        <tr key={item.id} className="hover:bg-gray-50">
-                          <td className="px-3 py-3 text-sm">
-                            <Link
-                              to={finishedGoodProductHref(item.productId, item.categorySlug)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Open product family in new tab"
-                              className="text-blue-600 hover:text-blue-800 hover:underline"
-                            >
-                              {item.productName}
-                            </Link>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">{item.variantSize}</td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm">
-                            <Link
-                              to={productCategoryHref(item.categorySlug, item.category)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Open product category in new tab"
-                              className="text-blue-600 hover:text-blue-800 hover:underline"
-                            >
-                              {item.category}
-                            </Link>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm">
-                            <span className="font-semibold text-gray-900">{item.currentStock}</span>
-                            <span className="text-gray-500"> {item.unit}</span>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">
-                            <div className="flex items-center gap-2">
-                              <div className="w-20 bg-gray-200 rounded-full h-2">
-                                <div 
-                                  className={`h-2 rounded-full ${
-                                    pct > 60 ? 'bg-green-500' :
-                                    pct > 30 ? 'bg-yellow-500' : 'bg-red-500'
-                                  }`}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                              <span className="text-xs text-gray-500">
-                                {pct}%
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
-                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(item.status)}`}>
-                              {getStatusIcon(item.status)}
-                              {getStatusText(item.status)}
-                            </span>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">{item.lastRestocked}</td>
-                        </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile Card View */}
-                <div className="md:hidden divide-y divide-gray-200">
+                <div className="p-4">
                   {inventoryLoading ? (
-                    <div className="p-8 flex flex-col items-center text-gray-500">
+                    <div className="flex flex-col items-center justify-center py-16 text-gray-500">
                       <Loader2 className="w-8 h-8 animate-spin text-red-500" />
-                      <p className="mt-2 text-sm">Loading…</p>
+                      <p className="mt-2 text-sm">Loading inventory…</p>
                     </div>
                   ) : sortedFinishedGoods.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-gray-500">No finished goods to show.</div>
+                    <div className="px-4 py-12 text-center text-sm text-gray-500">
+                      No finished goods to show. Try another branch or filters.
+                    </div>
                   ) : (
-                    pagedFinishedGoods.map((item) => {
-                      const quotaDenom = Math.max(item.quota, 1);
-                      const pct = Math.min(100, Math.round((item.currentStock / quotaDenom) * 100));
-                      return (
-                    <div key={item.id} className="p-4 space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <Link
-                            to={finishedGoodProductHref(item.productId, item.categorySlug)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Open product family in new tab"
-                            className="font-medium text-gray-900 break-words hover:text-blue-700 hover:underline block"
+                    <div className="space-y-3">
+                      {pagedFinishedGoods.map((item) => {
+                        const quotaDenom = Math.max(item.quota, 1);
+                        const pct = Math.min(100, Math.round((item.currentStock / quotaDenom) * 100));
+                        const statusBadge = (
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(item.status)}`}>
+                            {getStatusIcon(item.status)}
+                            {getStatusText(item.status)}
+                          </span>
+                        );
+                        const productHref = finishedGoodProductHref(item.productId, item.categorySlug);
+                        return (
+                          <div
+                            key={item.id}
+                            className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm focus-within:border-red-400 focus-within:ring-2 focus-within:ring-red-500/20"
                           >
-                            {item.productName}
-                          </Link>
-                          <p className="text-xs text-gray-600 mt-1">
-                            {item.variantSize && item.variantSize !== '—' ? `${item.variantSize} · ` : ''}
                             <Link
-                              to={productCategoryHref(item.categorySlug, item.category)}
+                              to={productHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title="Open product category in new tab"
-                              className="text-blue-600 hover:text-blue-800 hover:underline"
-                            >
-                              {item.category}
-                            </Link>
-                          </p>
-                        </div>
-                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border flex-shrink-0 ${getStatusColor(item.status)}`}>
-                          {getStatusIcon(item.status)}
-                          {getStatusText(item.status)}
-                        </span>
-                      </div>
-                      
-                      <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div className="col-span-2">
-                          <p className="text-xs text-gray-500">Current Stock</p>
-                          <p className="font-semibold text-gray-900">{item.currentStock} {item.unit}</p>
-                        </div>
-                        <div className="col-span-2">
-                          <p className="text-xs text-gray-500">Last Restocked</p>
-                          <p className="text-gray-900">{item.lastRestocked}</p>
-                        </div>
-                      </div>
-                      
-                      <div>
-                        <p className="text-xs text-gray-500 mb-2">Quota usage</p>
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 bg-gray-200 rounded-full h-2">
-                            <div 
-                              className={`h-2 rounded-full ${
-                                pct > 60 ? 'bg-green-500' :
-                                pct > 30 ? 'bg-yellow-500' : 'bg-red-500'
-                              }`}
-                              style={{ width: `${pct}%` }}
+                              className="absolute inset-0 z-0 rounded-xl outline-none"
+                              aria-label={`Open product family ${item.productName}`}
                             />
+                            <div className="relative z-10 pointer-events-none space-y-3">
+                              <div className="flex flex-row items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold text-gray-900 truncate">{item.productName}</div>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 max-[550px]:mt-1">
+                                    {item.variantSize && item.variantSize !== '—' && (
+                                      <>
+                                        <span className="truncate">{item.variantSize}</span>
+                                        <span aria-hidden className="text-gray-300">·</span>
+                                      </>
+                                    )}
+                                    <Link
+                                      to={productCategoryHref(item.categorySlug, item.category)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="truncate text-blue-600 hover:text-blue-800 hover:underline pointer-events-auto"
+                                    >
+                                      {item.category}
+                                    </Link>
+                                  </div>
+                                  <div className="mt-1 hidden max-[600px]:flex items-center gap-2 text-xs text-gray-500">
+                                    <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Quota</span>
+                                    <div className="w-20 bg-gray-200 rounded-full h-2">
+                                      <div className={`h-2 rounded-full ${quotaBarClass(pct)}`} style={{ width: `${pct}%` }} />
+                                    </div>
+                                    <span className="tabular-nums">{pct}%</span>
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                                  {statusBadge}
+                                </div>
+                              </div>
+                              <div className="grid gap-3 pt-3 border-t border-gray-100 grid-cols-3 max-[600px]:grid-cols-2 max-[400px]:grid-cols-1">
+                                <WarehouseCardMeta label="Current Stock">
+                                  <span className="font-semibold tabular-nums">
+                                    {item.currentStock.toLocaleString()} {item.unit}
+                                  </span>
+                                </WarehouseCardMeta>
+                                <div className="max-[600px]:hidden">
+                                  <WarehouseCardMeta label="Quota">
+                                    <div className="flex items-center gap-2">
+                                      <div className="w-20 bg-gray-200 rounded-full h-2">
+                                        <div className={`h-2 rounded-full ${quotaBarClass(pct)}`} style={{ width: `${pct}%` }} />
+                                      </div>
+                                      <span className="text-xs text-gray-500 tabular-nums">{pct}%</span>
+                                    </div>
+                                  </WarehouseCardMeta>
+                                </div>
+                                <WarehouseCardMeta label="Last Restocked">
+                                  <span className="tabular-nums">{item.lastRestocked}</span>
+                                </WarehouseCardMeta>
+                              </div>
+                            </div>
                           </div>
-                          <span className="text-xs text-gray-600">
-                            {pct}%
-                          </span>
-                        </div>
-                      </div>
-
-                      <Link
-                        to={finishedGoodProductHref(item.productId, item.categorySlug)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 transition-colors"
-                      >
-                        View product family
-                      </Link>
+                        );
+                      })}
                     </div>
-                      );
-                    })
                   )}
                 </div>
                 {!inventoryLoading && sortedFinishedGoods.length > 0 && (
@@ -3490,160 +2893,75 @@ export default function WarehousePage() {
                     page={finishedTablePage}
                     total={sortedFinishedGoods.length}
                     onPageChange={setFinishedTablePage}
+                    className="flex-row items-center justify-between"
                   />
                 )}
               </div>
             ) : (
-              /* Raw Materials Table */
               <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                {/* Desktop Table */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-200">
-                      <tr>
-                        <th
-                          onClick={() => handleRawSort('name')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Material Name{rawSortIcon('name')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleRawSort('category')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Category{rawSortIcon('category')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleRawSort('currentStock')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Current Stock{rawSortIcon('currentStock')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleRawSort('status')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Status{rawSortIcon('status')}</span>
-                        </th>
-                        <th
-                          onClick={() => handleRawSort('lastRestocked')}
-                          className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900"
-                        >
-                          <span className="inline-flex items-center justify-center">Last Restocked{rawSortIcon('lastRestocked')}</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {inventoryLoading ? (
-                        <tr>
-                          <td colSpan={5} className="px-3 py-12 text-center text-gray-500">
-                            <Loader2 className="w-8 h-8 animate-spin mx-auto text-red-500" />
-                            <p className="mt-2 text-sm">Loading inventory…</p>
-                          </td>
-                        </tr>
-                      ) : sortedRawMaterials.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="px-3 py-12 text-center text-sm text-gray-500">
-                            No raw materials to show. Try another branch or filters.
-                          </td>
-                        </tr>
-                      ) : (
-                      pagedRawMaterials.map(item => (
-                        <tr key={item.id} className="hover:bg-gray-50">
-                          <td className="px-3 py-3 text-sm text-gray-900">
-                            <Link
-                              to={`/materials/${item.id}`}
-                              className="text-blue-600 hover:text-blue-800 hover:underline font-medium"
-                            >
-                              {item.name}
-                            </Link>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm">
-                            <Link
-                              to={materialCategoryHref(item.categorySlug, item.category)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Open material category in new tab"
-                              className="text-blue-600 hover:text-blue-800 hover:underline"
-                            >
-                              {item.category}
-                            </Link>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm">
-                            <span className="font-semibold text-gray-900">{item.currentStock}</span>
-                            <span className="text-gray-500"> {item.unit}</span>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
-                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(item.status)}`}>
-                              {getStatusIcon(item.status)}
-                              {getStatusText(item.status)}
-                            </span>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">{item.lastRestocked}</td>
-                        </tr>
-                      ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile Card View */}
-                <div className="md:hidden divide-y divide-gray-200">
+                <div className="p-4">
                   {inventoryLoading ? (
-                    <div className="p-8 flex flex-col items-center text-gray-500">
+                    <div className="flex flex-col items-center justify-center py-16 text-gray-500">
                       <Loader2 className="w-8 h-8 animate-spin text-red-500" />
-                      <p className="mt-2 text-sm">Loading…</p>
+                      <p className="mt-2 text-sm">Loading inventory…</p>
                     </div>
                   ) : sortedRawMaterials.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-gray-500">No raw materials to show.</div>
-                  ) : (
-                  pagedRawMaterials.map(item => (
-                    <div key={item.id} className="p-4 space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <Link
-                            to={`/materials/${item.id}`}
-                            className="font-medium text-gray-900 break-words hover:text-blue-700 hover:underline block"
-                          >
-                            {item.name}
-                          </Link>
-                          <p className="text-xs text-gray-600 mt-1">
-                            <Link
-                              to={materialCategoryHref(item.categorySlug, item.category)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Open material category in new tab"
-                              className="text-blue-600 hover:text-blue-800 hover:underline"
-                            >
-                              {item.category}
-                            </Link>
-                          </p>
-                        </div>
-                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border flex-shrink-0 ${getStatusColor(item.status)}`}>
-                          {getStatusIcon(item.status)}
-                          {getStatusText(item.status)}
-                        </span>
-                      </div>
-                      
-                      <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div className="col-span-2">
-                          <p className="text-xs text-gray-500">Current Stock</p>
-                          <p className="font-semibold text-gray-900">{item.currentStock} {item.unit}</p>
-                        </div>
-                        <div className="col-span-2">
-                          <p className="text-xs text-gray-500">Last Restocked</p>
-                          <p className="text-gray-900">{item.lastRestocked}</p>
-                        </div>
-                      </div>
-
-                      <Link
-                        to={`/materials/${item.id}`}
-                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 transition-colors"
-                      >
-                        View material
-                      </Link>
+                    <div className="px-4 py-12 text-center text-sm text-gray-500">
+                      No raw materials to show. Try another branch or filters.
                     </div>
-                  ))
+                  ) : (
+                    <div className="space-y-3">
+                      {pagedRawMaterials.map((item) => {
+                        const statusBadge = (
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(item.status)}`}>
+                            {getStatusIcon(item.status)}
+                            {getStatusText(item.status)}
+                          </span>
+                        );
+                        return (
+                          <div
+                            key={item.id}
+                            className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm focus-within:border-red-400 focus-within:ring-2 focus-within:ring-red-500/20"
+                          >
+                            <Link
+                              to={`/materials/${item.id}`}
+                              className="absolute inset-0 z-0 rounded-xl outline-none"
+                              aria-label={`Open material ${item.name}`}
+                            />
+                            <div className="relative z-10 pointer-events-none space-y-3">
+                              <div className="flex flex-row items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold text-gray-900 truncate">{item.name}</div>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 max-[550px]:mt-1">
+                                    <Link
+                                      to={materialCategoryHref(item.categorySlug, item.category)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="truncate text-blue-600 hover:text-blue-800 hover:underline pointer-events-auto"
+                                    >
+                                      {item.category}
+                                    </Link>
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                                  {statusBadge}
+                                </div>
+                              </div>
+                              <div className="grid gap-3 pt-3 border-t border-gray-100 grid-cols-2 max-[400px]:grid-cols-1">
+                                <WarehouseCardMeta label="Current Stock">
+                                  <span className="font-semibold tabular-nums">
+                                    {item.currentStock.toLocaleString()} {item.unit}
+                                  </span>
+                                </WarehouseCardMeta>
+                                <WarehouseCardMeta label="Last Restocked">
+                                  <span className="tabular-nums">{item.lastRestocked}</span>
+                                </WarehouseCardMeta>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
                 {!inventoryLoading && sortedRawMaterials.length > 0 && (
@@ -3651,6 +2969,7 @@ export default function WarehousePage() {
                     page={rawTablePage}
                     total={sortedRawMaterials.length}
                     onPageChange={setRawTablePage}
+                    className="flex-row items-center justify-between"
                   />
                 )}
               </div>
@@ -3660,43 +2979,15 @@ export default function WarehousePage() {
 
         {activeTab === 'requests' && (
           <div className="space-y-4">
-            <div className="bg-white rounded-lg border border-gray-200 p-4">
-              <div className="flex flex-wrap items-center gap-4">
-                <div className="flex bg-gray-100 rounded-lg p-1 w-full sm:w-auto">
-                    <button
-                    type="button"
-                      onClick={() => setRequestType('production')}
-                    className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3 md:px-4 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors ${
-                        requestType === 'production'
-                          ? 'bg-white text-gray-900 shadow-sm'
-                          : 'text-gray-600 hover:text-gray-900'
-                      }`}
-                    >
-                      <Factory className="w-4 h-4" />
-                      Production Requests
-                    </button>
-                    <button
-                    type="button"
-                      onClick={() => setRequestType('purchase')}
-                    className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3 md:px-4 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors ${
-                        requestType === 'purchase'
-                          ? 'bg-white text-gray-900 shadow-sm'
-                          : 'text-gray-600 hover:text-gray-900'
-                      }`}
-                    >
-                      <ShoppingCart className="w-4 h-4" />
-                    Purchase Orders
-                    </button>
-                  </div>
-                </div>
-
+            <Card>
+              <CardContent className="pt-6 space-y-4">
               {scheduleError && (
-                <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
                   {scheduleError}
                 </div>
               )}
 
-              <div className="mt-4 flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-center">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-center">
                 <div className="relative flex-1 min-w-[200px]">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
@@ -3719,14 +3010,55 @@ export default function WarehousePage() {
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  onClick={openScheduleCalendarModal}
-                  className="inline-flex items-center justify-center gap-2 px-3 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50"
+                <div className="relative min-w-0 flex-1 sm:flex-none sm:min-w-[13.5rem]">
+                  <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                  {requestType === 'production' ? (
+                    <select
+                      aria-label="Sort production requests by"
+                      value={prScheduleSortKey}
+                      onChange={(e) => setPrScheduleSortKey(e.target.value as PrScheduleSortKey)}
+                      className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-red-500/20 focus:border-red-500 outline-none"
+                    >
+                      <option value="requestDateIso">Request Date</option>
+                      <option value="expectedCompletionIso">Est. Completion</option>
+                      <option value="productName">Product</option>
+                      <option value="productSku">SKU</option>
+                      <option value="quantity">Quantity</option>
+                      <option value="status">Status</option>
+                      <option value="requestedBy">Requested By</option>
+                    </select>
+                  ) : (
+                    <select
+                      aria-label="Sort purchase orders by"
+                      value={poScheduleSortKey}
+                      onChange={(e) => setPoScheduleSortKey(e.target.value as PoScheduleSortKey)}
+                      className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-red-500/20 focus:border-red-500 outline-none"
+                    >
+                      <option value="orderDateIso">Order Date</option>
+                      <option value="requestedDeliveryFmt">Req. Delivery</option>
+                      <option value="estimatedArrivalFmt">Est. Arrival</option>
+                      <option value="materialName">Material</option>
+                      <option value="materialCode">SKU</option>
+                      <option value="supplier">Supplier</option>
+                      <option value="quantity">Quantity</option>
+                      <option value="status">Status</option>
+                      <option value="requestedBy">Requested By</option>
+                    </select>
+                  )}
+                </div>
+                <select
+                  aria-label="Sort direction"
+                  value={requestType === 'production' ? prScheduleSortDir : poScheduleSortDir}
+                  onChange={(e) => {
+                    const dir = e.target.value as 'asc' | 'desc';
+                    if (requestType === 'production') setPrScheduleSortDir(dir);
+                    else setPoScheduleSortDir(dir);
+                  }}
+                  className="text-sm text-gray-900 border border-gray-200 rounded-lg px-3 py-2 bg-white outline-none"
                 >
-                  <Calendar className="w-4 h-4 text-gray-600" />
-                  View calendar
-                </button>
+                  <option value="desc">Descending</option>
+                  <option value="asc">Ascending</option>
+                </select>
                 <Button
                   type="button"
                   variant="outline"
@@ -3743,508 +3075,248 @@ export default function WarehousePage() {
                 </Button>
               </div>
 
-              <div className="mt-6 pt-6 border-t border-gray-200">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-                  <h3 className="flex items-center gap-2 font-semibold text-gray-900">
-                    <Calendar className="w-5 h-5 text-gray-500" />
-                    Arrival Calendar (14 Days)
-                    {scheduleLoading && (
-                      <Loader2 className="w-4 h-4 text-gray-400 animate-spin" aria-hidden />
-                    )}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-                    {requestType === 'production' && (
-                      <>
-                      <div className="flex items-center gap-1">
-                          <div className="w-3 h-3 rounded-full bg-green-500" />
-                          <span className="text-gray-600">Production request</span>
-                      </div>
-                        <div className="flex items-center gap-1">
-                          <div className="w-3 h-3 rounded-full bg-amber-600" />
-                          <span className="text-gray-600">Inter-branch</span>
-                        </div>
-                      </>
-                    )}
-                    {requestType === 'purchase' && (
-                      <>
-                      <div className="flex items-center gap-1">
-                          <div className="w-3 h-3 rounded-full bg-blue-500" />
-                          <span className="text-gray-600">Purchase order</span>
-                      </div>
-                        <div className="flex items-center gap-1">
-                          <div className="w-3 h-3 rounded-full bg-amber-600" />
-                          <span className="text-gray-600">Inter-branch</span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
-                  {(() => {
-                    const today = new Date();
-                    const ymd = (d: Date) =>
-                      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                    const isToday = (d: Date) => ymd(d) === ymd(today);
-                    const days: Date[] = [];
-                    for (let i = 0; i < 14; i++) {
-                      const date = new Date(today);
-                      date.setDate(today.getDate() + i);
-                      days.push(date);
-                    }
-                    return days.map((day) => {
-                      const dayKey = dateKeyLocalFromDate(day);
-                      const dayEvents = warehouseEventsByDateKey[dayKey] ?? [];
-                      return (
-                        <div
-                          key={dayKey}
-                          className={`min-h-24 p-2 rounded-lg border transition-all ${
-                            isToday(day)
-                              ? 'bg-red-50 border-red-300 ring-2 ring-red-200'
-                              : 'bg-white border-gray-200'
-                          } ${dayEvents.length > 0 ? 'hover:shadow-md cursor-pointer' : 'opacity-60'}`}
-                          onClick={() => dayEvents.length > 0 && setScheduleStripDetailDateKey(dayKey)}
-                        >
-                          <div className="flex flex-col h-full">
-                            <div className="flex items-center justify-between mb-2">
-                              <span className={`text-xs font-semibold ${isToday(day) ? 'text-red-700' : 'text-gray-500'}`}>
-                                {day.toLocaleDateString('en-US', { weekday: 'short' })}
-                              </span>
-                              <span className={`text-sm font-bold ${isToday(day) ? 'text-red-700' : 'text-gray-900'}`}>
-                                {day.getDate()}
-                              </span>
-                            </div>
-                            <div className="flex-1 space-y-1">
-                              {dayEvents.slice(0, 2).map((ev) => (
-                                <div
-                                  key={ev.id}
-                                  className={`text-xs p-1 rounded flex items-center gap-1 ${calendarKindChipClass(ev.calendarKind)}`}
-                                  title={ev.title}
-                                >
-                                  {ev.calendarKind === 'purchase' ? (
-                                    <ShoppingCart className="w-3 h-3 flex-shrink-0" />
-                                  ) : ev.calendarKind === 'ibr' ? (
-                                    <GitBranch className="w-3 h-3 flex-shrink-0" />
-                                  ) : (
-                                    <Factory className="w-3 h-3 flex-shrink-0" />
-                                  )}
-                                  <span className="truncate flex-1">{ev.title}</span>
-                                </div>
-                              ))}
-                              {dayEvents.length > 2 && (
-                                <div className="text-xs text-gray-500 font-medium text-center">
-                                  +{dayEvents.length - 2} more
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    });
-                  })()}
-                </div>
+              <div className={`${STAT_KPI_GRID_CLASS} xl:grid-cols-5`}>
+                <StatKpiCard
+                  label="Total (lines)"
+                  value={String(requestType === 'production' ? prScheduleStats.total : poScheduleStats.total)}
+                  tone="blue"
+                  icon={<ClipboardList />}
+                  loading={scheduleLoading}
+                />
+                <StatKpiCard
+                  label="Pending"
+                  value={String(requestType === 'production' ? prScheduleStats.pending : poScheduleStats.pending)}
+                  tone="amber"
+                  icon={<Clock />}
+                  loading={scheduleLoading}
+                />
+                <StatKpiCard
+                  label="Approved / sent"
+                  value={String(requestType === 'production' ? prScheduleStats.approved : poScheduleStats.approved)}
+                  tone="indigo"
+                  icon={<Send />}
+                  loading={scheduleLoading}
+                />
+                <StatKpiCard
+                  label="In progress"
+                  value={String(requestType === 'production' ? prScheduleStats.inProgress : poScheduleStats.inProgress)}
+                  tone="violet"
+                  icon={<Activity />}
+                  loading={scheduleLoading}
+                />
+                <StatKpiCard
+                  label="Completed"
+                  value={String(requestType === 'production' ? prScheduleStats.completed : poScheduleStats.completed)}
+                  tone="emerald"
+                  icon={<CheckCircle />}
+                  loading={scheduleLoading}
+                />
               </div>
+              </CardContent>
+            </Card>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4 mt-4 pt-4 border-t border-gray-200">
-                <div>
-                  <p className="text-sm text-gray-600">Total (lines)</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {requestType === 'production' ? prScheduleStats.total : poScheduleStats.total}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Pending</p>
-                  <p className="text-2xl font-bold text-yellow-600">
-                    {requestType === 'production' ? prScheduleStats.pending : poScheduleStats.pending}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Approved / sent</p>
-                  <p className="text-2xl font-bold text-blue-600">
-                    {requestType === 'production' ? prScheduleStats.approved : poScheduleStats.approved}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">In progress</p>
-                  <p className="text-2xl font-bold text-purple-600">
-                    {requestType === 'production' ? prScheduleStats.inProgress : poScheduleStats.inProgress}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Completed</p>
-                  <p className="text-2xl font-bold text-green-600">
-                    {requestType === 'production' ? prScheduleStats.completed : poScheduleStats.completed}
-                  </p>
-                </div>
-              </div>
-            </div>
+            <WarehousePrPoCalendar
+              branchId={warehouseBranchId}
+              branchLabel={branch?.trim() || undefined}
+              tab={requestType}
+              onTabChange={setRequestType}
+            />
 
             {requestType === 'production' && (
               <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-200">
-                      <tr>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePrScheduleSort('productName')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Product {prScheduleSortIcon('productName')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePrScheduleSort('quantity')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Qty {prScheduleSortIcon('quantity')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePrScheduleSort('requestDateIso')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Request date {prScheduleSortIcon('requestDateIso')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePrScheduleSort('expectedCompletionIso')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Est. completion {prScheduleSortIcon('expectedCompletionIso')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePrScheduleSort('status')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Status {prScheduleSortIcon('status')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePrScheduleSort('requestedBy')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Requested by {prScheduleSortIcon('requestedBy')}
-                          </button>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {scheduleLoading && sortedSchedulePr.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="px-3 py-12 text-center text-sm text-gray-500">
-                            <Loader2 className="w-6 h-6 animate-spin inline-block text-gray-400" />
-                            <span className="ml-2">Loading production schedule…</span>
-                          </td>
-                        </tr>
-                      ) : sortedSchedulePr.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="px-3 py-12 text-center text-sm text-gray-500">
-                            No production lines match your filters.
-                          </td>
-                        </tr>
-                      ) : (
-                        pagedSchedulePr.map((row) => (
-                          <tr key={row.rowKey} className="hover:bg-gray-50">
-                          <td className="px-3 py-3 text-sm text-gray-900">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPrScheduleLinks} to={`/production-requests/${row.prId}`} className="block">
-                                <div className="font-medium text-blue-700 hover:text-blue-900 hover:underline">{row.productName}</div>
-                                <div className="text-xs text-gray-500">{row.productSku || '—'}</div>
-                            </WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPrScheduleLinks} to={`/production-requests/${row.prId}`} className="block">
-                              <span className="font-semibold text-gray-900">{row.quantity}</span>
-                              <span className="text-gray-500"> {row.unit}</span>
-                            </WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPrScheduleLinks} to={`/production-requests/${row.prId}`} className="block">
-                              <div className="flex items-center gap-1">
-                                <Clock className="w-4 h-4 text-gray-400" />
-                                {row.requestDateFmt}
-                              </div>
-                            </WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPrScheduleLinks} to={`/production-requests/${row.prId}`} className="block">{row.expectedCompletionFmt}</WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPrScheduleLinks} to={`/production-requests/${row.prId}`} className="block">
-                              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${prScheduleBadgeClass(row.status)}`}>
-                                {row.status}
-                              </span>
-                            </WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPrScheduleLinks} to={`/production-requests/${row.prId}`} className="block">{row.requestedBy}</WarehouseScheduleRecordLink>
-                          </td>
-                        </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="md:hidden divide-y divide-gray-200">
-                  {sortedSchedulePr.length === 0 && !scheduleLoading ? (
-                    <div className="p-8 text-center text-sm text-gray-500">No production lines match your filters.</div>
-                  ) : (
-                    pagedSchedulePr.map((row) => (
-                      <WarehouseScheduleRecordLink
-                        key={row.rowKey}
-                        canOpen={canOpenPrScheduleLinks}
-                        to={`/production-requests/${row.prId}`}
-                        className="block p-4 space-y-3 hover:bg-gray-50"
-                      >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="font-medium text-gray-900 break-words">{row.productName}</p>
-                          <p className="text-xs text-gray-600 mt-1">{row.productSku || '—'}</p>
-                        </div>
-                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium border flex-shrink-0 ${prScheduleBadgeClass(row.status)}`}>
-                          {row.status}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-gray-900">{row.quantity} {row.unit}</span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div>
-                          <p className="text-xs text-gray-500">Request date</p>
-                          <p className="text-gray-900 flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-gray-400" />
-                            {row.requestDateFmt}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-500">Est. completion</p>
-                          <p className="text-gray-900">{row.expectedCompletionFmt}</p>
-                        </div>
-                        <div className="col-span-2">
-                          <p className="text-xs text-gray-500">Requested by</p>
-                          <p className="text-gray-900">{row.requestedBy}</p>
-                        </div>
-                      </div>
-                      </WarehouseScheduleRecordLink>
-                    ))
-                  )}
+                <div className="p-4">
+                  {scheduleLoading && sortedSchedulePr.length === 0 ? (
+                    <div className="flex items-center justify-center py-16 gap-2 text-gray-500">
+                      <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+                      <span className="text-sm">Loading production schedule…</span>
                     </div>
+                  ) : sortedSchedulePr.length === 0 ? (
+                    <div className="px-4 py-12 text-center text-sm text-gray-500">
+                      No production lines match your filters.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {pagedSchedulePr.map((row) => {
+                        const statusBadge = (
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${prScheduleBadgeClass(row.status)}`}>
+                            {row.status}
+                          </span>
+                        );
+                        return (
+                          <div
+                            key={row.rowKey}
+                            className={`relative rounded-xl border border-gray-200 bg-white p-4 transition-all ${
+                              canOpenPrScheduleLinks
+                                ? 'hover:border-red-300 hover:shadow-sm focus-within:border-red-400 focus-within:ring-2 focus-within:ring-red-500/20'
+                                : ''
+                            }`}
+                          >
+                            {canOpenPrScheduleLinks && (
+                              <Link
+                                to={`/production-requests/${row.prId}`}
+                                className="absolute inset-0 z-0 rounded-xl outline-none"
+                                aria-label={`Open production request for ${row.productName}`}
+                              />
+                            )}
+                            <div className="relative z-10 pointer-events-none space-y-3">
+                              <div className="flex flex-row items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold text-gray-900 truncate">{row.productName}</div>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 max-[550px]:mt-1">
+                                    <span className="truncate">{row.productSku || '—'}</span>
+                                    <span aria-hidden className="text-gray-300">·</span>
+                                    <span className="truncate">{row.requestedBy}</span>
+                                  </div>
+                                  <div className="mt-1 hidden max-[600px]:flex items-center gap-1.5 text-xs text-gray-500">
+                                    <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Qty</span>
+                                    <span className="font-semibold tabular-nums text-gray-900">
+                                      {row.quantity.toLocaleString()} {row.unit}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                                  {statusBadge}
+                                </div>
+                              </div>
+                              <div className="grid gap-3 pt-3 border-t border-gray-100 grid-cols-3 max-[600px]:grid-cols-2 max-[400px]:grid-cols-1">
+                                <div className="hidden max-[400px]:block min-w-0">
+                                  <WarehouseCardMeta label="Dates">
+                                    <div className="space-y-2">
+                                      <div>
+                                        <div className="text-xs text-gray-500">Request</div>
+                                        <span className="tabular-nums">{row.requestDateFmt}</span>
+                                      </div>
+                                      <div>
+                                        <div className="text-xs text-gray-500">Est. completion</div>
+                                        <span className="tabular-nums">{row.expectedCompletionFmt}</span>
+                                      </div>
+                                    </div>
+                                  </WarehouseCardMeta>
+                                </div>
+                                <div className="max-[400px]:hidden">
+                                  <WarehouseCardMeta label="Request Date">
+                                    <span className="tabular-nums">{row.requestDateFmt}</span>
+                                  </WarehouseCardMeta>
+                                </div>
+                                <div className="max-[400px]:hidden">
+                                  <WarehouseCardMeta label="Est. Completion">
+                                    <span className="tabular-nums">{row.expectedCompletionFmt}</span>
+                                  </WarehouseCardMeta>
+                                </div>
+                                <div className="max-[600px]:hidden">
+                                  <WarehouseCardMeta label="Qty">
+                                    <span className="font-semibold tabular-nums">
+                                      {row.quantity.toLocaleString()} {row.unit}
+                                    </span>
+                                  </WarehouseCardMeta>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
                 {!scheduleLoading && sortedSchedulePr.length > 0 && (
-                  <TablePagination page={prSchedulePage} total={sortedSchedulePr.length} onPageChange={setPrSchedulePage} />
+                  <TablePagination
+                    page={prSchedulePage}
+                    total={sortedSchedulePr.length}
+                    onPageChange={setPrSchedulePage}
+                    className="flex-row items-center justify-between"
+                  />
                 )}
               </div>
             )}
 
             {requestType === 'purchase' && (
               <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-200">
-                      <tr>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePoScheduleSort('materialName')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Material {poScheduleSortIcon('materialName')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePoScheduleSort('quantity')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Qty {poScheduleSortIcon('quantity')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePoScheduleSort('supplier')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Supplier {poScheduleSortIcon('supplier')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePoScheduleSort('requestedDeliveryFmt')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Req. delivery {poScheduleSortIcon('requestedDeliveryFmt')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePoScheduleSort('estimatedArrivalFmt')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Est. arrival {poScheduleSortIcon('estimatedArrivalFmt')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePoScheduleSort('status')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Status {poScheduleSortIcon('status')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePoScheduleSort('requestedBy')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Requested by {poScheduleSortIcon('requestedBy')}
-                          </button>
-                        </th>
-                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          <button
-                            type="button"
-                            onClick={() => handlePoScheduleSort('orderDateIso')}
-                            className="inline-flex items-center text-gray-500 hover:text-gray-800"
-                          >
-                            Order date {poScheduleSortIcon('orderDateIso')}
-                          </button>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {scheduleLoading && sortedSchedulePo.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="px-3 py-12 text-center text-sm text-gray-500">
-                            <Loader2 className="w-6 h-6 animate-spin inline-block text-gray-400" />
-                            <span className="ml-2">Loading purchase schedule…</span>
-                          </td>
-                        </tr>
-                      ) : sortedSchedulePo.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="px-3 py-12 text-center text-sm text-gray-500">
-                            No purchase lines match your filters.
-                          </td>
-                        </tr>
-                      ) : (
-                        pagedSchedulePo.map((row) => (
-                          <tr key={row.rowKey} className="hover:bg-gray-50">
-                          <td className="px-3 py-3 text-sm text-gray-900">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPoScheduleLinks} to={`/purchase-orders/${row.poId}`} className="block">
-                              <div className="font-medium text-blue-700 hover:text-blue-900 hover:underline">{row.materialName}</div>
-                              <div className="text-xs text-gray-500">{row.materialCode}</div>
-                            </WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPoScheduleLinks} to={`/purchase-orders/${row.poId}`} className="block">
-                              <span className="font-semibold text-gray-900">{row.quantity}</span>
-                              <span className="text-gray-500"> {row.unit}</span>
-                            </WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 text-sm text-gray-600">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPoScheduleLinks} to={`/purchase-orders/${row.poId}`} className="block">{row.supplier}</WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPoScheduleLinks} to={`/purchase-orders/${row.poId}`} className="block">
-                              <div className="flex items-center gap-1">
-                                <Clock className="w-4 h-4 text-gray-400" />
-                                {row.requestedDeliveryFmt}
-                              </div>
-                            </WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPoScheduleLinks} to={`/purchase-orders/${row.poId}`} className="block">{row.estimatedArrivalFmt}</WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPoScheduleLinks} to={`/purchase-orders/${row.poId}`} className="block">
-                              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${poScheduleBadgeClass(row.status)}`}>
-                                {row.status}
-                              </span>
-                            </WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPoScheduleLinks} to={`/purchase-orders/${row.poId}`} className="block">{row.requestedBy}</WarehouseScheduleRecordLink>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">
-                            <WarehouseScheduleRecordLink canOpen={canOpenPoScheduleLinks} to={`/purchase-orders/${row.poId}`} className="block">{fmtScheduleDate(row.orderDateIso)}</WarehouseScheduleRecordLink>
-                          </td>
-                        </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="md:hidden divide-y divide-gray-200">
-                  {sortedSchedulePo.length === 0 && !scheduleLoading ? (
-                    <div className="p-8 text-center text-sm text-gray-500">No purchase lines match your filters.</div>
+                <div className="p-4">
+                  {scheduleLoading && sortedSchedulePo.length === 0 ? (
+                    <div className="flex items-center justify-center py-16 gap-2 text-gray-500">
+                      <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+                      <span className="text-sm">Loading purchase schedule…</span>
+                    </div>
+                  ) : sortedSchedulePo.length === 0 ? (
+                    <div className="px-4 py-12 text-center text-sm text-gray-500">
+                      No purchase lines match your filters.
+                    </div>
                   ) : (
-                    pagedSchedulePo.map((row) => (
-                      <WarehouseScheduleRecordLink
-                        key={row.rowKey}
-                        canOpen={canOpenPoScheduleLinks}
-                        to={`/purchase-orders/${row.poId}`}
-                        className="block p-4 space-y-3 hover:bg-gray-50"
-                      >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="font-medium text-gray-900 break-words">{row.materialName}</p>
-                          <p className="text-xs text-gray-600 mt-1">{row.materialCode}</p>
-                        </div>
-                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium border flex-shrink-0 ${poScheduleBadgeClass(row.status)}`}>
-                          {row.status}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-gray-900">{row.quantity} {row.unit}</span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div>
-                          <p className="text-xs text-gray-500">Supplier</p>
-                          <p className="text-gray-900">{row.supplier}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-500">Est. arrival</p>
-                          <p className="text-gray-900">{row.estimatedArrivalFmt}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-500">Req. delivery</p>
-                          <p className="text-gray-900 flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-gray-400" />
-                            {row.requestedDeliveryFmt}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-500">Order date</p>
-                          <p className="text-gray-900">{fmtScheduleDate(row.orderDateIso)}</p>
-                        </div>
-                        <div className="col-span-2">
-                          <p className="text-xs text-gray-500">Requested by</p>
-                          <p className="text-gray-900">{row.requestedBy}</p>
-                        </div>
-                      </div>
-                      </WarehouseScheduleRecordLink>
-                    ))
+                    <div className="space-y-3">
+                      {pagedSchedulePo.map((row) => {
+                        const statusBadge = (
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${poScheduleBadgeClass(row.status)}`}>
+                            {row.status}
+                          </span>
+                        );
+                        return (
+                          <div
+                            key={row.rowKey}
+                            className={`relative rounded-xl border border-gray-200 bg-white p-4 transition-all ${
+                              canOpenPoScheduleLinks
+                                ? 'hover:border-red-300 hover:shadow-sm focus-within:border-red-400 focus-within:ring-2 focus-within:ring-red-500/20'
+                                : ''
+                            }`}
+                          >
+                            {canOpenPoScheduleLinks && (
+                              <Link
+                                to={`/purchase-orders/${row.poId}`}
+                                className="absolute inset-0 z-0 rounded-xl outline-none"
+                                aria-label={`Open purchase order for ${row.materialName}`}
+                              />
+                            )}
+                            <div className="relative z-10 pointer-events-none space-y-3">
+                              <div className="flex flex-row items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold text-gray-900 truncate">{row.materialName}</div>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 max-[550px]:mt-1">
+                                    <span className="truncate">{row.materialCode || '—'}</span>
+                                    <span aria-hidden className="text-gray-300">·</span>
+                                    <span className="truncate">{row.supplier}</span>
+                                  </div>
+                                  <div className="mt-1 hidden max-[600px]:flex items-center gap-1.5 text-xs text-gray-500">
+                                    <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Qty</span>
+                                    <span className="font-semibold tabular-nums text-gray-900">
+                                      {row.quantity.toLocaleString()} {row.unit}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                                  {statusBadge}
+                                </div>
+                              </div>
+                              <div className="grid gap-3 pt-3 border-t border-gray-100 grid-cols-4 max-[700px]:grid-cols-3 max-[500px]:grid-cols-2">
+                                <WarehouseCardMeta label="Order Date">
+                                  <span className="tabular-nums">{fmtScheduleDate(row.orderDateIso)}</span>
+                                </WarehouseCardMeta>
+                                <WarehouseCardMeta label="Req. Delivery">
+                                  <span className="tabular-nums">{row.requestedDeliveryFmt}</span>
+                                </WarehouseCardMeta>
+                                <WarehouseCardMeta label="Est. Arrival">
+                                  <span className="tabular-nums">{row.estimatedArrivalFmt}</span>
+                                </WarehouseCardMeta>
+                                <div className="max-[600px]:hidden">
+                                  <WarehouseCardMeta label="Qty">
+                                    <span className="font-semibold tabular-nums">
+                                      {row.quantity.toLocaleString()} {row.unit}
+                                    </span>
+                                  </WarehouseCardMeta>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
                 {!scheduleLoading && sortedSchedulePo.length > 0 && (
-                  <TablePagination page={poSchedulePage} total={sortedSchedulePo.length} onPageChange={setPoSchedulePage} />
+                  <TablePagination
+                    page={poSchedulePage}
+                    total={sortedSchedulePo.length}
+                    onPageChange={setPoSchedulePage}
+                    className="flex-row items-center justify-between"
+                  />
                 )}
               </div>
             )}
@@ -4280,7 +3352,7 @@ export default function WarehousePage() {
             </div>
 
             {/* Header with Stats */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+            <div className="grid grid-cols-1 min-[501px]:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
               <StatKpiCard
                 label="Waiting to be scheduled"
                 value={String(warehouseLoadingStats.awaitingSchedule)}
@@ -4885,26 +3957,36 @@ export default function WarehousePage() {
                 )}
               </div>
 
-              <div className="flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-center">
-                <Button type="button" variant="primary" onClick={() => setMovementsShowVariantPicker(true)} className="inline-flex items-center justify-center gap-2">
-                  <Package className="w-4 h-4" />
-                  Select product variant
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setMovementsShowMaterialPicker(true)} className="inline-flex items-center justify-center gap-2">
-                  <Factory className="w-4 h-4" />
-                  Select raw material
+              <div className="grid grid-cols-2 gap-3 min-[701px]:flex min-[701px]:flex-row min-[701px]:flex-wrap min-[701px]:items-center max-[700px]:items-stretch">
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => setMovementsShowVariantPicker(true)}
+                  className="inline-flex w-full min-[701px]:w-auto items-center justify-center gap-2 max-[700px]:h-auto max-[700px]:min-h-10 max-[700px]:py-2.5 max-[700px]:whitespace-normal max-[700px]:leading-snug max-[700px]:text-center"
+                >
+                  <Package className="w-4 h-4 shrink-0" />
+                  <span className="max-[700px]:text-balance">Select product variant</span>
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  className="gap-2 border-gray-300 bg-white max-w-[18rem]"
+                  onClick={() => setMovementsShowMaterialPicker(true)}
+                  className="inline-flex w-full min-[701px]:w-auto items-center justify-center gap-2 max-[700px]:h-auto max-[700px]:min-h-10 max-[700px]:py-2.5 max-[700px]:whitespace-normal max-[700px]:leading-snug max-[700px]:text-center"
+                >
+                  <Factory className="w-4 h-4 shrink-0" />
+                  <span className="max-[700px]:text-balance">Select raw material</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full min-[701px]:w-auto min-[701px]:max-w-[18rem] gap-2 border-gray-300 bg-white max-[700px]:h-auto max-[700px]:min-h-10 max-[700px]:py-2.5 max-[700px]:whitespace-normal max-[700px]:leading-snug max-[700px]:justify-center"
                   aria-haspopup="dialog"
                   aria-expanded={movementsPeriodModalOpen}
                   aria-label="Choose movements period"
                   onClick={openMovementsPeriodModal}
                 >
                   <CalendarRange className="w-4 h-4 shrink-0 text-gray-600" aria-hidden />
-                  <span className="truncate text-left text-sm font-normal">
+                  <span className="min-[701px]:truncate min-[701px]:text-left text-sm font-normal max-[700px]:text-center max-[700px]:text-balance">
                     {periodTriggerLabel(movementsPeriodKind, movementsCustomStart, movementsCustomEnd)}
                   </span>
                 </Button>
@@ -4912,7 +3994,7 @@ export default function WarehousePage() {
                   type="button"
                   disabled={!movementsSelected}
                   onClick={() => setMovementsLoadTick((t) => t + 1)}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  className="inline-flex w-full min-[701px]:w-auto items-center justify-center gap-2 px-4 py-2.5 min-h-10 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 max-[700px]:h-auto max-[700px]:whitespace-normal max-[700px]:leading-snug"
                 >
                   <RefreshCw className="w-4 h-4" />
                   Refresh
@@ -5353,45 +4435,46 @@ export default function WarehousePage() {
               </>
             )}
 
-            <OrderProductSelectionModal
-              open={movementsShowVariantPicker}
-              onClose={() => setMovementsShowVariantPicker(false)}
-              purpose="movements"
-              excludeVariantIds={new Set()}
-              onConfirm={(p: OrderProductSelectionConfirm) => {
-                setMovementsSelected({
-                  kind: 'variant',
-                  variantId: p.variantId,
-                  productId: p.productId,
-                  productName: p.productName,
-                  variantLabel: p.variantSizeLabel,
-                  sku: p.sku,
-                  productImageUrl: p.productImageUrl ?? null,
-                });
-                setMovementsShowVariantPicker(false);
-              }}
-            />
-
-            <RawMaterialPickerModal
-              isOpen={movementsShowMaterialPicker}
-              onClose={() => setMovementsShowMaterialPicker(false)}
-              branch={branch ?? ''}
-              alreadyAdded={[]}
-              onSelect={(m) => {
-                setMovementsSelected({
-                  kind: 'material',
-                  materialId: m.materialId,
-                  name: m.name,
-                  sku: m.sku,
-                  unit: m.unit,
-                  imageUrl: m.imageUrl,
-                });
-                setMovementsShowMaterialPicker(false);
-              }}
-            />
           </div>
         )}
       </div>
+
+      <OrderProductSelectionModal
+        open={movementsShowVariantPicker}
+        onClose={() => setMovementsShowVariantPicker(false)}
+        purpose="movements"
+        excludeVariantIds={new Set()}
+        onConfirm={(p: OrderProductSelectionConfirm) => {
+          setMovementsSelected({
+            kind: 'variant',
+            variantId: p.variantId,
+            productId: p.productId,
+            productName: p.productName,
+            variantLabel: p.variantSizeLabel,
+            sku: p.sku,
+            productImageUrl: p.productImageUrl ?? null,
+          });
+          setMovementsShowVariantPicker(false);
+        }}
+      />
+
+      <RawMaterialPickerModal
+        isOpen={movementsShowMaterialPicker}
+        onClose={() => setMovementsShowMaterialPicker(false)}
+        branch={branch ?? ''}
+        alreadyAdded={[]}
+        onSelect={(m) => {
+          setMovementsSelected({
+            kind: 'material',
+            materialId: m.materialId,
+            name: m.name,
+            sku: m.sku,
+            unit: m.unit,
+            imageUrl: m.imageUrl,
+          });
+          setMovementsShowMaterialPicker(false);
+        }}
+      />
 
       {/* ── Orders Delivery Calendar Modal ─────────────────────────── */}
       {ordersCalOpen && (() => {
@@ -5798,382 +4881,6 @@ export default function WarehousePage() {
           </div>
       </PortalModalOverlay>
 
-      {/* Full warehouse schedule calendar (month view; includes IBR) */}
-      {scheduleCalendarModalOpen && (
-        <ModalPortal open={scheduleCalendarModalOpen} onBackdropClick={() => setScheduleCalendarModalOpen(false)} zIndex={50} backdropClassName="bg-black/60 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="warehouse-calendar-title"
-            className="bg-white rounded-xl shadow-xl w-full max-w-4xl max-h-[92vh] overflow-hidden flex flex-col"
-          >
-            <div className="flex items-start justify-between gap-3 p-4 md:p-5 border-b border-gray-200">
-              <div>
-                <h2 id="warehouse-calendar-title" className="text-lg md:text-xl font-bold text-gray-900">
-                  Warehouse schedule
-                </h2>
-                <p className="text-sm text-gray-600 mt-1">
-                  {requestType === 'production'
-                    ? `Production requests and IBR milestones with product lines${branch ? ` · ${branch}` : ''}.`
-                    : `Purchase orders and IBR milestones with raw materials${branch ? ` · ${branch}` : ''}.`}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void fetchWarehouseCalendarEvents()}
-                  disabled={warehouseCalendarLoading}
-                  className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50"
-                  title="Reload events"
-                >
-                  <RefreshCw className={`w-4 h-4 ${warehouseCalendarLoading ? 'animate-spin' : ''}`} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setScheduleCalendarModalOpen(false)}
-                  className="p-2 rounded-lg text-gray-500 hover:bg-gray-100"
-                  aria-label="Close calendar"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {warehouseCalendarError && (
-              <div className="mx-4 mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 md:mx-5">
-                {warehouseCalendarError}
-              </div>
-            )}
-
-            <div className="p-4 md:p-5 overflow-y-auto flex-1 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => shiftCalendarModalMonth(-1)}
-                    className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
-                    aria-label="Previous month"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <select
-                    value={calendarModalMonth}
-                    onChange={(e) => setCalendarModalMonth(Number(e.target.value))}
-                    className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white"
-                  >
-                    {Array.from({ length: 12 }, (_, i) => (
-                      <option key={i} value={i}>
-                        {new Date(2000, i, 1).toLocaleDateString('en-PH', { month: 'long' })}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    value={calendarModalYear}
-                    onChange={(e) => {
-                      const n = Number(e.target.value);
-                      if (e.target.value === '' || !Number.isFinite(n)) return;
-                      setCalendarModalYear(Math.trunc(n));
-                    }}
-                    className="min-w-[5.5rem] w-28 max-w-[8rem] border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                    aria-label="Year"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => shiftCalendarModalMonth(1)}
-                    className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
-                    aria-label="Next month"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
-                  {requestType === 'production' ? (
-                    <>
-                      <span className="inline-flex items-center gap-1">
-                        <span className="w-2.5 h-2.5 rounded-full bg-green-500" />
-                        Production request
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <span className="w-2.5 h-2.5 rounded-full bg-amber-600" />
-                        Inter-branch
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="inline-flex items-center gap-1">
-                        <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                        Purchase order
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <span className="w-2.5 h-2.5 rounded-full bg-amber-600" />
-                        Inter-branch
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {warehouseCalendarLoading && warehouseCalendarEvents.length === 0 ? (
-                <div className="flex items-center justify-center py-16 text-gray-500 gap-2">
-                  <Loader2 className="w-6 h-6 animate-spin" />
-                  Loading calendar…
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-                      <div key={d} className="py-2">
-                        {d}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-7 gap-1">
-                    {buildMonthGrid(calendarModalYear, calendarModalMonth).map((cell, idx) => {
-                      if (!cell) {
-                        return <div key={`pad-${idx}`} className="min-h-[4.5rem] rounded-lg bg-gray-50/50" />;
-                      }
-                      const cellKey = dateKeyLocalFromDate(cell);
-                      const evs = warehouseEventsByDateKey[cellKey] ?? [];
-                      const todayKey = dateKeyLocalFromDate(new Date());
-                      const isToday = cellKey === todayKey;
-                      const isSel = calendarModalSelectedDateKey === cellKey;
-                      return (
-                        <button
-                          key={cellKey}
-                          type="button"
-                          onClick={() => setCalendarModalSelectedDateKey(cellKey)}
-                          className={`min-h-[4.5rem] rounded-lg border p-1 text-left transition-all ${
-                            isSel
-                              ? 'ring-2 ring-red-400 border-red-300 bg-red-50/80'
-                              : 'border-gray-200 bg-white hover:border-gray-300'
-                          } ${isToday && !isSel ? 'ring-1 ring-red-200' : ''}`}
-                        >
-                          <div className={`text-sm font-semibold ${isToday ? 'text-red-700' : 'text-gray-900'}`}>
-                            {cell.getDate()}
-                          </div>
-                          <div className="mt-0.5 space-y-0.5">
-                            {evs.slice(0, 2).map((ev) => (
-                              <div
-                                key={ev.id}
-                                className={`truncate rounded px-0.5 py-0.5 text-[10px] leading-tight ${calendarKindChipClass(ev.calendarKind)}`}
-                                title={ev.title}
-                              >
-                                {ev.title}
-                              </div>
-                            ))}
-                            {evs.length > 2 && (
-                              <div className="text-[10px] text-gray-500 font-medium text-center">+{evs.length - 2}</div>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-
-              {calendarModalSelectedDateKey && (
-                <div className="rounded-lg border border-gray-200 bg-gray-50/80 p-4">
-                  <h3 className="text-sm font-semibold text-gray-900 mb-3">
-                    {(() => {
-                      const parts = calendarModalSelectedDateKey.split('-').map(Number);
-                      const y = parts[0];
-                      const mo = parts[1];
-                      const d = parts[2];
-                      const label = new Date(y, mo - 1, d).toLocaleDateString('en-PH', {
-                        weekday: 'long',
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric',
-                      });
-                      return `Events on ${label}`;
-                    })()}
-                  </h3>
-                  {(warehouseEventsByDateKey[calendarModalSelectedDateKey] ?? []).length === 0 ? (
-                    <p className="text-sm text-gray-500">No scheduled activity on this date.</p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {(warehouseEventsByDateKey[calendarModalSelectedDateKey] ?? []).map((ev) => (
-                        <li
-                          key={ev.id}
-                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg bg-white border border-gray-200 p-3"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded ${calendarKindChipClass(ev.calendarKind)}`}
-                              >
-                                {calendarKindLabel(ev.calendarKind)}
-                              </span>
-                              <span className="text-sm font-medium text-gray-900">{ev.title}</span>
-                            </div>
-                            <span
-                              className={`inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-xs font-medium border ${calendarEventStatusBadgeClass(ev)}`}
-                            >
-                              {ev.status}
-                            </span>
-                          </div>
-                          {canOpenWarehouseRecord(ev.recordRoute) ? (
-                          <Link
-                            to={
-                              ev.recordRoute === 'production'
-                                ? `/production-requests/${ev.recordId}`
-                                : ev.recordRoute === 'purchase'
-                                  ? `/purchase-orders/${ev.recordId}`
-                                  : `/inter-branch-requests/${ev.recordId}`
-                            }
-                            className="shrink-0 text-sm font-medium text-blue-700 hover:underline"
-                            onClick={() => setScheduleCalendarModalOpen(false)}
-                          >
-                            Open
-                          </Link>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </ModalPortal>
-      )}
-
-      {/* Create Request Modal */}
-      {/* Order Detail Modal */}
-      {selectedOrder && (
-        <OrderDetailModal
-          isOpen={showOrderDetailModal}
-          onClose={() => {
-            setShowOrderDetailModal(false);
-            setSelectedOrder(null);
-          }}
-          order={selectedOrder}
-        />
-      )}
-
-      {/* 14-day strip: day detail (matches full-calendar data) */}
-      {scheduleStripDetailDateKey && (
-        <ModalPortal open={Boolean(scheduleStripDetailDateKey)} onBackdropClick={() => setScheduleStripDetailDateKey(null)} zIndex={50} backdropClassName="bg-black/70 backdrop-blur-sm">
-          <div
-            className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="schedule-strip-day-title"
-          >
-            <div className="p-4 md:p-5 border-b border-gray-200 flex items-start justify-between gap-3">
-              <h3 id="schedule-strip-day-title" className="text-lg font-bold text-gray-900 pr-2">
-                {(() => {
-                  const parts = scheduleStripDetailDateKey.split('-').map(Number);
-                  const y = parts[0];
-                  const mo = parts[1];
-                  const d0 = parts[2];
-                  const label = new Date(y, mo - 1, d0).toLocaleDateString('en-PH', {
-                    weekday: 'long',
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric',
-                  });
-                  return `Events on ${label}`;
-                })()}
-                  </h3>
-                <button
-                type="button"
-                onClick={() => setScheduleStripDetailDateKey(null)}
-                className="text-gray-400 hover:text-gray-600 shrink-0 p-1 rounded-lg hover:bg-gray-100"
-                aria-label="Close"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            <div className="p-4 md:p-5 space-y-4">
-              {(warehouseEventsByDateKey[scheduleStripDetailDateKey] ?? []).length === 0 ? (
-                <p className="text-sm text-gray-500">No events on this date.</p>
-              ) : (
-                (warehouseEventsByDateKey[scheduleStripDetailDateKey] ?? []).map((ev) => (
-                  <div key={ev.id} className="rounded-lg border border-gray-200 bg-white overflow-hidden shadow-sm">
-                    <div className="flex items-center gap-3 p-4 border-b border-gray-100">
-                      <div
-                        className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${stripCalendarIconWrapClass(ev)}`}
-                      >
-                        {ev.calendarKind === 'purchase' ? (
-                          <ShoppingCart className={`w-6 h-6 ${stripCalendarIconClass(ev)}`} />
-                        ) : ev.calendarKind === 'ibr' ? (
-                          <GitBranch className={`w-6 h-6 ${stripCalendarIconClass(ev)}`} />
-                        ) : (
-                          <Factory className={`w-6 h-6 ${stripCalendarIconClass(ev)}`} />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-lg font-bold text-gray-900 leading-tight">{stripCalendarEventHeadline(ev)}</p>
-                        <span
-                          className={`inline-block mt-1.5 text-[10px] font-semibold uppercase px-2 py-0.5 rounded ${calendarKindChipClass(ev.calendarKind)}`}
-                        >
-                          {calendarKindLabel(ev.calendarKind)}
-                  </span>
-                </div>
-                </div>
-                    <div className="p-4 space-y-3 text-sm bg-gray-50">
-                      <div className="flex justify-between gap-3">
-                        <span className="text-gray-600 shrink-0">{stripCalendarItemLabel(ev)}:</span>
-                        <span className="font-medium text-right text-gray-900">{ev.title}</span>
-                  </div>
-                      {(ev.recordRoute === 'production' || ev.recordRoute === 'purchase') && (
-                        <div className="flex justify-between gap-3">
-                          <span className="text-gray-600">Quantity:</span>
-                          <span className="font-medium text-gray-900">
-                            {ev.quantity} {ev.unit}
-                  </span>
-                </div>
-                      )}
-                      {ev.supplier && ev.recordRoute === 'purchase' ? (
-                        <div className="flex justify-between gap-3">
-                          <span className="text-gray-600">Supplier:</span>
-                          <span className="font-medium text-right text-gray-900">{ev.supplier}</span>
-                        </div>
-                      ) : null}
-                      <div className="flex justify-between items-center gap-3 pt-1">
-                  <span className="text-gray-600">Status:</span>
-                        <span
-                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${calendarEventStatusBadgeClass(ev)}`}
-                        >
-                          {ev.status}
-                  </span>
-                </div>
-              </div>
-
-                    <div className="p-4 flex flex-col-reverse sm:flex-row gap-3 border-t border-gray-100 bg-white">
-                <button
-                        type="button"
-                        className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium"
-                        onClick={() => setScheduleStripDetailDateKey(null)}
-                >
-                  Close
-                </button>
-                {canOpenWarehouseRecord(ev.recordRoute) ? (
-                <Link
-                  to={
-                    ev.recordRoute === 'production'
-                      ? `/production-requests/${ev.recordId}`
-                      : ev.recordRoute === 'purchase'
-                        ? `/purchase-orders/${ev.recordId}`
-                        : `/inter-branch-requests/${ev.recordId}`
-                  }
-                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium text-center"
-                  onClick={() => setScheduleStripDetailDateKey(null)}
-                >
-                  {stripCalendarPrimaryCtaLabel(ev)}
-                </Link>
-                ) : null}
-              </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </ModalPortal>
-      )}
 
       {/* ── Fulfill Order (Record Delivery) Modal ────────────────────── */}
       {showProofModal && proofOrder && (

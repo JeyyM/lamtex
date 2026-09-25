@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, ChevronLeft, ChevronRight, Loader2, Truck, ArrowRight } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Loader2, Truck, Ship, ArrowRight } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
 import { DashHeaderLink } from '@/src/components/executive/executiveLinks';
 import {
@@ -21,6 +21,11 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES_SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+function tripStatusBg(status: string): string {
+  return tripChipClass(status).split(' ')[0] ?? 'bg-gray-500';
+}
 
 function tripChipClass(status: string): string {
   if (tripStatusIsCompletedUi(status) || status === 'Delivered') return 'bg-green-600 text-white';
@@ -31,9 +36,10 @@ function tripChipClass(status: string): string {
   return 'bg-gray-500 text-white';
 }
 
-function tripSubline(trip: LogisticsTripRow): string {
+function tripSubline(trip: LogisticsTripRow, interIsland: boolean): string {
   const driver = trip.driverName?.trim();
   const dest = trip.destinations[0]?.trim();
+  if (interIsland) return dest || `${trip.orderCount} order${trip.orderCount === 1 ? '' : 's'}`;
   if (driver && dest) return `${driver} · ${dest}`;
   return driver || dest || `${trip.orderCount} order${trip.orderCount === 1 ? '' : 's'}`;
 }
@@ -41,9 +47,20 @@ function tripSubline(trip: LogisticsTripRow): string {
 interface Props {
   branchId: string | null;
   branchLabel?: string;
+  mode?: 'truck' | 'interisland';
+  showOpenDispatchLink?: boolean;
+  onTripOpen?: (tripId: string) => void;
 }
 
-export function LogisticsDispatchCalendar({ branchId, branchLabel }: Props): React.ReactElement {
+export function LogisticsDispatchCalendar({
+  branchId,
+  branchLabel,
+  mode = 'truck',
+  showOpenDispatchLink = true,
+  onTripOpen,
+}: Props): React.ReactElement {
+  const interIsland = mode === 'interisland';
+  const vehicleKind = interIsland ? 'container' : 'truck';
   const now = new Date();
   const [year, setYear] = useState(() => now.getFullYear());
   const [month, setMonth] = useState(() => now.getMonth());
@@ -58,12 +75,12 @@ export function LogisticsDispatchCalendar({ branchId, branchLabel }: Props): Rea
     }
     setLoading(true);
     try {
-      const rows = await fetchCalendarTrips(branchId, year, month);
+      const rows = await fetchCalendarTrips(branchId, year, month, vehicleKind);
       setTrips(rows);
     } finally {
       setLoading(false);
     }
-  }, [branchId, year, month]);
+  }, [branchId, year, month, vehicleKind]);
 
   useEffect(() => {
     void load();
@@ -106,17 +123,19 @@ export function LogisticsDispatchCalendar({ branchId, branchLabel }: Props): Rea
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <CardTitle className="flex items-center gap-2 text-base">
             <Calendar className="w-5 h-5 text-blue-600" />
-            Dispatch calendar
+            {interIsland ? 'Shipment calendar' : 'Dispatch calendar'}
             {branchLabel && (
               <span className="text-sm font-normal text-gray-500">· {branchLabel}</span>
             )}
           </CardTitle>
+          {showOpenDispatchLink && (
           <DashHeaderLink
             to={LOGISTICS_DISPATCH}
             className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm shrink-0"
           >
             Open dispatch <ArrowRight className="w-4 h-4" />
           </DashHeaderLink>
+          )}
         </div>
       </CardHeader>
       <CardContent>
@@ -170,14 +189,17 @@ export function LogisticsDispatchCalendar({ branchId, branchLabel }: Props): Rea
                   <ChevronRight className="w-5 h-5" />
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
+              <div className="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
                 {(['Scheduled', 'Loading', 'In Transit', 'Delayed', 'Delivered', 'Complete'] as const).map((s) => (
                   <span key={s} className="inline-flex items-center gap-1">
-                    <span className={`w-2.5 h-2.5 rounded-full ${tripChipClass(s).split(' ')[0]}`} />
+                    <span className={`w-2.5 h-2.5 rounded-full ${tripStatusBg(s)}`} />
                     {s === 'Complete' ? 'Completed' : s}
                   </span>
                 ))}
               </div>
+              <p className="sm:hidden text-xs text-gray-500 w-full md:w-auto">
+                Tap a day — dots show trip status; details below.
+              </p>
             </div>
 
             {loading && trips.length === 0 ? (
@@ -187,13 +209,16 @@ export function LogisticsDispatchCalendar({ branchId, branchLabel }: Props): Rea
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                  {DAY_NAMES.map((d) => (
-                    <div key={d} className="py-2">{d}</div>
+                <div className="grid grid-cols-7 gap-0.5 sm:gap-1 text-center text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                  {DAY_NAMES.map((d, i) => (
+                    <div key={d} className="py-1 sm:py-2">
+                      <span className="md:hidden">{DAY_NAMES_SHORT[i]}</span>
+                      <span className="hidden md:inline">{d}</span>
+                    </div>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-7 gap-1 relative">
+                <div className="grid grid-cols-7 gap-0.5 sm:gap-1 relative min-w-0">
                   {loading && (
                     <div className="absolute inset-0 bg-white/60 flex items-center justify-center z-10 rounded-lg">
                       <Loader2 className="w-5 h-5 animate-spin text-red-600" />
@@ -201,7 +226,12 @@ export function LogisticsDispatchCalendar({ branchId, branchLabel }: Props): Rea
                   )}
                   {cells.map((cell, idx) => {
                     if (!cell) {
-                      return <div key={`pad-${idx}`} className="min-h-[4.5rem] rounded-lg bg-gray-50/50" />;
+                      return (
+                        <div
+                          key={`pad-${idx}`}
+                          className="min-h-[2.75rem] md:min-h-[4.5rem] rounded-md md:rounded-lg bg-gray-50/50"
+                        />
+                      );
                     }
                     const cellKey = localYmd(cell);
                     const isToday = cellKey === todayKey;
@@ -209,27 +239,52 @@ export function LogisticsDispatchCalendar({ branchId, branchLabel }: Props): Rea
                     const dayTrips = tripsByDate[cellKey] ?? [];
                     const shown = dayTrips.slice(0, 2);
                     const overflow = dayTrips.length - shown.length;
+                    const dotTrips = dayTrips.slice(0, 5);
+                    const dotOverflow = dayTrips.length - dotTrips.length;
 
                     return (
                       <button
                         key={cellKey}
                         type="button"
                         onClick={() => setSelectedKey(cellKey === selectedKey ? null : cellKey)}
-                        className={`min-h-[4.5rem] rounded-lg border p-1.5 text-left transition-all cursor-pointer ${
+                        className={`min-h-[2.75rem] md:min-h-[4.5rem] rounded-md md:rounded-lg border p-1 md:p-1.5 text-left transition-all cursor-pointer ${
                           isSelected
                             ? 'ring-2 ring-blue-500 border-blue-400 bg-blue-50/60'
                             : 'border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50/20'
+                        } ${dayTrips.length > 0 && !isSelected ? 'bg-gray-50/80' : ''}`}
+                        aria-label={`${cell.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${
+                          dayTrips.length ? `, ${dayTrips.length} trip${dayTrips.length === 1 ? '' : 's'}` : ', no trips'
                         }`}
                       >
-                        <div className={`text-sm font-semibold mb-0.5 ${isToday ? 'text-red-600' : 'text-gray-900'}`}>
+                        <div
+                          className={`text-xs md:text-sm font-semibold mb-0.5 leading-none ${
+                            isToday ? 'text-red-600' : 'text-gray-900'
+                          }`}
+                        >
                           {cell.getDate()}
                         </div>
-                        <div className="space-y-0.5">
+
+                        {/* Narrow: status dots only — readable in a 7-column grid */}
+                        <div className="md:hidden flex flex-wrap gap-0.5 justify-center items-center min-h-[0.875rem] content-center">
+                          {dotTrips.map((trip) => (
+                            <span
+                              key={trip.id}
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${tripStatusBg(trip.status)}`}
+                              title={`${trip.tripNumber} · ${tripSubline(trip, interIsland)}`}
+                            />
+                          ))}
+                          {dotOverflow > 0 && (
+                            <span className="text-[9px] leading-none text-gray-500 font-medium">+{dotOverflow}</span>
+                          )}
+                        </div>
+
+                        {/* md+: trip labels in cell */}
+                        <div className="hidden md:block space-y-0.5">
                           {shown.map((trip) => (
                             <div
                               key={trip.id}
                               className={`truncate rounded px-0.5 py-0.5 text-[10px] leading-tight font-medium ${tripChipClass(trip.status)}`}
-                              title={`${trip.tripNumber} · ${tripSubline(trip)}`}
+                              title={`${trip.tripNumber} · ${tripSubline(trip, interIsland)}`}
                             >
                               {trip.vehicleName ?? trip.tripNumber}
                             </div>
@@ -262,38 +317,57 @@ export function LogisticsDispatchCalendar({ branchId, branchLabel }: Props): Rea
                       <ul className="space-y-1.5">
                         {selectedTrips.map((trip) => {
                           const colors = getDispatchVehicleColor(trip.vehicleUuid ?? trip.id);
+                          const rowInner = (
+                            <>
+                              <div
+                                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                                style={{ backgroundColor: colors.bg }}
+                              >
+                                {interIsland ? (
+                                  <Ship className="w-4 h-4" style={{ color: colors.text }} />
+                                ) : (
+                                  <Truck className="w-4 h-4" style={{ color: colors.text }} />
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="font-semibold text-gray-900 text-sm">{trip.tripNumber}</p>
+                                <p className="text-xs text-gray-500 truncate">{tripSubline(trip, interIsland)}</p>
+                              </div>
+                              <span
+                                className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border shrink-0 ${
+                                  tripStatusIsCompletedUi(trip.status) || trip.status === 'Delivered'
+                                    ? 'bg-green-100 text-green-800 border-green-300'
+                                    : trip.status === 'In Transit'
+                                      ? 'bg-blue-100 text-blue-800 border-blue-300'
+                                      : trip.status === 'Loading' || trip.status === 'Packed' || trip.status === 'Ready'
+                                        ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                        : trip.status === 'Delayed'
+                                          ? 'bg-red-100 text-red-800 border-red-300'
+                                          : 'bg-gray-100 text-gray-800 border-gray-300'
+                                }`}
+                              >
+                                {tripStatusDisplay(trip.status)}
+                              </span>
+                            </>
+                          );
                           return (
                             <li key={trip.id}>
-                              <Link
-                                to={LOGISTICS_DISPATCH}
-                                className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50 transition-colors"
-                              >
-                                <div
-                                  className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-                                  style={{ backgroundColor: colors.bg }}
+                              {onTripOpen ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onTripOpen(trip.id)}
+                                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50 transition-colors text-left"
                                 >
-                                  <Truck className="w-4 h-4" style={{ color: colors.text }} />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <p className="font-semibold text-gray-900 text-sm">{trip.tripNumber}</p>
-                                  <p className="text-xs text-gray-500 truncate">{tripSubline(trip)}</p>
-                                </div>
-                                <span
-                                  className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border shrink-0 ${
-                                    tripStatusIsCompletedUi(trip.status) || trip.status === 'Delivered'
-                                      ? 'bg-green-100 text-green-800 border-green-300'
-                                      : trip.status === 'In Transit'
-                                        ? 'bg-blue-100 text-blue-800 border-blue-300'
-                                        : trip.status === 'Loading' || trip.status === 'Packed' || trip.status === 'Ready'
-                                          ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                          : trip.status === 'Delayed'
-                                            ? 'bg-red-100 text-red-800 border-red-300'
-                                            : 'bg-gray-100 text-gray-800 border-gray-300'
-                                  }`}
+                                  {rowInner}
+                                </button>
+                              ) : (
+                                <Link
+                                  to={LOGISTICS_DISPATCH}
+                                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50 transition-colors"
                                 >
-                                  {tripStatusDisplay(trip.status)}
-                                </span>
-                              </Link>
+                                  {rowInner}
+                                </Link>
+                              )}
                             </li>
                           );
                         })}

@@ -171,7 +171,7 @@ export function DriverTripRoutePanel({
             originTitle="Branch / depot"
             stops={mapStops}
             directionsResult={directionsResult}
-            className="h-56 sm:h-64 w-full rounded-lg border border-gray-200 overflow-hidden"
+            className="h-56 sm:h-64 max-[1250px]:h-72 min-[1251px]:h-64 w-full rounded-lg border border-gray-200 overflow-hidden"
           />
           {routeError && (
             <p className="text-xs text-amber-700">Could not compute driving route: {routeError}</p>

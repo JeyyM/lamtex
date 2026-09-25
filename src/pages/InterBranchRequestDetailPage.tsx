@@ -2763,7 +2763,7 @@ export function InterBranchRequestDetailPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 min-[1251px]:flex-row min-[1251px]:items-center min-[1251px]:justify-between">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <button
             type="button"
@@ -2785,19 +2785,19 @@ export function InterBranchRequestDetailPage() {
             </div>
           </div>
         </div>
-        <div className="flex min-h-[2.75rem] w-full min-w-0 flex-wrap items-center justify-end gap-2 self-center sm:flex-1 sm:justify-end md:gap-3">
+        <div className="flex min-h-[2.75rem] w-full min-[1251px]:w-auto flex-wrap items-center justify-start min-[1251px]:justify-end gap-2">
             {draft && !isEditing && perms.creation && (
-              <Button variant="primary" onClick={() => void submit()} disabled={saving} className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial">
+              <Button variant="primary" onClick={() => void submit()} disabled={saving} className="gap-2 whitespace-nowrap shrink-0">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 Submit for approval
               </Button>
             )}
             {pending && perms.approvals && (
               <>
-                <Button variant="primary" onClick={() => void doApprove()} disabled={saving} className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial">
+                <Button variant="primary" onClick={() => void doApprove()} disabled={saving} className="gap-2 whitespace-nowrap shrink-0">
                   <CheckCircle className="w-4 h-4" /> Approve
                 </Button>
-                <Button variant="outline" onClick={() => setShowRejectIbrModal(true)} disabled={saving} className="gap-2 border-red-300 text-red-700 hover:bg-red-50 flex-1 min-[480px]:flex-initial sm:flex-initial">
+                <Button variant="outline" onClick={() => setShowRejectIbrModal(true)} disabled={saving} className="gap-2 border-red-300 text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0">
                   <XCircle className="w-4 h-4" /> Reject
                 </Button>
               </>
@@ -2807,7 +2807,7 @@ export function InterBranchRequestDetailPage() {
                 variant="primary"
                 onClick={() => setShowResubmitIbrModal(true)}
                 disabled={saving}
-                className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial"
+                className="gap-2 whitespace-nowrap shrink-0"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 Resubmit for approval
@@ -2820,7 +2820,7 @@ export function InterBranchRequestDetailPage() {
                 (ibr.status === 'Partially Fulfilled' && hasRemainingToShip)) && (
               <Button
                 variant="primary"
-                className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial"
+                className="gap-2 whitespace-nowrap shrink-0"
                 disabled={logisticsBusy}
                 onClick={() => openScheduleDepartureModal()}
               >
@@ -2831,7 +2831,7 @@ export function InterBranchRequestDetailPage() {
             {senderLogistics && ibr.status === 'Scheduled' && !isEditing && perms.loading && (
               <Button
                 variant="primary"
-                className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial"
+                className="gap-2 whitespace-nowrap shrink-0"
                 disabled={logisticsBusy}
                 onClick={() => void advanceIbrLogistics('Loading')}
               >
@@ -2842,7 +2842,7 @@ export function InterBranchRequestDetailPage() {
             {senderLogistics && ibr.status === 'Loading' && !isEditing && perms.loading && (
               <Button
                 variant="primary"
-                className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial"
+                className="gap-2 whitespace-nowrap shrink-0"
                 disabled={logisticsBusy}
                 onClick={() => void advanceIbrLogistics('Packed')}
               >
@@ -2853,7 +2853,7 @@ export function InterBranchRequestDetailPage() {
             {senderLogistics && ibr.status === 'Packed' && !isEditing && perms.loading && (
               <Button
                 variant="primary"
-                className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial"
+                className="gap-2 whitespace-nowrap shrink-0"
                 disabled={logisticsBusy}
                 onClick={() => void advanceIbrLogistics('Ready')}
               >
@@ -2864,7 +2864,7 @@ export function InterBranchRequestDetailPage() {
             {senderLogistics && ibr.status === 'Ready' && !isEditing && perms.scheduling && (
               <Button
                 variant="primary"
-                className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial"
+                className="gap-2 whitespace-nowrap shrink-0"
                 disabled={logisticsBusy}
                 title="Confirm shipment quantities, or advance to In Transit if lines are already fully shipped."
                 onClick={() => {
@@ -2885,7 +2885,7 @@ export function InterBranchRequestDetailPage() {
             {senderLogistics && ibr.status === 'In Transit' && !isEditing && hasRemainingToShip && perms.scheduling && (
               <Button
                 variant="primary"
-                className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial"
+                className="gap-2 whitespace-nowrap shrink-0"
                 disabled={logisticsBusy || !ibrShipmentTrackingReady}
                 onClick={() => setShowIbrInTransitModal(true)}
               >
@@ -2900,7 +2900,7 @@ export function InterBranchRequestDetailPage() {
               !isEditing && (
               <Button
                 variant="primary"
-                className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial"
+                className="gap-2 whitespace-nowrap shrink-0"
                 disabled={logisticsLoading}
                 title="Record goods received at this branch. Switch the branch selector to the requesting branch if you do not see this button."
                 onClick={() => {
@@ -2929,7 +2929,7 @@ export function InterBranchRequestDetailPage() {
                 variant="primary"
                 onClick={() => void markIbrFulfilledAfterDelivery()}
                 disabled={logisticsBusy}
-                className="gap-2 bg-emerald-600 hover:bg-emerald-700 flex-1 min-[480px]:flex-initial sm:flex-initial"
+                className="gap-2 bg-emerald-600 hover:bg-emerald-700 whitespace-nowrap shrink-0"
               >
                 {logisticsLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
                 Mark fulfilled
@@ -2937,10 +2937,10 @@ export function InterBranchRequestDetailPage() {
             )}
             {isEditing && perms.creation && (
               <>
-                <Button variant="outline" onClick={handleCancelEdit} disabled={saving} className="gap-1 flex-1 min-[480px]:flex-initial sm:flex-initial">
+                <Button variant="outline" onClick={handleCancelEdit} disabled={saving} className="gap-1 whitespace-nowrap shrink-0">
                   Cancel
                 </Button>
-                <Button variant="primary" onClick={() => void saveIbrChanges()} disabled={saving} className="gap-2 flex-1 min-[480px]:flex-initial sm:flex-initial">
+                <Button variant="primary" onClick={() => void saveIbrChanges()} disabled={saving} className="gap-2 whitespace-nowrap shrink-0">
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   Save changes
                 </Button>
@@ -2952,7 +2952,7 @@ export function InterBranchRequestDetailPage() {
                 variant="outline"
                 onClick={handleEdit}
                 disabled={saving}
-                className="gap-2 shrink-0"
+                className="gap-2 whitespace-nowrap shrink-0"
               >
                 <Edit className="w-4 h-4" />
                 Edit request
@@ -2964,7 +2964,7 @@ export function InterBranchRequestDetailPage() {
                 variant="outline"
                 onClick={() => setShowCancelIbrModal(true)}
                 disabled={saving}
-                className="gap-2 border-red-300 text-red-700 hover:bg-red-50 shrink-0"
+                className="gap-2 border-red-300 text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0"
               >
                 <Ban className="w-4 h-4" />
                 Cancel request
@@ -3272,176 +3272,191 @@ export function InterBranchRequestDetailPage() {
         </PortalModalOverlay>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 items-start">
-        <Card>
-          <CardContent className="p-4 min-w-0">
-            <p className="text-xs text-gray-500 mb-1">Requesting (receives)</p>
-            <p className="text-sm font-semibold text-gray-900 truncate" title={ibr.req_br?.name ?? ''}>
-              {ibr.req_br?.name ?? '—'}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">Total quantity</p>
-            <p className="text-lg font-bold text-gray-900 tabular-nums">{totalLineQty.toLocaleString()}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">Created</p>
-            <p className="text-sm font-semibold text-gray-900">{fmtDate(ibr.created_at)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">Line items</p>
-            <p className="text-lg font-bold text-gray-900 tabular-nums">{items.length}</p>
-          </CardContent>
-        </Card>
-      </div>
+      <Card>
+        <CardContent className="p-4 sm:p-5">
+          <div className="grid grid-cols-2 min-[650px]:grid-cols-4 gap-4 sm:gap-6">
+            <div className="min-w-0">
+              <p className="text-xs text-gray-500 mb-1">Requesting (receives)</p>
+              <p className="text-sm font-semibold text-gray-900 truncate" title={ibr.req_br?.name ?? ''}>
+                {ibr.req_br?.name ?? '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Total quantity</p>
+              <p className="text-lg font-bold text-gray-900 tabular-nums">{totalLineQty.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Created</p>
+              <p className="text-sm font-semibold text-gray-900">{fmtDate(ibr.created_at)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Line items</p>
+              <p className="text-lg font-bold text-gray-900 tabular-nums">{items.length}</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1 space-y-4">
+        <div className="lg:col-span-1 min-[1020px]:lg:col-span-3 space-y-4">
           <Card>
             <CardContent className="p-5 space-y-4">
               <h2 className="text-sm font-semibold text-gray-700">Request details</h2>
-              <div className="pb-3 border-b border-gray-100">
-                <p className="text-xs text-gray-500 mb-1.5">Status</p>
-                {isEditing ? (
-                  <select
-                    className="mt-0.5 w-full border border-gray-300 rounded-lg px-2 py-2 text-sm font-medium text-gray-900 focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none"
-                    value={editStatus ?? ibr.status}
-                    onChange={(e) => setEditStatus(e.target.value as IBRStatus)}
-                  >
-                    {IBR_ALL_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <Badge variant={getStatusVariant(ibr.status)} className="inline-flex items-center gap-1 whitespace-nowrap">
-                    {getIBRStatusIcon(ibr.status)} {ibr.status}
-                  </Badge>
-                )}
-              </div>
-              <div className="space-y-3 text-sm">
-                <div className="flex items-start gap-2">
-                  <Building2 className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-xs text-gray-500">Requesting branch (receives / PO)</div>
-                    <div className="text-sm font-medium text-gray-900">{ibr.req_br?.name ?? '—'}</div>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <Factory className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs text-gray-500">Fulfilling branch (sends / PR)</div>
-                    {editingLines ? (
-                      <select
-                        className="mt-1 w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none"
-                        value={fulfillingId}
-                        onChange={(e) => setFulfillingId(e.target.value)}
-                      >
-                        {branches
-                          .filter((b) => b.id !== ibr.requesting_branch_id)
-                          .map((b) => (
-                            <option key={b.id} value={b.id}>
-                              {b.name}
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 min-[650px]:grid-cols-4 gap-2 sm:gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ClipboardList className="w-4 h-4 text-gray-400 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs text-gray-500">Status</div>
+                      {isEditing ? (
+                        <select
+                          className="mt-0.5 w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-900 focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none"
+                          value={editStatus ?? ibr.status}
+                          onChange={(e) => setEditStatus(e.target.value as IBRStatus)}
+                        >
+                          {IBR_ALL_STATUSES.map((s) => (
+                            <option key={s} value={s}>
+                              {s}
                             </option>
                           ))}
-                      </select>
-                    ) : (
-                      <div className="text-sm font-medium text-gray-900 mt-0.5">{ibr.ful_br?.name ?? '—'}</div>
+                        </select>
+                      ) : (
+                        <Badge variant={getStatusVariant(ibr.status)} className="inline-flex items-center gap-1 whitespace-nowrap mt-0.5">
+                          {getIBRStatusIcon(ibr.status)} {ibr.status}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Building2 className="w-4 h-4 text-gray-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs text-gray-500">Requesting</div>
+                      <div className="text-sm font-medium text-gray-900 truncate">{ibr.req_br?.name ?? '—'}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Factory className="w-4 h-4 text-gray-400 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs text-gray-500">Fulfilling</div>
+                      {editingLines ? (
+                        <select
+                          className="mt-0.5 w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none"
+                          value={fulfillingId}
+                          onChange={(e) => setFulfillingId(e.target.value)}
+                        >
+                          {branches
+                            .filter((b) => b.id !== ibr.requesting_branch_id)
+                            .map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.name}
+                              </option>
+                            ))}
+                        </select>
+                      ) : (
+                        <div className="text-sm font-medium text-gray-900 truncate">{ibr.ful_br?.name ?? '—'}</div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs text-gray-500">Created</div>
+                      <div className="text-sm font-medium text-gray-900 truncate">{fmtDate(ibr.created_at)}</div>
+                    </div>
+                  </div>
+                </div>
+                {(ibr.scheduled_departure_date ||
+                  ibr.submitted_at ||
+                  (ibr.approved_by && ibr.approved_at && !['Draft', 'Pending', 'Rejected', 'Cancelled'].includes(ibr.status)) ||
+                  ibr.rejected_by) && (
+                  <div className="grid grid-cols-2 min-[650px]:grid-cols-4 gap-2 sm:gap-3">
+                    {ibr.scheduled_departure_date && (
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs text-gray-500">Planned departure</div>
+                          <div className="text-sm font-medium text-gray-900 truncate">
+                            {fmtDate(
+                              `${String(ibr.scheduled_departure_date).replace(/T.*/, '').slice(0, 10)}T12:00:00`,
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {ibr.submitted_at && (
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Send className="w-4 h-4 text-gray-400 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs text-gray-500">Submitted</div>
+                          <div className="text-sm font-medium text-gray-900 truncate">{fmtDateTime(ibr.submitted_at)}</div>
+                        </div>
+                      </div>
+                    )}
+                    {ibr.approved_by &&
+                      ibr.approved_at &&
+                      !['Draft', 'Pending', 'Rejected', 'Cancelled'].includes(ibr.status) && (
+                      <div className="flex items-center gap-2 min-w-0">
+                        <ThumbsUp className="w-4 h-4 text-gray-400 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs text-gray-500">Approved by</div>
+                          <div className="text-sm font-medium text-gray-900 truncate">
+                            {ibr.approved_by} · {fmtDateTime(ibr.approved_at)}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {ibr.rejected_by && (
+                      <div className="flex items-start gap-2 min-w-0">
+                        <XCircle className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <div className="text-xs text-gray-500">Rejected by</div>
+                          <div className="text-sm font-medium text-gray-900 truncate">{ibr.rejected_by}</div>
+                          {ibr.rejection_reason && <p className="text-xs text-red-800 mt-1">{ibr.rejection_reason}</p>}
+                        </div>
+                      </div>
                     )}
                   </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-gray-400" />
-                  <div>
-                    <div className="text-xs text-gray-500">Created</div>
-                    <div className="text-sm font-medium text-gray-900">{fmtDate(ibr.created_at)}</div>
+                )}
+                <div className="flex flex-row max-[500px]:flex-col gap-3 items-start">
+                  <div className="w-fit max-w-full shrink-0 flex items-center gap-2">
+                    <User className="w-4 h-4 text-gray-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs text-gray-500">Created by</div>
+                      <div className="text-sm font-medium text-gray-900">{ibr.created_by ?? '—'}</div>
+                    </div>
                   </div>
-                </div>
-                {ibr.scheduled_departure_date && (
-                  <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-gray-400" />
-                    <div>
-                      <div className="text-xs text-gray-500">Planned departure</div>
-                      <div className="text-sm font-medium text-gray-900">
-                        {fmtDate(
-                          `${String(ibr.scheduled_departure_date).replace(/T.*/, '').slice(0, 10)}T12:00:00`,
-                        )}
+                  <div className="min-w-0 flex-1 max-[500px]:w-full">
+                    {isEditing ? (
+                      <>
+                        <label className="block text-xs font-medium text-gray-600 flex items-center gap-1" htmlFor="ibr-request-notes">
+                          <StickyNote className="w-3.5 h-3.5" />
+                          Notes
+                        </label>
+                        <textarea
+                          id="ibr-request-notes"
+                          className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm min-h-[88px] focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none resize-none"
+                          value={notes}
+                          onChange={(e) => setNotes(e.target.value)}
+                          rows={3}
+                          placeholder="Optional notes for approvers and branches…"
+                        />
+                      </>
+                    ) : (
+                      <div className="flex items-start gap-2">
+                        <StickyNote className="w-4 h-4 text-gray-400 shrink-0 mt-3" />
+                        <p className="text-sm text-gray-600 bg-yellow-50 border border-yellow-200 rounded-lg p-3 flex-1 min-w-0">
+                          {ibr.notes?.trim() ? ibr.notes : '—'}
+                        </p>
                       </div>
-                    </div>
+                    )}
                   </div>
-                )}
-                {ibr.submitted_at && (
-                  <div className="flex items-center gap-2">
-                    <Send className="w-4 h-4 text-gray-400" />
-                    <div>
-                      <div className="text-xs text-gray-500">Submitted</div>
-                      <div className="text-sm font-medium text-gray-900">{fmtDateTime(ibr.submitted_at)}</div>
-                    </div>
-                  </div>
-                )}
-                {ibr.approved_by &&
-                  ibr.approved_at &&
-                  !['Draft', 'Pending', 'Rejected', 'Cancelled'].includes(ibr.status) && (
-                  <div className="flex items-center gap-2">
-                    <ThumbsUp className="w-4 h-4 text-gray-400" />
-                    <div>
-                      <div className="text-xs text-gray-500">Approved by</div>
-                      <div className="text-sm font-medium text-gray-900">
-                        {ibr.approved_by} · {fmtDateTime(ibr.approved_at)}
-                      </div>
-                    </div>
-                  </div>
-                )}
-                {ibr.rejected_by && (
-                  <div className="flex items-start gap-2">
-                    <XCircle className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="text-xs text-gray-500">Rejected by</div>
-                      <div className="text-sm font-medium text-gray-900">{ibr.rejected_by}</div>
-                      {ibr.rejection_reason && <p className="text-xs text-red-800 mt-1">{ibr.rejection_reason}</p>}
-                    </div>
-                  </div>
-                )}
-                <div className="flex items-center gap-2">
-                  <User className="w-4 h-4 text-gray-400" />
-                  <div>
-                    <div className="text-xs text-gray-500">Created by</div>
-                    <div className="text-sm font-medium text-gray-900">{ibr.created_by ?? '—'}</div>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 flex items-center gap-1">
-                    <StickyNote className="w-3.5 h-3.5" />
-                    Notes
-                  </label>
-                  {isEditing ? (
-                    <textarea
-                      id="ibr-request-notes"
-                      className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm min-h-[88px] focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none resize-none"
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      rows={3}
-                      placeholder="Optional notes for approvers and branches…"
-                    />
-                  ) : (
-                    <p className="text-sm text-gray-700 mt-1 bg-gray-50 border border-gray-100 rounded-lg p-2 min-h-[2.5rem]">
-                      {ibr.notes?.trim() ? ibr.notes : '—'}
-                    </p>
-                  )}
                 </div>
               </div>
             </CardContent>
           </Card>
         </div>
 
-        <div className="lg:col-span-2 space-y-4">
+        <div className="lg:col-span-2 min-[1020px]:lg:col-span-3 space-y-4">
           <Card>
             <CardContent className="p-5">
               <div className="flex items-center justify-between mb-4 flex-wrap gap-2">

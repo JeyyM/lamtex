@@ -1084,12 +1084,9 @@ async function fetchCommissionTotalsFromProofs(): Promise<{
 
 /** Aggregate KPIs for the page header. */
 export async function fetchFinanceMetrics(branchId?: string | null): Promise<FinanceMetrics> {
-  try {
-    const { processNewlyOverdueOrders } = await import('@/src/lib/notifications/notificationsData');
-    await processNewlyOverdueOrders();
-  } catch {
-    // best-effort — RPC may not be deployed yet
-  }
+  void import('@/src/lib/notifications/notificationsData')
+    .then((m) => m.processNewlyOverdueOrders())
+    .catch(() => undefined);
 
   let outQ = supabase
     .from('orders')

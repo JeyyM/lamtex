@@ -224,11 +224,11 @@ export function EditTripModal({
   };
 
   return (
-    <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={100} mobileBottomSheet>
-      <div className="bg-white w-full max-w-full h-full max-h-screen sm:h-auto sm:max-w-3xl sm:max-h-[92vh] sm:rounded-lg shadow-xl flex flex-col overflow-hidden">
+    <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={100}>
+      <div className="bg-white w-full max-w-3xl max-h-[92vh] rounded-xl shadow-xl flex flex-col overflow-hidden">
 
         {/* Header */}
-        <div className="sticky top-0 bg-white border-b border-gray-200 sm:rounded-t-lg px-4 sm:px-6 py-4 flex items-start justify-between gap-3 z-10">
+        <div className="sticky top-0 bg-white border-b border-gray-200 rounded-t-xl px-4 sm:px-6 py-4 flex items-start justify-between gap-3 z-10">
           <div className="min-w-0 flex-1">
             <h2 className="text-lg sm:text-xl font-bold text-gray-900 break-words">Edit Trip: {trip.tripNumber}</h2>
             <p className="text-sm text-gray-500 mt-0.5">Modify status, truck, driver, orders, delay, and logistics notes</p>
@@ -411,11 +411,18 @@ export function EditTripModal({
                   {filteredAddable.length === 0 ? (
                     <p className="text-sm text-gray-400 italic py-2">No results match your search.</p>
                   ) : filteredAddable.map((o) => (
-                    <div key={o.id} className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                    <div
+                      key={o.id}
+                      className="flex items-center max-[500px]:items-start justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2"
+                    >
                       <div className="min-w-0 flex-1">
-                        <span className="text-sm font-semibold text-gray-800">{o.orderNumber}</span>
-                        <span className="mx-2 text-gray-400">·</span>
-                        <span className="text-sm text-gray-700">{o.customer}</span>
+                        <div className="flex flex-col min-[501px]:flex-row min-[501px]:flex-wrap min-[501px]:items-baseline">
+                          <span className="text-sm font-semibold text-gray-800">{o.orderNumber}</span>
+                          <span className="hidden min-[501px]:inline mx-2 text-gray-400" aria-hidden>
+                            ·
+                          </span>
+                          <span className="text-sm text-gray-700 max-[500px]:mt-0.5">{o.customer}</span>
+                        </div>
                         <p className="text-xs text-gray-500 mt-0.5 truncate">{o.destination}</p>
                       </div>
                       <div className="flex items-center gap-3 ml-3 flex-shrink-0">
@@ -471,7 +478,7 @@ export function EditTripModal({
         </div>
 
         {/* Footer */}
-        <div className="sticky bottom-0 bg-gray-50 border-t border-gray-200 sm:rounded-b-lg px-4 sm:px-6 py-4 z-10">
+        <div className="sticky bottom-0 bg-gray-50 border-t border-gray-200 rounded-b-xl px-4 sm:px-6 py-4 z-10">
           <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-3 sm:justify-end">
             <Button variant="outline" onClick={onClose} disabled={saving} className="w-full sm:w-auto justify-center">Cancel</Button>
             <Button variant="primary" onClick={handleSave} disabled={saving} className="w-full sm:w-auto justify-center">

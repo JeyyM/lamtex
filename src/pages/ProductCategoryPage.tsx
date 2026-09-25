@@ -708,7 +708,7 @@ export default function ProductCategoryPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-[769px]:space-y-4">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3 md:gap-4 min-w-0">
@@ -809,8 +809,8 @@ export default function ProductCategoryPage() {
 
       {/* Filters */}
       <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-col md:flex-row gap-4">
+        <CardContent className="p-4 max-[769px]:p-3">
+          <div className="flex flex-col md:flex-row gap-4 max-[769px]:gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
               <input
@@ -858,7 +858,7 @@ export default function ProductCategoryPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-2 max-[500px]:grid-cols-1 min-[1500px]:grid-cols-3 gap-6 max-[769px]:gap-3">
           {filteredProducts.map((p, idx) => {
             const familyHidden = isProductFamilyCatalogHidden(variantRowsFromProduct(p), categoryActive);
             // Derived from the worst variant — keeps the badge honest when one
@@ -884,7 +884,7 @@ export default function ProductCategoryPage() {
               <Card className="hover:shadow-xl transition-all duration-200 border-2 hover:border-red-500 h-full">
                 <Link to={`/products/category/${categorySlug}/family/${p.id}${branchFromQuery ? `?branch=${encodeURIComponent(branchFromQuery)}` : ''}`} className="block h-full">
                 <CardContent className="p-0">
-                  <div className="h-48 bg-gray-100 overflow-hidden border-b flex items-center justify-center">
+                  <div className="h-48 max-[769px]:h-36 bg-gray-100 overflow-hidden border-b flex items-center justify-center">
                     {p.image_url ? (
                     <img
                       src={p.image_url}
@@ -895,10 +895,10 @@ export default function ProductCategoryPage() {
                       <Package className="w-12 h-12 text-gray-300" aria-hidden />
                     )}
                   </div>
-                  <div className="p-6 space-y-4">
+                  <div className="p-6 max-[769px]:p-4 space-y-4 max-[769px]:space-y-3">
                     <div>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <h3 className={`font-semibold text-lg transition-colors ${familyHidden ? 'text-gray-600' : 'text-gray-900 group-hover:text-red-600'}`}>
+                      <div className="flex items-center justify-between gap-2 mb-2 max-[769px]:mb-1.5">
+                        <h3 className={`font-semibold text-lg max-[769px]:text-base transition-colors ${familyHidden ? 'text-gray-600' : 'text-gray-900 group-hover:text-red-600'}`}>
                           {p.name}
                         </h3>
                         {familyHidden ? (
@@ -917,8 +917,8 @@ export default function ProductCategoryPage() {
                       </div>
                       <p className="text-sm text-gray-500 line-clamp-2">{p.description ?? 'No description'}</p>
                     </div>
-                    <div className="pt-3 border-t space-y-2">
-                      <div className="flex items-center justify-between text-sm">
+                    <div className="pt-3 max-[769px]:pt-2 border-t space-y-2 max-[769px]:space-y-1.5">
+                      <div className="flex items-center justify-between text-sm max-[769px]:text-[13px]">
                         <span className="text-gray-600">Variants:</span>
                         <span className="font-bold text-gray-900">{visibleVariantCount}</span>
                       </div>
@@ -938,8 +938,8 @@ export default function ProductCategoryPage() {
                       )}
                     </div>
                     {perms.paymentData && (
-                    <div className="pt-3 border-t space-y-2">
-                      <div className="flex items-center justify-between text-sm">
+                    <div className="pt-3 max-[769px]:pt-2 border-t space-y-2 max-[769px]:space-y-1.5">
+                      <div className="flex items-center justify-between text-sm max-[769px]:text-[13px]">
                         <span className="text-gray-600">Units Sold YTD:</span>
                         <div className="flex items-center gap-1">
                           <TrendingUp className="w-4 h-4 text-green-600" />
@@ -955,7 +955,7 @@ export default function ProductCategoryPage() {
                     </div>
                     )}
                     {perms.stockAccess && ['Low Stock', 'Critical', 'Out of Stock'].includes(derivedStatus) && (
-                      <div className={`flex items-start gap-2 p-3 rounded-lg border ${derivedStatus === 'Critical' || derivedStatus === 'Out of Stock' ? 'bg-red-50 border-red-200' : 'bg-orange-50 border-orange-200'}`}>
+                      <div className={`flex items-start gap-2 p-3 max-[769px]:p-2.5 rounded-lg border ${derivedStatus === 'Critical' || derivedStatus === 'Out of Stock' ? 'bg-red-50 border-red-200' : 'bg-orange-50 border-orange-200'}`}>
                         <AlertTriangle className={`w-4 h-4 flex-shrink-0 mt-0.5 ${derivedStatus === 'Critical' || derivedStatus === 'Out of Stock' ? 'text-red-600' : 'text-orange-600'}`} />
                         <div className={`text-xs ${derivedStatus === 'Critical' || derivedStatus === 'Out of Stock' ? 'text-red-700' : 'text-orange-700'}`}>
                           <span className="font-semibold">{derivedStatus === 'Critical' ? 'Critical Stock' : derivedStatus}!</span> Consider reviewing production schedule.

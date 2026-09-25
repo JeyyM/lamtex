@@ -844,8 +844,19 @@ export function OrderProductSelectionModal({
 
   const overlay = (
     <>
-      <PortalModalOverlay open={open} onClose={handleClose} zIndex={200} mobileBottomSheet>
-        <div className="bg-white w-full h-full max-h-screen overflow-hidden flex flex-col lg:rounded-lg lg:h-auto lg:max-w-5xl lg:max-h-[90vh]">
+      <PortalModalOverlay
+        open={open}
+        onClose={handleClose}
+        zIndex={200}
+        mobileBottomSheet={purpose !== 'movements'}
+      >
+        <div
+          className={
+            purpose === 'movements'
+              ? 'bg-white w-full max-w-5xl max-h-[min(90vh,100dvh)] rounded-xl shadow-xl overflow-hidden flex flex-col mx-auto'
+              : 'bg-white w-full h-full max-h-screen overflow-hidden flex flex-col lg:rounded-lg lg:h-auto lg:max-w-5xl lg:max-h-[90vh]'
+          }
+        >
           <div className="px-4 md:px-6 py-4 border-b border-gray-200 flex items-center justify-between">
             <div className="flex items-center gap-3">
               {purpose === 'order' ? (
@@ -1061,7 +1072,12 @@ export function OrderProductSelectionModal({
       </PortalModalOverlay>
 
       {selectedProduct && selectedVariant && (
-        <PortalModalOverlay open={Boolean(selectedProduct && selectedVariant)} onClose={backFromProductDetail} zIndex={210} mobileBottomSheet>
+        <PortalModalOverlay
+          open={Boolean(selectedProduct && selectedVariant)}
+          onClose={backFromProductDetail}
+          zIndex={210}
+          mobileBottomSheet={purpose !== 'movements'}
+        >
           <div className="bg-white rounded-none lg:rounded-lg shadow-2xl w-full h-full lg:h-auto lg:max-w-4xl lg:max-h-[85vh] overflow-hidden flex flex-col relative">
             <button
               type="button"

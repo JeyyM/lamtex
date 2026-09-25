@@ -1562,7 +1562,7 @@ export function ProductionRequestDetailPage() {
 
   return (
     <div className="space-y-6 p-3 sm:p-4 md:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 min-[1024px]:flex-row min-[1024px]:items-center min-[1024px]:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -1605,7 +1605,7 @@ export function ProductionRequestDetailPage() {
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {isEditing && canCreateEdit ? (
             <>
               <Button variant="outline" onClick={handleCancelEdit} disabled={saving} className="gap-1">
@@ -1728,68 +1728,58 @@ export function ProductionRequestDetailPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 items-start">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">Status</p>
-            {isEditing && editedStatus !== null ? (
-              <select
-                value={editedStatus}
-                onChange={(e) => setEditedStatus(e.target.value as PRStatus)}
-                className="w-full max-w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm font-medium focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
-              >
-                {ALL_PR_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <Badge variant={getStatusVariant(pr.status)} className="inline-flex items-center gap-1 whitespace-nowrap">
-                {getPRStatusIcon(pr.status)} {pr.status}
-              </Badge>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">Total quantity</p>
-            <p className="text-lg font-bold text-gray-900 tabular-nums">{totalLineQty.toLocaleString()}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">Request date</p>
-            <p className="text-sm font-semibold text-gray-900">{fmt(pr.request_date)}</p>
-          </CardContent>
-        </Card>
-        <Card
-          className={
-            prOverdue
-              ? 'ring-2 ring-red-200 border-red-200 bg-red-50/40 shadow-[0_0_0_1px_rgba(254,202,202,0.6)]'
-              : undefined
-          }
-        >
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1 flex items-center justify-between gap-2">
-              <span>Expected completion</span>
-              {prOverdue && (
-                <Badge variant="danger" className="text-[10px] gap-0.5">
-                  <AlertTriangle className="w-3 h-3" />
-                  Overdue
+      <Card className={prOverdue ? 'ring-2 ring-red-200 border-red-200' : undefined}>
+        <CardContent className="p-4 sm:p-5">
+          <div className="grid grid-cols-2 min-[650px]:grid-cols-4 gap-4 sm:gap-6">
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Status</p>
+              {isEditing && editedStatus !== null ? (
+                <select
+                  value={editedStatus}
+                  onChange={(e) => setEditedStatus(e.target.value as PRStatus)}
+                  className="w-full max-w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm font-medium focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
+                >
+                  {ALL_PR_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <Badge variant={getStatusVariant(pr.status)} className="inline-flex items-center gap-1 whitespace-nowrap">
+                  {getPRStatusIcon(pr.status)} {pr.status}
                 </Badge>
               )}
-            </p>
-            <p
-              className={`text-sm font-semibold tabular-nums ${
-                prOverdue ? 'text-red-800' : 'text-gray-900'
-              }`}
-            >
-              {fmt(pr.expected_completion_date)}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Total quantity</p>
+              <p className="text-lg font-bold text-gray-900 tabular-nums">{totalLineQty.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Request date</p>
+              <p className="text-sm font-semibold text-gray-900">{fmt(pr.request_date)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1 flex items-center justify-between gap-2">
+                <span>Expected completion</span>
+                {prOverdue && (
+                  <Badge variant="danger" className="text-[10px] gap-0.5">
+                    <AlertTriangle className="w-3 h-3" />
+                    Overdue
+                  </Badge>
+                )}
+              </p>
+              <p
+                className={`text-sm font-semibold tabular-nums ${
+                  prOverdue ? 'text-red-800' : 'text-gray-900'
+                }`}
+              >
+                {fmt(pr.expected_completion_date)}
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {prOverdue && (
         <div className="flex items-start gap-3 p-4 rounded-xl border border-red-200 bg-red-50/90">
@@ -1841,53 +1831,50 @@ export function ProductionRequestDetailPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1 space-y-4">
+        <div className="lg:col-span-1 min-[1020px]:lg:col-span-3 space-y-4">
           <Card>
             <CardContent className="p-5 space-y-4">
               <h2 className="text-sm font-semibold text-gray-700">Request details</h2>
               <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-gray-400" />
-                  <div>
-                    <div className="text-xs text-gray-500">Request date</div>
-                    <div className="text-sm font-medium text-gray-900">{fmt(pr.request_date)}</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <User className="w-4 h-4 text-gray-400" />
-                  <div>
-                    <div className="text-xs text-gray-500">Created by</div>
-                    <div className="text-sm font-medium text-gray-900">{pr.created_by ?? '—'}</div>
-                  </div>
-                </div>
-                {pr.accepted_by && pr.status !== 'Requested' && pr.status !== 'Draft' && (
-                  <div className="flex items-center gap-2">
-                    <ThumbsUp className="w-4 h-4 text-gray-400" />
-                    <div>
-                      <div className="text-xs text-gray-500">Accepted by</div>
-                      <div className="text-sm font-medium text-gray-900">
-                        {pr.accepted_by}
-                        {pr.accepted_at && <span className="text-gray-500 font-normal"> · {fmtDT(pr.accepted_at)}</span>}
+                <div className="grid grid-cols-2 min-[650px]:grid-cols-4 gap-2 sm:gap-3">
+                  {[
+                    { icon: <Calendar className="w-4 h-4 text-gray-400" />, label: 'Request Date', value: fmt(pr.request_date) },
+                    { icon: <Truck className="w-4 h-4 text-gray-400" />, label: 'Expected Completion', value: fmt(pr.expected_completion_date) },
+                    { icon: <User className="w-4 h-4 text-gray-400" />, label: 'Created By', value: pr.created_by ?? '—' },
+                    pr.accepted_by && pr.status !== 'Requested' && pr.status !== 'Draft'
+                      ? {
+                          icon: <ThumbsUp className="w-4 h-4 text-gray-400" />,
+                          label: 'Accepted By',
+                          value: `${pr.accepted_by}${pr.accepted_at ? ` · ${fmtDT(pr.accepted_at)}` : ''}`,
+                        }
+                      : pr.rejected_by
+                        ? {
+                            icon: <XCircle className="w-4 h-4 text-gray-400" />,
+                            label: 'Rejected By',
+                            value: pr.rejected_by,
+                          }
+                        : {
+                            icon: <ThumbsUp className="w-4 h-4 text-gray-400" />,
+                            label: 'Accepted By',
+                            value: '—',
+                          },
+                  ].map((item) => (
+                    <div key={item.label} className="flex items-center gap-2 min-w-0">
+                      {item.icon}
+                      <div className="min-w-0">
+                        <div className="text-xs text-gray-500">{item.label}</div>
+                        <div className="text-sm font-medium text-gray-900 truncate">{item.value}</div>
                       </div>
                     </div>
-                  </div>
-                )}
-                {pr.rejected_by && (
-                  <div className="flex items-center gap-2">
-                    <XCircle className="w-4 h-4 text-gray-400" />
-                    <div>
-                      <div className="text-xs text-gray-500">Rejected by</div>
-                      <div className="text-sm font-medium text-gray-900">{pr.rejected_by}</div>
-                    </div>
-                  </div>
-                )}
+                  ))}
+                </div>
                 {isEditing || ['Draft', 'Requested', 'Accepted', 'In Progress'].includes(pr.status) ? (
-                  <div className="space-y-3 pt-2 border-t border-gray-100">
-                    <div>
+                  <div className="flex flex-row max-[500px]:flex-col gap-3 items-start">
+                    <div className="w-fit max-w-full shrink-0">
                       <label className="block text-xs font-medium text-gray-600">Expected completion</label>
                       <input
                         type="date"
-                        className={`mt-1 w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent ${
+                        className={`mt-1 border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent ${
                           expDateFieldShowsOverdue ? 'border-red-300 bg-red-50/50' : 'border-gray-300'
                         }`}
                         value={expDate}
@@ -1897,14 +1884,14 @@ export function ProductionRequestDetailPage() {
                         }
                       />
                       {expDateFieldShowsOverdue && (
-                        <p className="text-xs text-red-700 mt-1.5 flex items-center gap-1">
+                        <p className="text-xs text-red-700 mt-1.5 flex items-center gap-1 max-w-xs">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                           Target is before today — request shows as overdue until you set a new date or close the
                           request.
                         </p>
                       )}
                     </div>
-                    <div>
+                    <div className="min-w-0 flex-1 max-[500px]:w-full">
                       <label className="block text-xs font-medium text-gray-600 flex items-center gap-1">
                         <StickyNote className="w-3.5 h-3.5" />
                         Notes
@@ -1923,30 +1910,21 @@ export function ProductionRequestDetailPage() {
                     </div>
                   </div>
                 ) : (
-                  <>
-                    <div className="flex items-center gap-2">
-                      <Truck className="w-4 h-4 text-gray-400" />
-                      <div>
-                        <div className="text-xs text-gray-500">Expected completion</div>
-                        <div className="text-sm font-medium text-gray-900">{fmt(pr.expected_completion_date)}</div>
-                      </div>
+                  pr.notes ? (
+                    <div className="flex items-start gap-2">
+                      <StickyNote className="w-4 h-4 text-gray-400 shrink-0 mt-3" />
+                      <p className="text-sm text-gray-600 bg-yellow-50 border border-yellow-200 rounded-lg p-3 flex-1 min-w-0">
+                        {pr.notes}
+                      </p>
                     </div>
-                    {pr.notes && (
-                      <div className="flex items-start gap-2">
-                        <StickyNote className="w-4 h-4 text-gray-400 shrink-0 mt-3" />
-                        <p className="text-sm text-gray-600 bg-yellow-50 border border-yellow-200 rounded-lg p-3 flex-1">
-                          {pr.notes}
-                        </p>
-                      </div>
-                    )}
-                  </>
+                  ) : null
                 )}
               </div>
             </CardContent>
           </Card>
         </div>
 
-        <div className="lg:col-span-2 space-y-4">
+        <div className="lg:col-span-2 min-[1020px]:lg:col-span-3 space-y-4">
           <Card>
             <CardContent className="p-5">
               <div className="flex items-center justify-between mb-4 flex-wrap gap-2">

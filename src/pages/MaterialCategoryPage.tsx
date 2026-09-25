@@ -730,7 +730,7 @@ export default function MaterialCategoryPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 max-[500px]:grid-cols-1 min-[1500px]:grid-cols-3 gap-6 max-[769px]:gap-3">
               {filteredMaterials.map((m) => {
                 const stockPct = getStockPercentage(m);
                 const statusLabel = getStatusLabel(m);
@@ -754,7 +754,7 @@ export default function MaterialCategoryPage() {
                     >
                       <CardContent className="p-0">
                         {/* Image */}
-                        <div className="h-48 bg-gray-100 overflow-hidden border-b">
+                        <div className="h-48 max-[769px]:h-36 bg-gray-100 overflow-hidden border-b">
                           {m.image_url ? (
                             <img src={m.image_url} alt={m.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300" />
                           ) : (
@@ -765,10 +765,10 @@ export default function MaterialCategoryPage() {
                         </div>
 
                         {/* Content */}
-                        <div className="p-6 space-y-4">
+                        <div className="p-6 max-[769px]:p-4 space-y-4 max-[769px]:space-y-3">
                           <div>
-                            <div className="flex items-start justify-between gap-2 mb-2">
-                              <h3 className="font-semibold text-gray-900 text-lg group-hover:text-red-600 transition-colors">
+                            <div className="flex items-start justify-between gap-2 mb-2 max-[769px]:mb-1.5">
+                              <h3 className="font-semibold text-gray-900 text-lg max-[769px]:text-base group-hover:text-red-600 transition-colors">
                                 {m.name}
                               </h3>
                               <Badge variant={statusVariant} size="sm" className="whitespace-nowrap shrink-0 mt-1">{statusLabel}</Badge>
@@ -807,8 +807,8 @@ export default function MaterialCategoryPage() {
                           {perms.stockAccess && (
                           <>
                           {/* Usage */}
-                          <div className="pt-3 border-t space-y-2">
-                            <div className="flex items-center justify-between text-sm">
+                          <div className="pt-3 max-[769px]:pt-2 border-t space-y-2 max-[769px]:space-y-1.5">
+                            <div className="flex items-center justify-between text-sm max-[769px]:text-[13px]">
                               <span className="text-gray-600">Monthly Usage:</span>
                               <span className="font-medium text-gray-900">{m.monthly_consumption.toLocaleString()} {m.unit_of_measure}</span>
                             </div>
@@ -831,7 +831,7 @@ export default function MaterialCategoryPage() {
                           )}
 
                           {(perms.paymentData || perms.stockAccess) && (
-                          <div className="pt-4 border-t space-y-3">
+                          <div className="pt-4 max-[769px]:pt-3 border-t space-y-3 max-[769px]:space-y-2">
                             {perms.paymentData && (
                             <div className="flex items-center justify-between">
                               <div>

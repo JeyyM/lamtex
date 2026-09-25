@@ -18,6 +18,7 @@ export interface MarkInTransitModalProps {
   orderStatus?: string;
   /** Per line, units on this shipment (added to cumulative quantity_shipped). */
   onConfirm: (rows: { itemId: string; shippedQuantity: number }[]) => void | Promise<void>;
+  zIndex?: number;
 }
 
 function remainingToSend(line: OrderLineItem, orderStatus?: string): number {
@@ -33,6 +34,7 @@ export function MarkInTransitModal({
   purpose = 'inTransit',
   orderStatus,
   onConfirm,
+  zIndex = 100,
 }: MarkInTransitModalProps) {
   const [inputValues, setInputValues] = useState<Record<string, string>>({});
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -94,7 +96,7 @@ export function MarkInTransitModal({
   };
 
   return (
-    <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={100}>
+    <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={zIndex}>
       <div
         className="max-h-[min(90dvh,900px)] w-full max-w-3xl overflow-hidden rounded-lg bg-white shadow-xl"
         role="dialog"

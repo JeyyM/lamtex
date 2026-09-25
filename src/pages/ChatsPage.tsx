@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom';
 import { Card, CardContent } from '../components/ui/Card';
 import { PortalModalOverlay } from '@/src/components/ui/PortalModalOverlay';
+import { ModalPortal } from '@/src/components/ui/ModalPortal';
 import { Button } from '../components/ui/Button';
 import {
   MessageCircle,
@@ -492,6 +493,9 @@ export default function ChatsPage() {
   const [showComposerEmoji, setShowComposerEmoji] = useState(false);
   const [showNewChatModal, setShowNewChatModal] = useState(false);
   const [showInfoPanel, setShowInfoPanel] = useState(false);
+  const [infoPanelOverlayViewport, setInfoPanelOverlayViewport] = useState(false);
+  const [chatListOverlayViewport, setChatListOverlayViewport] = useState(false);
+  const [chatListDrawerOpen, setChatListDrawerOpen] = useState(false);
   const [infoMembersOpen, setInfoMembersOpen] = useState(true);
   const [showNewGroupModal, setShowNewGroupModal] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -516,6 +520,7 @@ export default function ChatsPage() {
 
   // ── Delete confirmation ────────────────────────────────────────────────────
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [showLeaveGroupConfirm, setShowLeaveGroupConfirm] = useState(false);
 
   // ── Info panel sub-features ───────────────────────────────────────────────
   const [showAddMemberModal, setShowAddMemberModal] = useState(false);
@@ -525,6 +530,36 @@ export default function ChatsPage() {
   const [infoLinksOpen, setInfoLinksOpen] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const groupAvatarInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1200px)');
+    const update = () => setInfoPanelOverlayViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1800px)');
+    const update = () => setChatListOverlayViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    if (!chatListOverlayViewport) setChatListDrawerOpen(false);
+  }, [chatListOverlayViewport]);
+
+  const [chatPhoneStackViewport, setChatPhoneStackViewport] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const update = () => setChatPhoneStackViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   // ── Refs ──────────────────────────────────────────────────────────────────
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -923,12 +958,14 @@ export default function ChatsPage() {
     setMemberActionError(null);
     try {
       await removeParticipant(selectedChat.id, currentUserId);
+      setShowLeaveGroupConfirm(false);
       setShowInfoPanel(false);
       await loadConversations();
       navigate('/chats');
     } catch {
       setMemberActionError('Failed to leave group. Please try again.');
       setRemovingMemberId(null);
+      setShowLeaveGroupConfirm(false);
     }
   };
 
@@ -1062,6 +1099,134 @@ export default function ChatsPage() {
     }
   };
 
+  const toggleChatListSidebar = () => {
+    if (chatListOverlayViewport && selectedChat) {
+      setChatListDrawerOpen((open) => !open);
+      return;
+    }
+    setIsSidebarCollapsed((collapsed) => !collapsed);
+  };
+
+  const hasActiveChat = Boolean(selectedChat && chatId);
+  const hideInlineChatList =
+    hasActiveChat && (chatListOverlayViewport || chatPhoneStackViewport);
+  const chatListUsesDrawer = chatListOverlayViewport && Boolean(selectedChat);
+  const chatListCollapsed = chatListUsesDrawer ? !chatListDrawerOpen : isSidebarCollapsed;
+
+  const openConversation = (conversationId: string) => {
+    navigate(`/chats/${conversationId}`);
+    if (chatListUsesDrawer) setChatListDrawerOpen(false);
+  };
+
+  const renderChatListPanel = (showTopClose = false) => (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      {showTopClose && (
+        <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4 py-3">
+          <h2 className="text-sm font-semibold text-gray-800">Messages</h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setChatListDrawerOpen(false)}
+            aria-label="Close chat list"
+            className="h-9 w-9 p-0"
+          >
+            <X className="h-5 w-5 text-gray-500" />
+          </Button>
+        </div>
+      )}
+      <div className="shrink-0 space-y-3 border-b border-gray-200 p-4">
+        <div className="flex gap-2">
+          {!selectedChat && !chatListOverlayViewport && (
+            <Button
+              type="button"
+              onClick={() => setIsSidebarCollapsed(true)}
+              variant="outline"
+              size="sm"
+              className="hidden shrink-0 px-2.5 lg:inline-flex"
+              title="Collapse sidebar"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+          )}
+          <Button onClick={openNewChatModal} className="flex-1 bg-red-600 text-white hover:bg-red-700">
+            <Plus className="mr-2 h-4 w-4" />
+            New Chat
+          </Button>
+          <Button onClick={openNewGroupModal} variant="outline" className="flex-1">
+            <Users className="mr-2 h-4 w-4" />
+            New Group
+          </Button>
+        </div>
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            placeholder="Search chats..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full rounded-lg border border-gray-200 py-2 pl-10 pr-4 focus:outline-none focus:ring-2 focus:ring-red-500"
+          />
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {loadingChats ? (
+          <div className="flex justify-center p-8 text-gray-400">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
+        ) : filteredChats.length === 0 ? (
+          <div className="p-8 text-center text-sm text-gray-500">
+            No conversations yet. Start a new chat.
+          </div>
+        ) : (
+          filteredChats.map((chat) => {
+            const displayName = chatDisplayName(chat);
+            return (
+              <div
+                key={chat.id}
+                onClick={() => openConversation(chat.id)}
+                className={`cursor-pointer border-b border-gray-200 p-4 transition-colors ${
+                  selectedChat?.id === chat.id
+                    ? 'border-l-4 border-l-red-600 bg-red-50'
+                    : 'hover:bg-gray-50'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <ChatAvatar
+                    type={chat.type}
+                    displayName={displayName}
+                    avatarUrl={chat.avatarUrl}
+                    size="sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 flex items-center justify-between">
+                      <h3 className="truncate font-semibold text-gray-900">{displayName}</h3>
+                      <span className="ml-2 flex-shrink-0 text-xs text-gray-500">
+                        {chat.lastMessage && formatTime(chat.lastMessage.timestamp)}
+                      </span>
+                    </div>
+                    {chat.type === 'group' && (
+                      <p className="mb-1 text-xs text-gray-500">{chat.members.length} members</p>
+                    )}
+                    <p className="line-clamp-1 text-sm text-gray-600">
+                      {formatChatListPreview(chat, currentUserId)}
+                    </p>
+                  </div>
+                  {chat.unreadCount > 0 && (
+                    <div className="flex h-6 min-w-6 flex-shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold text-white">
+                      {chat.unreadCount}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="flex flex-1 flex-col min-h-0 w-full overflow-hidden bg-gray-50">
@@ -1069,148 +1234,31 @@ export default function ChatsPage() {
 
         {/* ── Sidebar ── */}
         <Card
-          className={`transition-all duration-300 flex-shrink-0 min-w-0 min-h-0 self-stretch overflow-hidden border-0 rounded-none shadow-none lg:rounded-lg lg:border lg:border-gray-200 lg:shadow-sm ${
-            isSidebarCollapsed ? 'lg:w-20' : 'lg:w-1/3 xl:w-1/4'
-          } ${selectedChat && chatId ? 'max-lg:hidden' : 'max-lg:w-full'} max-lg:w-full`}
+          className={`min-h-0 min-w-0 flex-shrink-0 self-stretch overflow-hidden border-0 rounded-none shadow-none transition-all duration-300 md:rounded-lg md:border md:border-gray-200 md:shadow-sm ${
+            hideInlineChatList
+              ? 'hidden'
+              : chatListOverlayViewport
+                ? 'w-full'
+                : isSidebarCollapsed
+                  ? 'lg:hidden'
+                  : 'lg:w-1/3 xl:w-1/4'
+          } ${!hasActiveChat ? 'max-md:w-full w-full' : ''}`}
         >
-          <CardContent className="p-0 h-full min-h-0 flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-gray-200 flex items-center justify-between">
-              {!isSidebarCollapsed && (
-                <h3 className="font-semibold text-gray-900">Messages</h3>
-              )}
-              <Button
-                onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-                variant="outline"
-                size="sm"
-                className="ml-auto hidden lg:flex"
-                title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              >
-                {isSidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-              </Button>
-            </div>
-
+          <CardContent className="flex h-full min-h-0 flex-col overflow-hidden p-0">
             <div
-              className={`flex-1 min-h-0 flex-col overflow-hidden ${
-                isSidebarCollapsed ? 'hidden lg:hidden' : 'flex'
-              } max-lg:!flex`}
+              className={`flex min-h-0 flex-1 flex-col overflow-hidden max-md:!flex ${
+                !chatListOverlayViewport && isSidebarCollapsed ? 'hidden lg:hidden' : 'flex'
+              }`}
             >
-              <div className="p-4 border-b border-gray-200 space-y-3">
-                <div className="flex gap-2">
-                  <Button onClick={openNewChatModal} className="flex-1 bg-red-600 hover:bg-red-700 text-white">
-                    <Plus className="w-4 h-4 mr-2" />
-                    New Chat
-                  </Button>
-                  <Button onClick={openNewGroupModal} variant="outline" className="flex-1">
-                    <Users className="w-4 h-4 mr-2" />
-                    New Group
-                  </Button>
-                </div>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search chats..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
-                  />
-                </div>
-              </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto">
-                {loadingChats ? (
-                  <div className="p-8 flex justify-center text-gray-400">
-                    <Loader2 className="w-6 h-6 animate-spin" />
-                  </div>
-                ) : filteredChats.length === 0 ? (
-                  <div className="p-8 text-center text-sm text-gray-500">
-                    No conversations yet. Start a new chat.
-                  </div>
-                ) : (
-                  filteredChats.map((chat) => {
-                    const displayName = chatDisplayName(chat);
-                    return (
-                      <div
-                        key={chat.id}
-                        onClick={() => navigate(`/chats/${chat.id}`)}
-                        className={`p-4 border-b border-gray-200 cursor-pointer transition-colors ${
-                          selectedChat?.id === chat.id
-                            ? 'bg-red-50 border-l-4 border-l-red-600'
-                            : 'hover:bg-gray-50'
-                        }`}
-                      >
-                        <div className="flex items-start gap-3">
-                          <ChatAvatar
-                            type={chat.type}
-                            displayName={displayName}
-                            avatarUrl={chat.avatarUrl}
-                            size="sm"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between mb-1">
-                              <h3 className="font-semibold text-gray-900 truncate">{displayName}</h3>
-                              <span className="text-xs text-gray-500 ml-2 flex-shrink-0">
-                                {chat.lastMessage && formatTime(chat.lastMessage.timestamp)}
-                              </span>
-                            </div>
-                            {chat.type === 'group' && (
-                              <p className="text-xs text-gray-500 mb-1">{chat.members.length} members</p>
-                            )}
-                            <p className="text-sm text-gray-600 line-clamp-1">
-                              {formatChatListPreview(chat, currentUserId)}
-                            </p>
-                          </div>
-                          {chat.unreadCount > 0 && (
-                            <div className="flex-shrink-0 min-w-6 h-6 px-1.5 bg-red-600 text-white text-xs rounded-full flex items-center justify-center font-semibold">
-                              {chat.unreadCount}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+              {renderChatListPanel(false)}
             </div>
-
-            {/* Collapsed icon strip */}
-            {isSidebarCollapsed && (
-              <div className="hidden lg:flex lg:flex-1 min-h-0 overflow-y-auto p-2 flex-col">
-                {filteredChats.map((chat) => {
-                  const displayName = chatDisplayName(chat);
-                  return (
-                    <button
-                      key={chat.id}
-                      onClick={() => navigate(`/chats/${chat.id}`)}
-                      className={`w-full mb-2 p-2 rounded-lg transition-colors relative ${
-                        selectedChat?.id === chat.id ? 'bg-red-50' : 'hover:bg-gray-50'
-                      }`}
-                      title={displayName}
-                    >
-                      <ChatAvatar
-                        type={chat.type}
-                        displayName={displayName}
-                        avatarUrl={chat.avatarUrl}
-                        size="xs"
-                        className="mx-auto"
-                      />
-                      {chat.unreadCount > 0 && (
-                        <div className="absolute top-1 right-1 w-5 h-5 bg-red-600 text-white text-xs rounded-full flex items-center justify-center font-semibold">
-                          {chat.unreadCount}
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </CardContent>
         </Card>
 
         {/* ── Chat Thread ── */}
         <Card
-          className={`transition-all duration-300 min-w-0 min-h-0 self-stretch overflow-hidden border-0 rounded-none shadow-none lg:rounded-lg lg:border lg:border-gray-200 lg:shadow-sm flex-1 ${
-            !selectedChat || !chatId ? 'max-lg:hidden' : 'max-lg:w-full'
+          className={`min-h-0 min-w-0 flex-1 self-stretch overflow-hidden border-0 rounded-none shadow-none transition-all duration-300 md:rounded-lg md:border md:border-gray-200 md:shadow-sm ${
+            !hasActiveChat ? 'max-md:hidden' : 'w-full'
           }`}
         >
           {selectedChat ? (
@@ -1218,21 +1266,44 @@ export default function ChatsPage() {
               {/* Header */}
               <div className="shrink-0 p-3 md:p-4 border-b border-gray-200 bg-white">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => navigate('/chats')}
-                      className="max-lg:flex lg:hidden -ml-2"
+                      className="-ml-2 shrink-0 max-md:inline-flex md:hidden"
                       title="Back"
                     >
                       <ArrowLeft className="w-5 h-5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={toggleChatListSidebar}
+                      className="hidden shrink-0 px-2.5 md:inline-flex"
+                      title={
+                        chatListCollapsed
+                          ? chatListUsesDrawer
+                            ? 'Open chat list'
+                            : 'Expand sidebar'
+                          : chatListUsesDrawer
+                            ? 'Close chat list'
+                            : 'Collapse sidebar'
+                      }
+                    >
+                      {chatListCollapsed ? (
+                        <ChevronRight className="h-4 w-4" />
+                      ) : (
+                        <ChevronLeft className="h-4 w-4" />
+                      )}
                     </Button>
                     <ChatAvatar
                       type={selectedChat.type}
                       displayName={chatDisplayName(selectedChat)}
                       avatarUrl={selectedChat.avatarUrl}
                       size="xs"
+                      className="shrink-0"
                     />
                     <div>
                       <h2 className="font-semibold text-gray-900">{chatDisplayName(selectedChat)}</h2>
@@ -1623,9 +1694,9 @@ export default function ChatsPage() {
               </div>
               </div>{/* end messages+composer column */}
 
-              {/* ── Info panel (desktop sidebar) ── */}
+              {/* ── Info panel (docked sidebar — wide desktop only) ── */}
               {showInfoPanel && (
-                <div className="hidden lg:flex w-72 min-h-0 flex-shrink-0 border-l border-gray-200 bg-white flex-col overflow-y-auto overflow-x-hidden overscroll-contain">
+                <div className="hidden min-h-0 w-72 flex-shrink-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border-l border-gray-200 bg-white min-[1201px]:flex">
                   <InfoPanel
                     chat={selectedChat}
                     currentUserId={currentUserId}
@@ -1656,7 +1727,7 @@ export default function ChatsPage() {
                     onRenameSubmit={() => void handleRenameGroup()}
                     onRemoveMember={(id) => void handleRemoveMember(id)}
                     onOpenAddMember={() => { setSelectedMembers([]); setMemberBranchFilter('all'); setShowAddMemberModal(true); }}
-                    onLeaveGroup={() => void handleLeaveGroup()}
+                    onLeaveGroup={() => setShowLeaveGroupConfirm(true)}
                     onAvatarClick={() => groupAvatarInputRef.current?.click()}
                     onUnpinMessage={(id) => void handlePinMessage(id, false)}
                     onMediaClick={(url, name) => setLightbox({ images: [{ url, name, type: 'image' }], index: 0 })}
@@ -1667,15 +1738,45 @@ export default function ChatsPage() {
               </div>{/* end body row */}
             </CardContent>
           ) : (
-            <CardContent className="h-full flex items-center justify-center">
-              <div className="text-center text-gray-500">
-                <MessageCircle className="w-16 h-16 mx-auto mb-4 text-gray-300" />
-                <p className="text-lg font-medium">Select a chat to start messaging</p>
+            <CardContent className="flex h-full flex-col">
+              {isSidebarCollapsed && !chatListOverlayViewport && (
+                <div className="hidden shrink-0 border-b border-gray-200 p-3 md:p-4 lg:block">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsSidebarCollapsed(false)}
+                    className="px-2.5"
+                    title="Expand sidebar"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
+              <div className="flex flex-1 items-center justify-center">
+                <div className="text-center text-gray-500">
+                  <MessageCircle className="mx-auto mb-4 h-16 w-16 text-gray-300" />
+                  <p className="text-lg font-medium">Select a chat to start messaging</p>
+                </div>
               </div>
             </CardContent>
           )}
         </Card>
       </div>
+
+      {chatListUsesDrawer && (
+        <ModalPortal
+          open={chatListDrawerOpen}
+          drawerFromLeft
+          zIndex={44}
+          backdropClassName="bg-black/40"
+          onBackdropClick={() => setChatListDrawerOpen(false)}
+        >
+          <div className="flex h-full w-[min(100vw,24rem)] flex-col overflow-hidden border-r border-gray-200 bg-white shadow-2xl sm:w-96">
+            {renderChatListPanel(true)}
+          </div>
+        </ModalPortal>
+      )}
 
       {/* ── New Direct Chat Modal ── */}
       <PortalModalOverlay open={showNewChatModal} onClose={() => setShowNewChatModal(false)} zIndex={50}>
@@ -1816,16 +1917,16 @@ export default function ChatsPage() {
           </Card>
         </PortalModalOverlay>
 
-      {/* ── Info panel (mobile overlay) ── */}
-      {showInfoPanel && selectedChat && (
-        <div
-          className="fixed inset-0 bg-black/40 z-40 lg:hidden"
-          onClick={() => setShowInfoPanel(false)}
+      {/* ── Info panel (slide-over sidebar ≤1200px) ── */}
+      {selectedChat && infoPanelOverlayViewport && (
+        <ModalPortal
+          open={showInfoPanel}
+          drawerFromRight
+          zIndex={45}
+          backdropClassName="bg-black/40"
+          onBackdropClick={() => setShowInfoPanel(false)}
         >
-          <div
-            className="absolute right-0 top-0 h-full w-80 bg-white shadow-2xl overflow-y-auto flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="flex h-full w-[min(100vw,20rem)] flex-col overflow-y-auto border-l border-gray-200 bg-white shadow-2xl sm:w-80">
             <InfoPanel
               chat={selectedChat}
               currentUserId={currentUserId}
@@ -1856,15 +1957,61 @@ export default function ChatsPage() {
               onRenameSubmit={() => void handleRenameGroup()}
               onRemoveMember={(id) => void handleRemoveMember(id)}
               onOpenAddMember={() => { setSelectedMembers([]); setMemberBranchFilter('all'); setShowAddMemberModal(true); }}
-              onLeaveGroup={() => void handleLeaveGroup()}
+              onLeaveGroup={() => setShowLeaveGroupConfirm(true)}
               onAvatarClick={() => groupAvatarInputRef.current?.click()}
               onUnpinMessage={(id) => void handlePinMessage(id, false)}
               onMediaClick={(url, name) => setLightbox({ images: [{ url, name, type: 'image' }], index: 0 })}
               chatDisplayName={chatDisplayName(selectedChat)}
             />
           </div>
-        </div>
+        </ModalPortal>
       )}
+
+      {/* ── Leave group confirmation ── */}
+      <PortalModalOverlay
+        open={showLeaveGroupConfirm && Boolean(selectedChat)}
+        onClose={() => setShowLeaveGroupConfirm(false)}
+        zIndex={60}
+      >
+        <div className="w-[min(100vw-2rem,20rem)] overflow-hidden rounded-2xl bg-white shadow-2xl sm:w-80">
+          <div className="px-6 pb-2 pt-6 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
+              <LogOut className="h-6 w-6 text-red-600" />
+            </div>
+            <h3 className="mb-1 text-base font-bold text-gray-900">Leave this group?</h3>
+            <p className="mb-4 text-sm text-gray-500">
+              You will leave{' '}
+              <span className="font-medium text-gray-800">
+                {selectedChat ? chatDisplayName(selectedChat) : 'this group'}
+              </span>
+              . You will no longer receive messages unless someone adds you back.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 px-4 pb-5">
+            <Button
+              type="button"
+              onClick={() => void handleLeaveGroup()}
+              disabled={removingMemberId === currentUserId}
+              className="w-full bg-red-600 text-white hover:bg-red-700"
+            >
+              {removingMemberId === currentUserId ? (
+                <Loader2 className="mx-auto h-4 w-4 animate-spin" />
+              ) : (
+                'Leave group'
+              )}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowLeaveGroupConfirm(false)}
+              disabled={removingMemberId === currentUserId}
+              className="w-full"
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </PortalModalOverlay>
 
       {/* ── Delete message modal ── */}
       <PortalModalOverlay open={Boolean(deleteConfirmId)} onClose={() => setDeleteConfirmId(null)} zIndex={60}>

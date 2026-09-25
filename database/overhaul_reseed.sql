@@ -10,21 +10,22 @@
 --     → customers.created_at aligned to account_since (Agent Analytics new-customer KPI)
 --   • Customer codes: CUS-{BRANCH}-{NNNNNN} via `customers_assign_customer_code` trigger
 --     (run `database/customer_code.sql` once before reseed if not already applied)
---   • ~450 orders per branch (range 400–500), spread across the last 24 months
---     → ~5 orders/customer on average; realistic active-vs-dormant mix
+--   • ~250 orders per branch (range 220–280), spread across the last 90 days
+--     so month/quarter charts are dense (no 24-month cliff)
 --   • Order number format: YYYY-MM-DD-NNNNNN
 --   • Status mix: full lifecycle, ~70% in terminal states (Delivered/Completed)
 --   • Payment mix: mostly Paid, with Partially Paid / On Credit / Overdue / Unbilled
 --   • BOM-aware: write material_consumption rows on every line × BOM row
 --     (no stock decrement — stocks remain untouched)
 --   • Fleet: 1 trip per logistics-active order, rotating drivers + trucks
---   • Invoices + receivables + delivery proofs; payment proofs optional (not auto-seeded)
+--   • Invoices + receivables + delivery proofs + payment proofs (Finance commissions tab)
 --   • Customer aggregates (order_count, ytd, outstanding, overdue, etc.)
 --   • Agent performance snapshots (monthly, per agent, with ranks)
---   • Agent commissions ledger (one row per agent × month, with breakdown
---     JSONB) — uses live formula: payment_cash_amount × agent rate
---   • agent_commissions ledger from order.amount_paid (no proof files required)
+--   • Agent commissions ledger (one row per agent × month)
 --   • employee_compensation backfill for any Sales Agent without one
+--
+-- After this script, run `database/overhaul_reseed_purchasing.sql` for
+-- production requests, purchase orders, and inter-branch requests.
 --
 -- Run in: Supabase Dashboard → SQL Editor AFTER `overhaul_wipe.sql`.
 --
@@ -279,8 +280,8 @@ BEGIN
       v_phone := '09' || (10 + (random() * 89)::INT)::TEXT
                        || '-' || lpad((random() * 9999999)::INT::TEXT, 7, '0');
 
-      -- account_since: random across last 1.5 years
-      v_account := CURRENT_DATE - (30 + (random() * 540)::INT);
+      -- account_since / created_at: within the last 90 days
+      v_account := CURRENT_DATE - (1 + (random() * 89)::INT);
 
       INSERT INTO customers (
         name, type, client_type, status, risk_level, payment_behavior,
@@ -345,10 +346,9 @@ $phase1$;
 
 -- ============================================================================
 -- PHASE 2: ORDERS + LINE ITEMS
--- ~400–500 orders per branch (by branches.code MNL/CEB/BTG/QZN), spread over 24 months.
+-- ~220–280 orders per branch, spread over the last 90 days.
 -- Order number: YYYY-MM-DD-NNNNNN (per-day sequence reset).
--- Status mix and payment mix are weighted; recent orders are biased toward
--- in-progress statuses.
+-- Status mix: last ~3 weeks biased toward in-progress; older days mostly terminal.
 -- ============================================================================
 
 DO $phase2$
@@ -404,7 +404,7 @@ BEGIN
     WHERE code IN ('MNL','CEB','BTG','QZN')
     ORDER BY code
   LOOP
-    v_orders_target := 400 + (random() * 101)::INT;  -- 400..500
+    v_orders_target := 220 + (random() * 61)::INT;  -- 220..280
 
     FOR v_o IN 1..v_orders_target LOOP
       -- Pick a random customer from this branch (must have one)
@@ -422,10 +422,10 @@ BEGIN
 
       SELECT employee_name INTO v_agent_name FROM employees WHERE id = v_agent_id;
 
-      -- Order date over last 24 months, slight recency bias (skew sqrt)
-      v_days_ago   := (730.0 * power(random(), 0.8))::INT;
+      -- Order date over last 90 days, slight recency bias (skew sqrt)
+      v_days_ago   := (90.0 * power(random(), 0.75))::INT;
       v_order_date := CURRENT_DATE - v_days_ago;
-      v_is_recent  := v_days_ago < 60;
+      v_is_recent  := v_days_ago < 21;
 
       -- Daily sequence
       INSERT INTO _tmp_daily_seq (d, seq) VALUES (v_order_date, 1)
@@ -435,8 +435,8 @@ BEGIN
       v_onum := to_char(v_order_date, 'YYYY-MM-DD') || '-' || lpad(v_daily_seq::TEXT, 6, '0');
 
       -- Status mix.
-      -- - Old orders (>60 days): >95% terminal (Delivered/Completed/Cancelled/Rejected).
-      -- - Recent orders: full mix of in-progress.
+      -- - Last 21 days: full mix of in-progress.
+      -- - Older (still within 90 days): mostly terminal.
       v_status_r := random();
       IF v_is_recent THEN
         -- Recent orders: full spread
@@ -630,7 +630,7 @@ BEGIN
           v_amount_paid := CASE WHEN random() < 0.4 THEN ROUND((v_total * random() * 0.3)::NUMERIC, 2) ELSE 0 END;
           v_balance     := ROUND((v_total - v_amount_paid)::NUMERIC, 2);
           IF v_due_date >= CURRENT_DATE THEN
-            v_due_date := CURRENT_DATE - (15 + (random() * 60)::INT);
+            v_due_date := CURRENT_DATE - (5 + (random() * 25)::INT);
           END IF;
         END IF;
       END IF;
@@ -646,6 +646,7 @@ BEGIN
         volume_cbm         = ROUND(v_total_volume, 3),
         invoice_date       = CASE WHEN v_pay_status <> 'Unbilled' THEN v_scheduled ELSE NULL END,
         due_date           = CASE WHEN v_pay_status <> 'Unbilled' THEN v_due_date ELSE NULL END,
+        overdue_notified_at = CASE WHEN v_pay_status = 'Overdue' THEN v_order_date::TIMESTAMPTZ ELSE NULL END,
         delivery_status    = CASE
           WHEN v_status IN ('Delivered','Completed') AND v_actual_del <= v_required_date THEN 'On Time'::delivery_status_enum
           WHEN v_status IN ('Delivered','Completed')                                     THEN 'Delayed'::delivery_status_enum
@@ -951,11 +952,11 @@ $phase4$;
 
 
 -- ============================================================================
--- PHASE 5: INVOICES + RECEIVABLES (+ optional delivery proofs only)
+-- PHASE 5: INVOICES + RECEIVABLES + delivery proofs + payment proofs
 -- For every invoiced order: invoice + receivable from orders.amount_paid / balance_due.
--- Payment proofs are NOT auto-seeded — agents can record cash/credit on the order
--- without attachments in the app (optional payment proof inputs).
--- Delivered/Completed orders still get a delivery proof for POD-style history.
+-- Delivered/Completed orders get a delivery proof for POD-style history.
+-- Paid / partial / overdue orders with cash get a payment proof so Finance →
+-- Commissions lists them.
 -- ============================================================================
 
 DO $phase5$
@@ -1044,7 +1045,37 @@ BEGIN
       v_total_proofs := v_total_proofs + 1;
     END IF;
 
-    -- Payment proofs: intentionally omitted (optional in UI — use orders.amount_paid).
+    -- Payment proof so Finance → Commissions has rows (cash amount = amount_paid).
+    IF r_order.amount_paid > 0 THEN
+      INSERT INTO order_proof_documents (
+        order_id, type, file_name, file_url, uploaded_by, uploaded_by_role,
+        status, verified_by, verified_at, title,
+        payment_cash_amount, payment_credit_amount, payment_adjustment,
+        commission_paid_at, commission_paid_by,
+        uploaded_at
+      ) VALUES (
+        r_order.id, 'payment'::proof_type,
+        'payment-' || r_order.order_number || '.pdf',
+        '/seed/payment/' || r_order.order_number || '.pdf',
+        COALESCE(r_order.agent_name, 'Agent'), 'Agent'::proof_uploader_role,
+        'verified'::proof_status, 'Finance',
+        (COALESCE(r_order.actual_delivery, r_order.order_date) + 1)::TIMESTAMPTZ + INTERVAL '10 hours',
+        'Payment for ' || r_order.order_number,
+        r_order.amount_paid, 0, 0,
+        CASE
+          WHEN COALESCE(r_order.actual_delivery, r_order.order_date) < (CURRENT_DATE - 45)
+            THEN (COALESCE(r_order.actual_delivery, r_order.order_date) + 20)::TIMESTAMPTZ
+          ELSE NULL
+        END,
+        CASE
+          WHEN COALESCE(r_order.actual_delivery, r_order.order_date) < (CURRENT_DATE - 45)
+            THEN 'Executive'
+          ELSE NULL
+        END,
+        (COALESCE(r_order.actual_delivery, r_order.order_date) + 1)::TIMESTAMPTZ + INTERVAL '9 hours'
+      );
+      v_total_proofs := v_total_proofs + 1;
+    END IF;
   END LOOP;
 
   RAISE NOTICE 'Phase 5: inserted % invoices and % proofs', v_total_invoices, v_total_proofs;
@@ -1153,7 +1184,7 @@ $phase6$;
 
 -- ============================================================================
 -- PHASE 7: AGENT PERFORMANCE SNAPSHOTS (monthly, per agent)
--- One row per (agent_id, period 'YYYY-MM') across the 24-month horizon.
+-- One row per (agent_id, period 'YYYY-MM') across the 90-day horizon.
 -- Computes revenue, order counts, active/new customers, retention, commission,
 -- collection rate, outstanding receivables, and per-period rank columns.
 -- Commission uses Finance display rates on order.amount_paid (Office 0.5% / Personal 1%),
@@ -1308,9 +1339,9 @@ $phase7$;
 -- Finance → Commissions tab lists orders that have payment proofs on file;
 -- users can add optional amount-only proofs later, or use Outstanding for balances.
 --
--- Status & paid_date by period age:
---   • period > 90 days ago  → 'Paid'      + paid_date = period + 45 days
---   • period > 30 days ago  → 'Approved'
+-- Status & paid_date by period age (window is 90 days, so thresholds are tighter):
+--   • period > 45 days ago  → 'Paid'      + paid_date = period + 20 days
+--   • period > 20 days ago  → 'Approved'
 --   • otherwise             → 'Pending'
 -- ============================================================================
 
@@ -1365,13 +1396,13 @@ BEGIN
   SELECT
     agent_id, period, sales_amount, rate, commission_earned,
     CASE
-      WHEN to_date(period || '-01', 'YYYY-MM-DD') < (CURRENT_DATE - INTERVAL '90 days') THEN 'Paid'::commission_status
-      WHEN to_date(period || '-01', 'YYYY-MM-DD') < (CURRENT_DATE - INTERVAL '30 days') THEN 'Approved'::commission_status
+      WHEN to_date(period || '-01', 'YYYY-MM-DD') < (CURRENT_DATE - INTERVAL '45 days') THEN 'Paid'::commission_status
+      WHEN to_date(period || '-01', 'YYYY-MM-DD') < (CURRENT_DATE - INTERVAL '20 days') THEN 'Approved'::commission_status
       ELSE                                                                                   'Pending'::commission_status
     END,
     CASE
-      WHEN to_date(period || '-01', 'YYYY-MM-DD') < (CURRENT_DATE - INTERVAL '90 days')
-        THEN (to_date(period || '-01', 'YYYY-MM-DD') + INTERVAL '45 days')::DATE
+      WHEN to_date(period || '-01', 'YYYY-MM-DD') < (CURRENT_DATE - INTERVAL '45 days')
+        THEN (to_date(period || '-01', 'YYYY-MM-DD') + INTERVAL '20 days')::DATE
       ELSE NULL
     END,
     breakdown

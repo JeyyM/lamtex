@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useMatch } from 'react-router-dom';
 import { useAppContext } from '@/src/store/AppContext';
-import { Bell, Menu, Settings } from 'lucide-react';
+import { Bell, Menu, Settings, X } from 'lucide-react';
 import { UserRole, Branch } from '@/src/types';
 import { NotificationsDrawer } from '../dashboard/NotificationsDrawer';
 import lamtexLogo from '../../assets/Lamtex Logo.png';
@@ -222,26 +222,33 @@ export function Topbar() {
 
   return (
     <>
-      <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 md:px-6 sticky top-0 z-10 ml-0 lg:ml-64">
+      <header className="relative z-50 h-16 min-w-0 bg-white border-b border-gray-200 flex items-center justify-between gap-2 px-3 max-[450px]:h-14 max-[450px]:gap-1 max-[450px]:px-2 sm:px-4 md:px-6 sticky top-0 ml-0 lg:ml-64">
         <button
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          className="lg:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+          onClick={() => {
+            setIsMobileSettingsOpen(false);
+            setIsMobileMenuOpen(!isMobileMenuOpen);
+          }}
+          className="lg:hidden shrink-0 p-2 max-[450px]:p-1.5 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
           aria-label="Toggle menu"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="w-5 h-5 max-[450px]:w-[1.125rem] max-[450px]:h-[1.125rem]" />
         </button>
 
-        <Link to="/" title="Go to Dashboard" className="lg:hidden flex min-w-0 flex-1 items-center rounded-md hover:opacity-90 transition-opacity">
+        <Link
+          to="/"
+          title="Go to Dashboard"
+          className="lg:hidden flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-md hover:opacity-90 transition-opacity max-[450px]:justify-start"
+        >
           <img
             src={lamtexLogo}
             alt="Lamtex Logo"
-            className="max-h-8 w-auto max-w-full object-contain object-left"
+            className="max-h-8 w-auto max-w-[9rem] object-contain object-center max-[450px]:max-h-7 max-[450px]:max-w-[6.75rem] max-[450px]:object-left"
           />
         </Link>
 
-        <div className="flex-1"></div>
+        <div className="hidden lg:block flex-1" aria-hidden />
 
-        <div className="hidden md:flex items-center gap-4 lg:gap-6">
+        <div className="hidden lg:flex items-center gap-4 lg:gap-6">
           {profileLoaded && !hideBranchSelector && !hideBranchOnAgentAnalytics && !hideBranchOnEmployees && (
             <div className="hidden lg:flex items-center gap-2">
               <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">Branch:</span>
@@ -312,69 +319,107 @@ export function Topbar() {
           </button>
         </div>
 
-        <div className="md:hidden flex items-center gap-2">
+        <div className="lg:hidden flex items-center gap-1 shrink-0 max-[450px]:gap-0.5">
           {showRolePicker && profileLoaded && (
             <button
-              className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-              onClick={() => setIsMobileSettingsOpen(!isMobileSettingsOpen)}
+              className="shrink-0 p-2 max-[450px]:p-1.5 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                setIsMobileSettingsOpen(!isMobileSettingsOpen);
+              }}
+              aria-expanded={isMobileSettingsOpen}
               aria-label="Toggle settings"
             >
-              <Settings className="w-5 h-5" />
+              <Settings className="w-5 h-5 max-[450px]:w-[1.125rem] max-[450px]:h-[1.125rem]" />
             </button>
           )}
 
           <button
-            className="relative p-2 text-gray-500 hover:bg-gray-100 rounded-full transition-colors"
+            className="relative shrink-0 p-2 max-[450px]:p-1.5 text-gray-500 hover:bg-gray-100 rounded-full transition-colors"
             onClick={() => setIsNotificationsOpen(true)}
             aria-label="Notifications"
           >
-            <Bell className="w-5 h-5" />
+            <Bell className="w-5 h-5 max-[450px]:w-[1.125rem] max-[450px]:h-[1.125rem]" />
             <NotificationBadge count={unreadCount} />
           </button>
         </div>
       </header>
 
-      {isMobileSettingsOpen && showRolePicker && profileLoaded && (
-        <div className="lg:hidden fixed inset-0 z-40 bg-black/50" onClick={() => setIsMobileSettingsOpen(false)}>
+      {showRolePicker && profileLoaded && (
+        <>
           <div
-            className="absolute top-16 left-0 right-0 bg-white border-b border-gray-200 shadow-lg p-4 space-y-4"
-            onClick={(e) => e.stopPropagation()}
+            className={`lg:hidden fixed inset-0 z-50 bg-black/50 transition-opacity duration-300 ${
+              isMobileSettingsOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            }`}
+            onClick={() => setIsMobileSettingsOpen(false)}
+            aria-hidden={!isMobileSettingsOpen}
+          />
+          <div
+            className={`lg:hidden fixed left-0 right-0 top-0 z-50 flex max-h-[100dvh] flex-col bg-white border-b border-gray-200 shadow-lg transform transition-transform duration-300 ${
+              isMobileSettingsOpen ? 'translate-y-0 pointer-events-auto' : '-translate-y-full pointer-events-none'
+            }`}
+            role="dialog"
+            aria-modal={isMobileSettingsOpen}
+            aria-labelledby="mobile-switch-title"
           >
-            {!hideBranchSelector && !hideBranchOnAgentAnalytics && !hideBranchOnEmployees && (
+            <div className="h-16 shrink-0 flex items-center justify-between gap-2 px-4 border-b border-gray-200">
+              <h2
+                id="mobile-switch-title"
+                className="text-base font-semibold text-gray-900 flex items-center gap-2 min-w-0"
+              >
+                <Settings className="w-5 h-5 shrink-0 text-red-600" aria-hidden />
+                <span className="truncate">Branch &amp; role</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsMobileSettingsOpen(false)}
+                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                title="Close"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5 text-gray-600" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-4 space-y-4">
+              {!hideBranchSelector && !hideBranchOnAgentAnalytics && !hideBranchOnEmployees && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+                    Branch
+                  </label>
+                  <select
+                    value={branch}
+                    onChange={(e) => setBranch(e.target.value as Branch)}
+                    className="w-full text-sm border-gray-300 rounded-lg shadow-sm focus:border-red-500 focus:ring-red-500 py-2.5 px-3"
+                  >
+                    {branches.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Branch</label>
+                <label className="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+                  {isExecutiveUser ? 'Simulate Role' : 'Dashboard Role'}
+                </label>
                 <select
-                  value={branch}
-                  onChange={(e) => setBranch(e.target.value as Branch)}
-                  className="w-full text-sm border-gray-300 rounded-lg shadow-sm focus:border-red-500 focus:ring-red-500 py-2 px-3"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as UserRole)}
+                  className="w-full text-sm border-gray-300 rounded-lg shadow-sm focus:border-red-500 focus:ring-red-500 py-2.5 px-3"
                 >
-                  {branches.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
+                  {rolePickerOptions.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
                     </option>
                   ))}
                 </select>
               </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">
-                {isExecutiveUser ? 'Simulate Role' : 'Dashboard Role'}
-              </label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-                className="w-full text-sm border-gray-300 rounded-lg shadow-sm focus:border-red-500 focus:ring-red-500 py-2 px-3"
-              >
-                {rolePickerOptions.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
-        </div>
+        </>
       )}
 
       <NotificationsDrawer

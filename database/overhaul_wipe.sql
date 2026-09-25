@@ -3,18 +3,22 @@
 -- Full reset of customer + order + downstream operational data, in preparation
 -- for `overhaul_reseed.sql`.
 --
--- LEAVES UNTOUCHED (per user direction):
+-- LEAVES UNTOUCHED (identity + catalog — logins and SKUs stay):
 --   • product_variant_stock / product_variants.total_stock
 --   • material_stock / raw_materials.total_stock
 --   • employees / branches / vehicles (vehicle status reset only)
 --   • products / product_variants / raw_materials catalogs
 --   • product_variant_raw_materials (BOM)
+--   • suppliers / supplier_branches / supplier_materials
 --   • agent_targets / branch_sales_targets / agent_quotas
+--   • employee_*_permissions and Auth users
 --
 -- WIPES (in FK-safe order):
 --   • Trips + trip history + delivery tracking + delay exceptions + shipments
 --     + warehouse_readiness
 --   • POD collections, order_fulfillment + loading_details
+--   • Production requests, purchase orders, inter-branch requests (+ items,
+--     logs, proofs, GRNs, purchase_requests / requisitions)
 --   • Finance: receivables, collection_notes, collection_payment_records,
 --     collection_payment_links, payment_transactions, digital_receipts,
 --     payment_links, invoices (cascade with orders)
@@ -56,6 +60,38 @@ SET
   next_available_time = NULL;
 
 DELETE FROM trips;
+
+-- -----------------------------------------------------------------------------
+-- 1b. Production requests, purchase orders, inter-branch requests
+-- -----------------------------------------------------------------------------
+
+UPDATE inter_branch_requests
+SET linked_trip_id = NULL,
+    linked_purchase_order_id = NULL,
+    linked_production_request_id = NULL;
+
+UPDATE purchase_orders SET inter_branch_request_id = NULL WHERE inter_branch_request_id IS NOT NULL;
+UPDATE production_requests SET inter_branch_request_id = NULL WHERE inter_branch_request_id IS NOT NULL;
+UPDATE purchase_requests SET linked_po_id = NULL WHERE linked_po_id IS NOT NULL;
+UPDATE purchase_requisitions SET purchase_order_id = NULL WHERE purchase_order_id IS NOT NULL;
+
+DELETE FROM inter_branch_delivery_proofs;
+DELETE FROM inter_branch_request_logs;
+DELETE FROM inter_branch_request_items;
+DELETE FROM grn_items;
+DELETE FROM goods_receipt_notes;
+DELETE FROM purchase_order_proof_documents;
+DELETE FROM purchase_order_receipts;
+DELETE FROM purchase_order_logs;
+DELETE FROM purchase_order_items;
+DELETE FROM purchase_requests;
+DELETE FROM purchase_requisitions;
+DELETE FROM production_request_logs;
+DELETE FROM production_request_items;
+DELETE FROM production_request_orders;
+DELETE FROM inter_branch_requests;
+DELETE FROM purchase_orders;
+DELETE FROM production_requests;
 
 -- -----------------------------------------------------------------------------
 -- 2. Warehouse / fulfillment artifacts tied to orders
@@ -136,4 +172,7 @@ SELECT
   (SELECT COUNT(*) FROM material_consumption)       AS material_consumption,
   (SELECT COUNT(*) FROM order_proof_documents)      AS proofs,
   (SELECT COUNT(*) FROM agent_commissions)          AS agent_commissions,
-  (SELECT COUNT(*) FROM agent_performance_snapshots) AS perf_snapshots;
+  (SELECT COUNT(*) FROM agent_performance_snapshots) AS perf_snapshots,
+  (SELECT COUNT(*) FROM purchase_orders)            AS purchase_orders,
+  (SELECT COUNT(*) FROM production_requests)        AS production_requests,
+  (SELECT COUNT(*) FROM inter_branch_requests)      AS inter_branch_requests;

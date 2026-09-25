@@ -236,27 +236,23 @@ const ImageGalleryModal: React.FC<ImageGalleryModalProps> = ({
     ? [selectedImage]
     : [];
 
-  const panelClass = stackOnTopOfModal
-    ? 'bg-white w-full flex flex-col shadow-xl h-[100dvh] max-h-[100dvh] sm:h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-1.5rem)] max-w-none sm:max-w-[min(1280px,calc(100vw-1.5rem))] rounded-none sm:rounded-xl min-h-0'
-    : 'bg-white w-full h-full sm:h-auto rounded-none sm:rounded-xl max-h-screen sm:max-h-[90vh] sm:max-w-5xl flex flex-col shadow-xl';
+  const panelClass =
+    'bg-white w-full max-w-3xl max-h-[min(90dvh,720px)] flex flex-col overflow-hidden rounded-xl shadow-xl min-h-0';
 
   return (
     <ModalPortal
       open={isOpen}
       onBackdropClick={onClose}
-      zIndex={stackOnTopOfModal ? 110 : 100}
+      zIndex={stackOnTopOfModal ? 200 : 100}
       backdropClassName={stackOnTopOfModal ? 'bg-black/60' : 'bg-black/50'}
-      className={`flex items-center justify-center ${stackOnTopOfModal ? 'p-0 sm:p-3' : 'p-0 sm:p-4'} overflow-y-auto`}
+      className="flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
     >
       <div className={panelClass}>
         {/* Header */}
-        <div className="p-4 sm:p-6 border-b border-gray-200">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Image Gallery</h2>
-              <p className="text-sm text-gray-500 mt-1">
-                {storageFolder ? `Browsing: ${storageFolder}` : 'Select an image'}
-              </p>
+        <div className="shrink-0 border-b border-gray-200 p-3 sm:p-5">
+          <div className="mb-3 flex items-start justify-between gap-3 sm:mb-4">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-bold text-gray-900 sm:text-xl">Image Gallery</h2>
             </div>
             <button 
               onClick={onClose}
@@ -267,21 +263,22 @@ const ImageGalleryModal: React.FC<ImageGalleryModalProps> = ({
           </div>
 
           {/* Search and Upload */}
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+          <div className="flex flex-row items-stretch gap-2 sm:gap-3">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
               <input 
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search images by name..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all"
+                className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-4 outline-none transition-all focus:border-red-500 focus:ring-2 focus:ring-red-500"
               />
             </div>
             <button 
+              type="button"
               onClick={handleFileSelect}
               disabled={uploading}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-red-600 px-3 py-2.5 text-sm font-medium text-white transition-all hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
             >
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
               {uploading ? 'Processing...' : 'Upload New'}
@@ -304,7 +301,7 @@ const ImageGalleryModal: React.FC<ImageGalleryModalProps> = ({
         </div>
 
         {/* Gallery Grid */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
           {selectedPreview.length > 0 && (
             <div className="mb-5 pb-5 border-b border-gray-200">
               <div className="flex items-center justify-between gap-3 mb-3">
@@ -362,16 +359,12 @@ const ImageGalleryModal: React.FC<ImageGalleryModalProps> = ({
               <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
                 <Search className="w-8 h-8 text-gray-400" />
               </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">
                 {searchQuery ? 'No images found' : 'No library images yet'}
               </h3>
-              <p className="text-gray-500 mb-4">
-                {searchQuery
-                  ? 'Try a different search term'
-                  : storageFolder
-                  ? `Upload to the ${storageFolder} folder or pick from selected images above`
-                  : 'Upload your first product image to get started'}
-              </p>
+              {searchQuery && (
+                <p className="mb-4 text-gray-500">Try a different search term</p>
+              )}
               {!searchQuery && (
                 <button 
                   onClick={handleFileSelect}
@@ -442,31 +435,33 @@ const ImageGalleryModal: React.FC<ImageGalleryModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-6 border-t border-gray-200 bg-gray-50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:rounded-b-xl">
-          <div className="text-sm text-gray-600 text-center sm:text-left">
+        <div className="shrink-0 flex flex-col gap-2 border-t border-gray-200 bg-gray-50 p-3 min-[400px]:flex-row min-[400px]:flex-wrap min-[400px]:items-center min-[400px]:justify-between min-[400px]:gap-x-3 min-[400px]:gap-y-2 sm:rounded-b-xl sm:p-5">
+          <div className="min-w-0 text-left text-sm text-gray-600">
             <span className="font-medium">{filteredImages.length}</span> {filteredImages.length === 1 ? 'image' : 'images'} available
             {isMultiSelect ? (
-              <span className="ml-3">
+              <span className="ml-2 sm:ml-3">
                 <span className="font-medium text-red-600">{selectedImagesOrder.length}</span>
                 <span className="text-gray-500"> selected</span>
               </span>
             ) : (
               selectedImage && (
-                <span className="ml-3 text-red-600 font-medium">• 1 selected</span>
+                <span className="ml-2 text-red-600 font-medium sm:ml-3">• 1 selected</span>
               )
             )}
           </div>
-          <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+          <div className="flex w-full shrink-0 flex-row gap-2 min-[400px]:ml-auto min-[400px]:w-auto sm:gap-3">
             <button 
+              type="button"
               onClick={onClose}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-lg border border-gray-300 bg-white font-medium text-gray-700 hover:bg-gray-50 transition-all"
+              className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-700 transition-all hover:bg-gray-50 min-[400px]:flex-none sm:px-5"
             >
               Cancel
             </button>
             <button 
+              type="button"
               onClick={handleConfirm}
               disabled={!isMultiSelect && !selectedImage}
-              className="w-full sm:w-auto px-5 py-2.5 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="min-w-0 flex-1 rounded-lg bg-red-600 px-3 py-2.5 text-sm font-medium text-white transition-all hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 min-[400px]:flex-none sm:px-5"
             >
               {isMultiSelect 
                 ? selectedImagesOrder.length === 0

@@ -530,7 +530,7 @@ export default function RawMaterialPickerModal({
   return (
     <PortalModalOverlay open={isOpen} onClose={onClose} zIndex={200}>
       <div
-        className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col"
+        className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[min(85vh,100dvh)] flex flex-col mx-auto"
         role="dialog"
         aria-modal="true"
       >
@@ -636,7 +636,7 @@ export default function RawMaterialPickerModal({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 max-[400px]:grid-cols-1 gap-3">
                 {visibleCategories.map(cat => (
                   <button
                     key={cat.id}

@@ -50,9 +50,8 @@ import {
   Link2,
   Building2,
   ExternalLink,
-  ArrowUp,
-  ArrowDown,
   ArrowUpDown,
+  Search,
   Download,
   CalendarRange,
   X,
@@ -107,6 +106,51 @@ interface POHistoryRow {
     total_amount: number;
     suppliers: { name: string } | null;
   } | null;
+}
+
+type ValidPoHistoryRow = POHistoryRow & {
+  purchase_orders: NonNullable<POHistoryRow['purchase_orders']>;
+};
+
+type PoHistorySortKey =
+  | 'po_number'
+  | 'supplier'
+  | 'status'
+  | 'order_date'
+  | 'expected'
+  | 'qty_ordered'
+  | 'qty_received'
+  | 'unit_price';
+
+const fmtPoDate = (date: string | null | undefined) =>
+  date
+    ? new Date(date).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
+    : '—';
+
+function PoHistoryCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
+}
+
+function getPoHistoryStatusVariant(
+  status: string,
+): 'success' | 'warning' | 'danger' | 'neutral' | 'default' {
+  if (status === 'Completed') return 'success';
+  if (status === 'Received') return 'default';
+  if (status === 'Partially Received' || status === 'Requested') return 'warning';
+  if (status === 'Rejected' || status === 'Cancelled') return 'danger';
+  if (status === 'Accepted') return 'default';
+  return 'neutral';
+}
+
+function receivedClass(pct: number): string {
+  if (pct >= 100) return 'text-green-600 font-semibold';
+  if (pct > 0) return 'text-amber-600 font-semibold';
+  return 'text-gray-400';
 }
 
 interface MaterialStockRow {
@@ -229,11 +273,12 @@ export function MaterialDetailPage() {
   // PO history
   const [poHistory, setPOHistory]     = useState<POHistoryRow[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [historySortKey, setHistorySortKey] = useState<string>('order_date');
+  const [historySortKey, setHistorySortKey] = useState<PoHistorySortKey>('order_date');
   const [historySortDir, setHistorySortDir] = useState<'asc' | 'desc'>('desc');
   const [historyTablePage, setHistoryTablePage] = useState(1);
   /** '' = all PO statuses in purchase order history */
   const [headerPoHistoryStatusFilter, setHeaderPoHistoryStatusFilter] = useState('');
+  const [historySearch, setHistorySearch] = useState('');
 
   const [linkedVariants, setLinkedVariants]   = useState<LinkedVariantRow[]>([]);
   const [materialSuppliers, setMaterialSuppliers] = useState<MaterialSupplierRow[]>([]);
@@ -619,22 +664,6 @@ export function MaterialDetailPage() {
     };
   }, [material, poHistory, materialLogRows, exportQueryDates.from, exportQueryDates.to, exportQueryDates.invalid]);
 
-  const handleHistorySort = (key: string) => {
-    if (historySortKey === key) {
-      setHistorySortDir(d => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setHistorySortKey(key);
-      setHistorySortDir('asc');
-    }
-  };
-
-  const historySortIcon = (col: string) => {
-    if (historySortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 inline opacity-40" />;
-    return historySortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 inline text-red-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 inline text-red-600" />;
-  };
-
   const distinctPoHistoryStatuses = useMemo(() => {
     const s = new Set(
       poHistory
@@ -646,12 +675,24 @@ export function MaterialDetailPage() {
   }, [poHistory]);
 
   const historyRowsMatchingFilters = useMemo(() => {
-    const valid = poHistory.filter(
-      (r): r is POHistoryRow & { purchase_orders: NonNullable<POHistoryRow['purchase_orders']> } => r.purchase_orders != null
-    );
-    if (headerPoHistoryStatusFilter === '') return valid;
-    return valid.filter((r) => r.purchase_orders.status === headerPoHistoryStatusFilter);
-  }, [poHistory, headerPoHistoryStatusFilter]);
+    const valid = poHistory.filter((r): r is ValidPoHistoryRow => r.purchase_orders != null);
+    const q = historySearch.trim().toLowerCase();
+    return valid.filter((r) => {
+      if (headerPoHistoryStatusFilter && r.purchase_orders.status !== headerPoHistoryStatusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const po = r.purchase_orders;
+      const haystack = [
+        po.po_number,
+        po.suppliers?.name ?? '',
+        po.status,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [poHistory, headerPoHistoryStatusFilter, historySearch]);
 
   const sortedPoHistory = useMemo(() => {
     const valid = historyRowsMatchingFilters;
@@ -701,11 +742,12 @@ export function MaterialDetailPage() {
 
   useEffect(() => {
     setHeaderPoHistoryStatusFilter('');
+    setHistorySearch('');
   }, [id]);
 
   useEffect(() => {
     setHistoryTablePage(1);
-  }, [id, poHistory.length, headerPoHistoryStatusFilter]);
+  }, [id, poHistory.length, headerPoHistoryStatusFilter, historySearch, historySortKey, historySortDir]);
 
   useEffect(() => {
     if (activeTab === 'history' && !perms.purchaseOrdersHistory) setActiveTab('overview');
@@ -1040,35 +1082,10 @@ export function MaterialDetailPage() {
       </div>
 
       {/* Material Image, Summary Cards & Info */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-        {/* Material Image - Spans full height */}
-        <div className="lg:row-span-2">
-          <Card className="h-full">
-            <CardContent className="p-4 h-full flex flex-col">
-              {material.image_url ? (
-                <div className="flex-1 rounded-lg overflow-hidden">
-                  <img
-                    src={material.image_url}
-                    alt={material.name}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              ) : (
-                <div className="flex-1 rounded-lg bg-gray-100 flex items-center justify-center">
-                  <Package className="w-16 h-16 text-gray-400" />
-                </div>
-              )}
-              <div className="mt-4">
-                <h3 className="text-sm font-medium text-gray-500 mb-1">Material Image</h3>
-                <p className="text-xs text-gray-400">SKU: {material.sku}</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Summary Cards - Right side, 2 rows of 2 cards */}
-        <div className="lg:col-span-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="flex flex-col gap-4 min-[1051px]:grid min-[1051px]:grid-cols-[280px_minmax(0,1fr)]">
+        {/* KPIs — full-width row at ≤1050px; top-right column on wider screens */}
+        <div className="w-full min-w-0 min-[1051px]:col-start-2 min-[1051px]:row-start-1">
+          <div className="grid grid-cols-2 max-[450px]:grid-cols-1 gap-4">
             <StatKpiCard
               label={selectedBranch ? `Stock (${selectedBranch})` : 'Total Stock'}
               value={perms.stockAccess ? `${currentStock.toLocaleString()} ${material.unit_of_measure}` : '—'}
@@ -1106,14 +1123,39 @@ export function MaterialDetailPage() {
           </div>
         </div>
 
-        {/* Material Info & Status - Right side, below KPI cards */}
-        <Card className="lg:col-span-3">
+        {/* Image + material info — side-by-side until desktop sidebar layout */}
+        <div className="grid grid-cols-[280px_minmax(0,1fr)] gap-4 max-[600px]:grid-cols-1 min-[1051px]:contents">
+          <div className="w-[280px] max-w-full shrink-0 max-[600px]:w-full max-[600px]:max-w-[280px] max-[600px]:mx-auto min-[1051px]:row-span-2 min-[1051px]:col-start-1 min-[1051px]:row-start-1">
+            <Card className="h-full">
+              <CardContent className="p-4 h-full flex flex-col">
+                {material.image_url ? (
+                  <div className="w-full aspect-square rounded-lg overflow-hidden">
+                    <img
+                      src={material.image_url}
+                      alt={material.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div className="w-full aspect-square rounded-lg bg-gray-100 flex items-center justify-center">
+                    <Package className="w-16 h-16 text-gray-400" />
+                  </div>
+                )}
+                <div className="mt-4">
+                  <h3 className="text-sm font-medium text-gray-500 mb-1">Material Image</h3>
+                  <p className="text-xs text-gray-400">SKU: {material.sku}</p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="min-w-0 min-[1051px]:col-start-2 min-[1051px]:row-start-2">
           <CardHeader>
             <CardTitle>Material Information</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div>
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6">
+              <div className="min-w-0">
                 <h3 className="text-sm font-medium text-gray-500 mb-2">Description</h3>
                 <p className="text-gray-900">{material.description ?? '—'}</p>
                 {material.brand && (
@@ -1123,7 +1165,7 @@ export function MaterialDetailPage() {
                   </div>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-medium text-gray-500 mb-2">Status</h3>
                 <div className="space-y-2">
                   <div>
@@ -1134,19 +1176,18 @@ export function MaterialDetailPage() {
                   <p className="text-sm text-gray-900">
                     <span className="text-gray-500">Unit:</span> {material.unit_of_measure}
                   </p>
-                </div>
-              </div>
-              <div>
-                <h3 className="text-sm font-medium text-gray-500 mb-2">Record Info</h3>
-                <div className="space-y-1">
-                  <p className="text-xs text-gray-500">
-                    Created: {material.created_at ? new Date(material.created_at).toLocaleDateString() : '—'}
-                  </p>
+                  <div className="pt-2">
+                    <h3 className="text-sm font-medium text-gray-500 mb-1">Record Info</h3>
+                    <p className="text-xs text-gray-500">
+                      Created: {material.created_at ? new Date(material.created_at).toLocaleDateString() : '—'}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
           </CardContent>
-        </Card>
+          </Card>
+        </div>
       </div>
 
       {/* Tabs + export controls */}
@@ -1374,8 +1415,8 @@ export function MaterialDetailPage() {
       {activeTab === 'history' && perms.purchaseOrdersHistory && (
         <div className="space-y-4">
           <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
+            <CardHeader className="px-4 py-3 sm:px-4 sm:py-3 max-[475px]:px-3 max-[475px]:py-2.5">
+              <div className="flex items-start justify-between gap-3">
                 <CardTitle className="flex items-center gap-2 flex-wrap">
                   <ClipboardList className="w-5 h-5" />
                   <span>Purchase Order History</span>
@@ -1384,31 +1425,72 @@ export function MaterialDetailPage() {
                   </span>
                 </CardTitle>
                 {poPerms.creation && (
-                <Button variant="primary" onClick={handleCreatePO} disabled={creatingPO} className="gap-2">
+                <Button variant="primary" onClick={handleCreatePO} disabled={creatingPO} className="gap-2 shrink-0 max-[475px]:px-2.5">
                   {creatingPO
-                    ? <><Loader2 className="w-4 h-4 animate-spin" /> Creating…</>
-                    : <><ShoppingCart className="w-4 h-4" /> Create PO</>
+                    ? <><Loader2 className="w-4 h-4 animate-spin" /><span className="max-[475px]:hidden">Creating…</span></>
+                    : <><ShoppingCart className="w-4 h-4" /><span className="max-[475px]:hidden">Create PO</span></>
                   }
                 </Button>
                 )}
               </div>
               {!historyLoading && poHistory.length > 0 && (
-                <div className="md:hidden mt-3">
-                  <select
-                    aria-label="Filter by PO status"
-                    value={headerPoHistoryStatusFilter}
-                    onChange={(e) => setHeaderPoHistoryStatusFilter(e.target.value)}
-                    className="w-full text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
-                  >
-                    <option value="">Status</option>
-                    {distinctPoHistoryStatuses.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
+                <div className="flex flex-col gap-3 mt-3 w-full min-w-0 max-[475px]:gap-2">
+                  <div className="relative w-full min-w-0">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="Search PO number or supplier..."
+                      value={historySearch}
+                      onChange={(e) => setHistorySearch(e.target.value)}
+                      className="w-full min-w-0 pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-nowrap items-center gap-3 max-[600px]:flex-col max-[600px]:items-stretch max-[475px]:gap-2">
+                    <select
+                      aria-label="Filter by PO status"
+                      value={headerPoHistoryStatusFilter}
+                      onChange={(e) => setHeaderPoHistoryStatusFilter(e.target.value)}
+                      className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 min-w-[10.5rem] max-[600px]:min-w-0 max-[600px]:w-full"
+                    >
+                      <option value="">All Statuses</option>
+                      {distinctPoHistoryStatuses.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                    <div className="flex flex-nowrap items-center gap-3 min-w-0 max-[600px]:w-full max-[475px]:gap-2">
+                      <div className="relative shrink-0 min-w-[13.5rem] max-[600px]:min-w-0 max-[600px]:flex-1">
+                        <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                        <select
+                          aria-label="Sort purchase order history by"
+                          value={historySortKey}
+                          onChange={(e) => setHistorySortKey(e.target.value as PoHistorySortKey)}
+                          className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
+                        >
+                          <option value="order_date">Order Date</option>
+                          <option value="expected">Expected Date</option>
+                          <option value="po_number">PO Number</option>
+                          <option value="supplier">Supplier</option>
+                          <option value="status">Status</option>
+                          <option value="qty_ordered">Qty Ordered</option>
+                          <option value="qty_received">Qty Received</option>
+                          {perms.paymentData && <option value="unit_price">Unit Price</option>}
+                        </select>
+                      </div>
+                      <select
+                        aria-label="Sort direction"
+                        value={historySortDir}
+                        onChange={(e) => setHistorySortDir(e.target.value as 'asc' | 'desc')}
+                        className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 max-[475px]:px-2"
+                      >
+                        <option value="desc">Descending</option>
+                        <option value="asc">Ascending</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
               )}
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent className="p-4 sm:p-4">
               {historyLoading ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="w-6 h-6 animate-spin text-red-400" />
@@ -1425,186 +1507,120 @@ export function MaterialDetailPage() {
                   </Button>
                   )}
                 </div>
+              ) : historyRowsMatchingFilters.length === 0 ? (
+                <div className="px-4 py-12 text-center text-sm text-gray-500">
+                  No purchase orders match the current search or status. Choose{' '}
+                  <span className="font-medium text-gray-700">All Statuses</span> or clear search to show all.
+                </div>
               ) : (
-                <>
-                  {/* Desktop table */}
-                  <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b">
-                        <tr>
-                          <th onClick={() => handleHistorySort('po_number')} className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                            <span className="inline-flex items-center">PO Number{historySortIcon('po_number')}</span>
-                          </th>
-                          <th onClick={() => handleHistorySort('supplier')} className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                            <span className="inline-flex items-center">Supplier{historySortIcon('supplier')}</span>
-                          </th>
-                          <th className="px-3 py-3 text-center font-medium align-top min-w-[8.5rem] max-w-[12rem]">
-                            <div className="normal-case flex justify-center">
-                              <select
-                                aria-label="Filter by PO status"
-                                value={headerPoHistoryStatusFilter}
-                                onChange={(e) => setHeaderPoHistoryStatusFilter(e.target.value)}
-                                onClick={(e) => e.stopPropagation()}
-                                className="w-full max-w-[10rem] text-sm font-medium text-gray-800 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500"
-                              >
-                                <option value="">Status</option>
-                                {distinctPoHistoryStatuses.map((s) => (
-                                  <option key={s} value={s}>{s}</option>
-                                ))}
-                              </select>
-                            </div>
-                          </th>
-                          <th onClick={() => handleHistorySort('order_date')} className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                            <span className="inline-flex items-center">Order Date{historySortIcon('order_date')}</span>
-                          </th>
-                          <th onClick={() => handleHistorySort('expected')} className="px-5 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                            <span className="inline-flex items-center">Expected{historySortIcon('expected')}</span>
-                          </th>
-                          <th onClick={() => handleHistorySort('qty_ordered')} className="px-5 py-3 text-right font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                            <span className="inline-flex items-center justify-end w-full">Qty Ordered{historySortIcon('qty_ordered')}</span>
-                          </th>
-                          <th onClick={() => handleHistorySort('qty_received')} className="px-5 py-3 text-right font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                            <span className="inline-flex items-center justify-end w-full">Qty Received{historySortIcon('qty_received')}</span>
-                          </th>
-                          <th onClick={() => handleHistorySort('unit_price')} className="px-5 py-3 text-right font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                            <span className="inline-flex items-center justify-end w-full">Unit Price{historySortIcon('unit_price')}</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-200">
-                        {historyRowsMatchingFilters.length === 0 ? (
-                          <tr>
-                            <td colSpan={8} className="px-5 py-12 text-center text-sm text-gray-500">
-                              No purchase orders match the selected status. Choose <span className="font-medium text-gray-700">Status</span> to show all.
-                            </td>
-                          </tr>
-                        ) : (
-                          pagedPoHistory.map(row => {
-                            const po = row.purchase_orders;
-                            if (!po) return null;
-                            const pct = row.quantity_ordered > 0
-                              ? Math.round((row.quantity_received / row.quantity_ordered) * 100)
-                              : 0;
-                            return (
-                              <tr
-                                key={row.id}
-                                className={poPerms.pageAccess ? 'hover:bg-gray-50 cursor-pointer' : undefined}
-                                onClick={poPerms.pageAccess ? () => navigate(`/purchase-orders/${po.id}`) : undefined}
-                              >
-                                <td className="px-5 py-3 font-mono text-xs text-indigo-600 font-semibold">{po.po_number}</td>
-                                <td className="px-5 py-3 text-gray-900">{po.suppliers?.name ?? '—'}</td>
-                                <td className="px-5 py-3 text-center align-middle">
-                                  <Badge variant={
-                                    po.status === 'Completed' ? 'success' :
-                                    po.status === 'Received' ? 'default' :
-                                    po.status === 'Partially Received' ? 'warning' :
-                                    po.status === 'Requested' ? 'warning' :
-                                    po.status === 'Rejected' || po.status === 'Cancelled' ? 'danger' :
-                                    po.status === 'Accepted' ? 'default' : 'neutral'
-                                  }>
-                                    {po.status}
-                                  </Badge>
-                                </td>
-                                <td className="px-5 py-3 text-gray-600 text-xs">
-                                  {new Date(po.order_date).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })}
-                                </td>
-                                <td className="px-5 py-3 text-gray-600 text-xs">
-                                  {po.expected_delivery_date
-                                    ? new Date(po.expected_delivery_date).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
-                                    : '—'}
-                                </td>
-                                <td className="px-5 py-3 text-right font-medium text-gray-900">
-                                  {row.quantity_ordered.toLocaleString()} {row.unit_of_measure ?? material.unit_of_measure}
-                                </td>
-                                <td className="px-5 py-3 text-right">
-                                  <span className={pct >= 100 ? 'text-green-600 font-semibold' : pct > 0 ? 'text-amber-600 font-semibold' : 'text-gray-400'}>
-                                    {row.quantity_received.toLocaleString()}
-                                  </span>
-                                  <span className="text-gray-400 text-xs ml-1">({pct}%)</span>
-                                </td>
-                                <td className="px-5 py-3 text-right text-gray-700 font-medium">
-                                  ₱{row.unit_price.toLocaleString()}
-                                </td>
-                              </tr>
-                            );
-                          })
+                <div className="space-y-3">
+                  {pagedPoHistory.map((row) => {
+                    const po = row.purchase_orders;
+                    const uom = row.unit_of_measure ?? material.unit_of_measure;
+                    const pct = row.quantity_ordered > 0
+                      ? Math.round((row.quantity_received / row.quantity_ordered) * 100)
+                      : 0;
+                    const statusBadge = (
+                      <Badge variant={getPoHistoryStatusVariant(po.status)}>{po.status}</Badge>
+                    );
+                    const canOpen = poPerms.pageAccess;
+                    return (
+                      <div
+                        key={row.id}
+                        className={`relative rounded-xl border border-gray-200 bg-white p-4 transition-all ${
+                          canOpen
+                            ? 'hover:border-red-300 hover:shadow-sm focus-within:border-red-400 focus-within:ring-2 focus-within:ring-red-500/20'
+                            : ''
+                        }`}
+                      >
+                        {canOpen && (
+                          <Link
+                            to={`/purchase-orders/${po.id}`}
+                            className="absolute inset-0 z-0 rounded-xl outline-none"
+                            aria-label={`Open purchase order ${po.po_number}`}
+                          />
                         )}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Mobile cards */}
-                  <div className="md:hidden divide-y divide-gray-200">
-                    {historyRowsMatchingFilters.length === 0 ? (
-                      <div className="p-6 text-center text-sm text-gray-500">
-                        No purchase orders match the selected status. Choose <span className="font-medium text-gray-700">Status</span> to show all.
-                      </div>
-                    ) : (
-                      pagedPoHistory.map(row => {
-                        const po = row.purchase_orders;
-                        if (!po) return null;
-                        const pct = row.quantity_ordered > 0
-                          ? Math.round((row.quantity_received / row.quantity_ordered) * 100)
-                          : 0;
-                        return (
-                          <div
-                            key={row.id}
-                            className={poPerms.pageAccess ? 'p-4 space-y-3 cursor-pointer hover:bg-gray-50' : 'p-4 space-y-3'}
-                            onClick={poPerms.pageAccess ? () => navigate(`/purchase-orders/${po.id}`) : undefined}
-                          >
-                            <div className="space-y-2">
-                              <div className="min-w-0">
-                                <p className="font-mono text-xs text-indigo-600 font-semibold break-all">{po.po_number}</p>
-                                <p className="text-sm font-medium text-gray-900 mt-0.5">{po.suppliers?.name ?? '—'}</p>
+                        <div className="relative z-10 pointer-events-none space-y-3">
+                          <div className="flex flex-row items-start justify-between gap-3 max-[550px]:flex-col">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-gray-900 truncate">{po.suppliers?.name ?? '—'}</div>
+                              <div className="mt-1.5 hidden max-[550px]:flex flex-wrap items-center gap-1.5">
+                                {statusBadge}
                               </div>
-                              <div className="flex justify-center">
-                                <Badge variant={
-                                  po.status === 'Completed' ? 'success' :
-                                  po.status === 'Received' ? 'default' :
-                                  po.status === 'Partially Received' ? 'warning' :
-                                  po.status === 'Requested' ? 'warning' :
-                                  po.status === 'Rejected' || po.status === 'Cancelled' ? 'danger' :
-                                  po.status === 'Accepted' ? 'default' : 'neutral'
-                                }>
-                                  {po.status}
-                                </Badge>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 max-[550px]:mt-1">
+                                <span className="tabular-nums font-mono text-indigo-600 font-semibold">{po.po_number}</span>
+                                {perms.paymentData && (
+                                  <>
+                                    <span aria-hidden className="text-gray-300">·</span>
+                                    <span className="tabular-nums text-gray-600">₱{row.unit_price.toLocaleString()}</span>
+                                  </>
+                                )}
+                              </div>
+                              <div className="mt-1 hidden max-[600px]:flex items-center gap-1.5 text-xs text-gray-500">
+                                <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Received</span>
+                                <span className={`tabular-nums ${receivedClass(pct)}`}>
+                                  {row.quantity_received.toLocaleString()} {uom} ({pct}%)
+                                </span>
                               </div>
                             </div>
-                            <div className="grid grid-cols-3 gap-2 text-xs">
-                              <div>
-                                <p className="text-gray-500">Ordered</p>
-                                <p className="font-medium text-gray-900">{row.quantity_ordered.toLocaleString()}</p>
-                              </div>
-                              <div>
-                                <p className="text-gray-500">Received</p>
-                                <p className={`font-medium ${pct >= 100 ? 'text-green-600' : pct > 0 ? 'text-amber-600' : 'text-gray-400'}`}>
-                                  {row.quantity_received.toLocaleString()} <span className="text-gray-400">({pct}%)</span>
-                                </p>
-                              </div>
-                              <div>
-                                <p className="text-gray-500">Unit Price</p>
-                                <p className="font-medium text-gray-700">₱{row.unit_price.toLocaleString()}</p>
-                              </div>
+                            <div className="flex flex-wrap items-center justify-end gap-1.5 max-[550px]:hidden">
+                              {statusBadge}
                             </div>
-                            <p className="text-xs text-gray-400 pt-1 border-t">
-                              Ordered: {new Date(po.order_date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}
-                            </p>
                           </div>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  {historyRowsMatchingFilters.length > 0 && (
-                    <TablePagination
-                      page={historyTablePage}
-                      total={sortedPoHistory.length}
-                      onPageChange={setHistoryTablePage}
-                    />
-                  )}
-                </>
+                          <div className="grid gap-3 pt-3 border-t border-gray-100 grid-cols-4 max-[600px]:grid-cols-3 max-[400px]:grid-cols-2">
+                            <div className="hidden max-[400px]:block min-w-0">
+                              <PoHistoryCardMeta label="Dates">
+                                <div className="space-y-2">
+                                  <div>
+                                    <div className="text-xs text-gray-500">Order</div>
+                                    <span className="tabular-nums">{fmtPoDate(po.order_date)}</span>
+                                  </div>
+                                  <div>
+                                    <div className="text-xs text-gray-500">Expected</div>
+                                    <span className="tabular-nums">{fmtPoDate(po.expected_delivery_date)}</span>
+                                  </div>
+                                </div>
+                              </PoHistoryCardMeta>
+                            </div>
+                            <div className="max-[400px]:hidden">
+                              <PoHistoryCardMeta label="Order Date">
+                                <span className="tabular-nums">{fmtPoDate(po.order_date)}</span>
+                              </PoHistoryCardMeta>
+                            </div>
+                            <div className="max-[400px]:hidden">
+                              <PoHistoryCardMeta label="Expected">
+                                <span className="tabular-nums">{fmtPoDate(po.expected_delivery_date)}</span>
+                              </PoHistoryCardMeta>
+                            </div>
+                            <PoHistoryCardMeta label="Qty Ordered">
+                              <span className="font-semibold tabular-nums">
+                                {row.quantity_ordered.toLocaleString()} {uom}
+                              </span>
+                            </PoHistoryCardMeta>
+                            <div className="max-[600px]:hidden">
+                              <PoHistoryCardMeta label="Qty Received">
+                                <span className={`tabular-nums ${receivedClass(pct)}`}>
+                                  {row.quantity_received.toLocaleString()}
+                                  <span className="text-gray-400 text-xs font-normal ml-1">({pct}%)</span>
+                                </span>
+                              </PoHistoryCardMeta>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </CardContent>
+            {!historyLoading && historyRowsMatchingFilters.length > 0 && (
+              <TablePagination
+                page={historyTablePage}
+                total={sortedPoHistory.length}
+                onPageChange={setHistoryTablePage}
+                className="flex-row items-center justify-between"
+              />
+            )}
           </Card>
         </div>
       )}

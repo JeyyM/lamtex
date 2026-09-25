@@ -36,8 +36,6 @@ import {
   Calendar,
   CalendarRange,
   Loader2,
-  ArrowUp,
-  ArrowDown,
   ArrowUpDown,
   Download,
   X,
@@ -90,9 +88,28 @@ interface OrderRow {
   trip_number: string | null;
 }
 
+type OrderSortKey =
+  | 'customer'
+  | 'order_date'
+  | 'required_date'
+  | 'trip'
+  | 'amount'
+  | 'status'
+  | 'urgency'
+  | 'payment';
+
 /** Prefer aggregated line-item discount % when present (matches CSV); else header `discount_percent`. */
 function resolvedOrderDiscountPercentForList(o: OrderRow): number {
   return o.line_items_discount_percent_effective > 1e-6 ? o.line_items_discount_percent_effective : o.discount_percent;
+}
+
+function OrderCardMeta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="mt-0.5 text-sm text-gray-900">{children}</div>
+    </div>
+  );
 }
 
 type OrdersPeriodKind = PeriodKey | 'all';
@@ -467,7 +484,7 @@ export function OrdersPage() {
   const [exportingOrders, setExportingOrders] = useState(false);
   /** Ignore stale responses when branch/period changes while a fetch is in flight. */
   const ordersFetchSeqRef = useRef(0);
-  const [sortKey, setSortKey] = useState<string>('order_date');
+  const [sortKey, setSortKey] = useState<OrderSortKey>('order_date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [tablePage, setTablePage] = useState(1);
   /** '' = all values (column filter on orders table) */
@@ -713,7 +730,7 @@ export function OrdersPage() {
 
   useEffect(() => {
     setTablePage(1);
-  }, [searchTerm, branch, headerStatusFilter, headerPaymentFilter, periodKind, customStart, customEnd]);
+  }, [searchTerm, branch, headerStatusFilter, headerPaymentFilter, periodKind, customStart, customEnd, sortKey, sortDir]);
 
   /** Consistent list order: Approved → … → logistics pipeline (not alphabetical). */
   const orderStatusListOrder: string[] = useMemo(
@@ -777,29 +794,12 @@ export function OrdersPage() {
     return matchesSearch && matchesHeaderStatus && matchesHeaderPayment;
   });
 
-  const handleSort = (key: string) => {
-    if (sortKey === key) {
-      setSortDir(d => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
-  };
-
-  const sortIcon = (col: string) => {
-    if (sortKey !== col) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-40" />;
-    return sortDir === 'asc'
-      ? <ArrowUp className="w-3 h-3 ml-1 text-red-600" />
-      : <ArrowDown className="w-3 h-3 ml-1 text-red-600" />;
-  };
-
   const sortedOrders = useMemo(() => {
     return [...filteredOrders].sort((a, b) => {
       let av: string | number;
       let bv: string | number;
       switch (sortKey) {
         case 'customer': av = (a.customer_name ?? '').toLowerCase(); bv = (b.customer_name ?? '').toLowerCase(); break;
-        case 'agent': av = (a.agent_name ?? '').toLowerCase(); bv = (b.agent_name ?? '').toLowerCase(); break;
         case 'order_date': av = a.order_date ?? ''; bv = b.order_date ?? ''; break;
         case 'required_date': av = a.required_date ?? ''; bv = b.required_date ?? ''; break;
         case 'trip': av = a.trip_number ?? a.trip_id ?? ''; bv = b.trip_number ?? b.trip_id ?? ''; break;
@@ -898,6 +898,53 @@ export function OrdersPage() {
     addAuditLog('Uploaded Proof of Delivery', 'Order', `Uploaded delivery proof for order ${orderId}`);
   };
 
+  const exportDisabled =
+    sortedOrders.length === 0 || exportingOrders || loading || resolvedBranchIdForList == null;
+
+  const handleExportOrders = async () => {
+    if (exportDisabled || resolvedBranchIdForList == null) return;
+    const ordersForExport = sortedOrders.filter((o) => o.branch_id === resolvedBranchIdForList);
+    if (ordersForExport.length === 0) {
+      window.alert('No orders match the selected branch. Refresh the list and try again.');
+      return;
+    }
+    setExportingOrders(true);
+    try {
+      const ids = ordersForExport.map((o) => o.id);
+      const lines = await fetchOrderLineItemsForExport(ids);
+      await downloadOrdersWorkbook(ordersForExport, lines, branch ?? 'orders');
+      addAuditLog(
+        'Exported orders Excel',
+        'Order',
+        `${ordersForExport.length} orders, ${lines.length} line items (${branch ?? 'branch'})`,
+      );
+    } catch (e) {
+      console.error(e);
+      window.alert(e instanceof Error ? e.message : 'Export failed.');
+    } finally {
+      setExportingOrders(false);
+    }
+  };
+
+  const renderExportButton = (className: string) =>
+    perms.dataExport ? (
+      <Button
+        type="button"
+        variant="outline"
+        className={className}
+        disabled={exportDisabled}
+        aria-label={exportingOrders ? 'Exporting orders' : 'Export'}
+        onClick={() => void handleExportOrders()}
+      >
+        {exportingOrders ? (
+          <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+        ) : (
+          <Download className="w-4 h-4" aria-hidden />
+        )}
+        <span className="max-[475px]:hidden">{exportingOrders ? 'Exporting…' : 'Export'}</span>
+      </Button>
+    ) : null;
+
   // Drivers without orders access use the dashboard for trips — not the orders list
   if (!perms.pageAccess) {
     return <ModuleAccessDenied moduleName="Orders" />;
@@ -906,21 +953,22 @@ export function OrdersPage() {
   // Regular view
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Orders Management</h1>
-          <p className="text-sm text-gray-500 mt-1">Create, track, and manage customer orders</p>
+      <div className="flex flex-row items-center justify-between gap-3 max-[475px]:gap-2">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-gray-900 max-[475px]:text-xl">Orders Management</h1>
+          <p className="text-sm text-gray-500 mt-1 max-[475px]:hidden">Create, track, and manage customer orders</p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+        <div className="flex flex-row gap-2 w-auto shrink-0">
           {perms.creation && (
             <Button
               variant="primary"
-              className="gap-2 w-full sm:w-auto"
+              className="gap-2 w-auto max-[475px]:px-2.5"
               onClick={() => void handleNewOrder()}
               disabled={creating}
+              aria-label="New order"
             >
               {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-              New order
+              <span className="max-[475px]:hidden">New order</span>
             </Button>
           )}
         </div>
@@ -930,23 +978,28 @@ export function OrdersPage() {
       {/* Tabs - Desktop */}
 
       <Card>
-        <CardHeader>
-          <div className="flex flex-nowrap items-center gap-3 w-full min-w-0 overflow-x-auto">
-            <div className="relative flex-1 min-w-0">
+        <CardHeader className="px-4 py-3 sm:px-4 sm:py-3 max-[475px]:px-3 max-[475px]:py-2.5">
+          <div className="flex flex-col gap-3 w-full min-w-0 max-[475px]:gap-2">
+            <div className="flex flex-nowrap items-center gap-3 max-[600px]:flex-col max-[600px]:items-stretch max-[475px]:gap-2">
+            <div className="flex flex-nowrap items-center gap-3 flex-1 min-w-0 max-[600px]:w-full max-[475px]:gap-2">
+            <div className="relative flex-1 min-w-[12rem] max-[600px]:min-w-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
-                placeholder="Search by customer or order #..."
+                placeholder="Search orders..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full min-w-0 pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
               />
             </div>
+            {renderExportButton('gap-2 shrink-0 border-gray-300 bg-white hidden max-[600px]:inline-flex max-[475px]:px-2.5')}
+            </div>
+            <div className="flex flex-nowrap items-center gap-3 shrink-0 max-[600px]:w-full max-[475px]:gap-2">
             <select
               aria-label="Filter by status"
               value={headerStatusFilter}
               onChange={(e) => setHeaderStatusFilter(e.target.value)}
-              className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 min-w-[10.5rem]"
+              className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 min-w-[10.5rem] max-[600px]:min-w-0 max-[600px]:flex-1"
             >
               <option value="">All Statuses</option>
               {distinctOrderStatuses.map((s) => (
@@ -959,7 +1012,7 @@ export function OrdersPage() {
               aria-label="Filter by payment"
               value={headerPaymentFilter}
               onChange={(e) => setHeaderPaymentFilter(e.target.value)}
-              className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 min-w-[10.5rem]"
+              className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 min-w-[10.5rem] max-[600px]:min-w-0 max-[600px]:flex-1"
             >
               <option value="">All Payments</option>
               {distinctPaymentStatuses.map((p) => (
@@ -968,64 +1021,51 @@ export function OrdersPage() {
                 </option>
               ))}
             </select>
-            <Button
-              type="button"
-              variant="outline"
-              className="gap-2 shrink-0 border-gray-300 bg-white max-w-[18rem]"
-              aria-haspopup="dialog"
-              aria-expanded={periodModalOpen}
-              aria-label="Choose order period"
-              onClick={openOrdersPeriodModal}
-            >
-              <CalendarRange className="w-4 h-4 shrink-0 text-gray-600" aria-hidden />
-              <span className="truncate text-left text-sm font-normal">{ordersPeriodTriggerLabel}</span>
-            </Button>
-            {perms.dataExport && (
+            </div>
+            </div>
+            <div className="flex flex-nowrap items-center gap-3 max-[475px]:gap-2">
+              <div className="relative shrink-0 min-w-[13.5rem] max-[475px]:min-w-0 max-[475px]:flex-1">
+                <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <select
+                  aria-label="Sort orders by"
+                  value={sortKey}
+                  onChange={(e) => setSortKey(e.target.value as OrderSortKey)}
+                  className="w-full pl-9 pr-3 py-2 text-sm text-gray-900 border border-gray-300 rounded-lg bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
+                >
+                  <option value="order_date">Order Date</option>
+                  <option value="required_date">Required Date</option>
+                  <option value="customer">Customer</option>
+                  <option value="trip">Trip ID</option>
+                  {perms.payment && <option value="amount">Amount</option>}
+                  <option value="status">Status</option>
+                  <option value="urgency">Urgency</option>
+                  {perms.payment && <option value="payment">Payment</option>}
+                </select>
+              </div>
+              <select
+                aria-label="Sort direction"
+                value={sortDir}
+                onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')}
+                className="text-sm text-gray-900 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none shrink-0 max-[475px]:px-2"
+              >
+                <option value="desc">Descending</option>
+                <option value="asc">Ascending</option>
+              </select>
               <Button
                 type="button"
                 variant="outline"
-                className="gap-2 shrink-0 border-gray-300 bg-white sm:ml-auto"
-                disabled={sortedOrders.length === 0 || exportingOrders || loading || resolvedBranchIdForList == null}
-                onClick={async () => {
-                  if (
-                    sortedOrders.length === 0 ||
-                    exportingOrders ||
-                    loading ||
-                    resolvedBranchIdForList == null
-                  ) {
-                    return;
-                  }
-                  const ordersForExport = sortedOrders.filter((o) => o.branch_id === resolvedBranchIdForList);
-                  if (ordersForExport.length === 0) {
-                    window.alert('No orders match the selected branch. Refresh the list and try again.');
-                    return;
-                  }
-                  setExportingOrders(true);
-                  try {
-                    const ids = ordersForExport.map((o) => o.id);
-                    const lines = await fetchOrderLineItemsForExport(ids);
-                    await downloadOrdersWorkbook(ordersForExport, lines, branch ?? 'orders');
-                    addAuditLog(
-                      'Exported orders Excel',
-                      'Order',
-                      `${ordersForExport.length} orders, ${lines.length} line items (${branch ?? 'branch'})`,
-                    );
-                  } catch (e) {
-                    console.error(e);
-                    window.alert(e instanceof Error ? e.message : 'Export failed.');
-                  } finally {
-                    setExportingOrders(false);
-                  }
-                }}
+                className="gap-2 shrink-0 border-gray-300 bg-white max-w-[18rem] max-[475px]:px-2.5 max-[475px]:max-w-none"
+                aria-haspopup="dialog"
+                aria-expanded={periodModalOpen}
+                aria-label={`Choose order period (${ordersPeriodTriggerLabel})`}
+                title={ordersPeriodTriggerLabel}
+                onClick={openOrdersPeriodModal}
               >
-                {exportingOrders ? (
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
-                ) : (
-                  <Download className="w-4 h-4" aria-hidden />
-                )}
-                {exportingOrders ? 'Exporting…' : 'Export'}
+                <CalendarRange className="w-4 h-4 shrink-0 text-gray-600" aria-hidden />
+                <span className="truncate text-left text-sm font-normal max-[475px]:hidden">{ordersPeriodTriggerLabel}</span>
               </Button>
-            )}
+              {renderExportButton('gap-2 shrink-0 border-gray-300 bg-white ml-auto max-[600px]:hidden')}
+            </div>
           </div>
           {dateRangeInvalid && (
             <p className="text-xs text-red-600 mt-2">
@@ -1033,31 +1073,50 @@ export function OrdersPage() {
             </p>
           )}
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent className="p-4 sm:p-4">
           {loading ? (
             <div className="flex items-center justify-center py-16 gap-3 text-gray-500">
               <Loader2 className="w-5 h-5 animate-spin" /><span>Loading orders...</span>
             </div>
+          ) : sortedOrders.length === 0 ? (
+            <div className="px-4 py-12 text-center text-gray-500">
+              <FileText className="w-12 h-12 mx-auto mb-3 text-gray-400" />
+              <p className="font-medium">No orders found</p>
+              <p className="text-sm mt-1">Try adjusting your filters or create a new order</p>
+            </div>
           ) : (
-            <>
-              {/* Mobile Card View */}
-              <div className="md:hidden divide-y divide-gray-200">
-                {pagedOrders.map((order) => (
-                  <div key={order.id} className="relative hover:bg-gray-50 transition-colors focus-within:bg-gray-50 focus-within:ring-2 focus-within:ring-inset focus-within:ring-red-500">
+            <div className="space-y-3">
+              {pagedOrders.map((order) => {
+                const displayStatus = orderDisplayStatus(order);
+                const discountPct = resolvedOrderDiscountPercentForList(order);
+                const orderStatusBadges = (
+                  <>
+                    <Badge variant={getStatusBadgeVariant(displayStatus)}>{displayStatus}</Badge>
+                    <Badge variant={getUrgencyBadgeVariant(order.urgency)}>{displayUrgency(order.urgency)}</Badge>
+                    {perms.payment && (
+                      <Badge variant={getPaymentBadgeVariant(order.payment_status)}>{order.payment_status}</Badge>
+                    )}
+                  </>
+                );
+                return (
+                  <div
+                    key={order.id}
+                    className="relative rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-red-300 hover:shadow-sm focus-within:border-red-400 focus-within:ring-2 focus-within:ring-red-500/20"
+                  >
                     <Link
                       to={`/orders/${order.id}`}
                       onClick={() => logOrderOpenedFromList(order.id)}
-                      className="absolute inset-0 z-0 outline-none"
+                      className="absolute inset-0 z-0 rounded-xl outline-none"
                       aria-label={`Open order ${order.order_number}`}
                     />
-                    <div className="relative z-10 space-y-3 p-4 pointer-events-none">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2 min-w-0 flex-1">
-                          <div className="min-w-0 flex-1">
+                    <div className="relative z-10 pointer-events-none space-y-3">
+                      <div className="flex flex-row items-start justify-between gap-3 max-[550px]:flex-col">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <div className="min-w-0">
                             {order.customer_id ? (
                               <Link
                                 to={`/customers/${order.customer_id}`}
-                                className="font-medium text-blue-700 hover:text-blue-900 hover:underline truncate block text-left pointer-events-auto"
+                                className="font-semibold text-blue-700 hover:text-blue-900 hover:underline truncate block text-left pointer-events-auto"
                                 rel="noopener noreferrer"
                               >
                                 {order.customer_name ?? '—'}
@@ -1065,226 +1124,93 @@ export function OrdersPage() {
                             ) : (
                               <div className="font-semibold text-gray-900 truncate">{order.customer_name ?? '—'}</div>
                             )}
-                            <div className="text-xs text-gray-600 truncate tabular-nums">{order.order_number}</div>
-                            {(order.trip_number || order.trip_id) && (
-                              <div className="text-xs text-gray-500 truncate mt-0.5">
-                                Trip: <OrderTripIdCell tripNumber={order.trip_number} tripId={order.trip_id} className="inline" />
+                            <div className="mt-1.5 hidden max-[550px]:flex flex-wrap items-center gap-1.5">
+                              {orderStatusBadges}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 max-[550px]:mt-1">
+                              <span className="tabular-nums text-gray-600">{order.order_number}</span>
+                              {order.agent_name && (
+                                <>
+                                  <span aria-hidden className="text-gray-300">·</span>
+                                  <span className="truncate">{order.agent_name}</span>
+                                </>
+                              )}
+                            </div>
+                            <div className="mt-1 hidden max-[600px]:flex items-center gap-1.5 text-xs text-gray-500">
+                              <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Trip ID</span>
+                              <OrderTripIdCell tripNumber={order.trip_number} tripId={order.trip_id} />
+                            </div>
+                          </div>
+                          {order.requires_approval && (
+                            <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 max-[550px]:hidden">
+                          {orderStatusBadges}
+                        </div>
+                      </div>
+                      <div
+                        className={`grid gap-3 pt-3 border-t border-gray-100 ${
+                          perms.payment
+                            ? 'grid-cols-4 max-[600px]:grid-cols-3 max-[400px]:grid-cols-2'
+                            : 'grid-cols-3 max-[600px]:grid-cols-2 max-[400px]:grid-cols-1'
+                        }`}
+                      >
+                        <div className="hidden max-[400px]:block min-w-0">
+                          <OrderCardMeta label="Dates">
+                            <div className="space-y-2">
+                              <div>
+                                <div className="text-xs text-gray-500">Order</div>
+                                <span className="tabular-nums">{order.order_date ?? '—'}</span>
+                              </div>
+                              <div>
+                                <div className="text-xs text-gray-500">Required</div>
+                                <span className="tabular-nums">{order.required_date ?? '—'}</span>
+                              </div>
+                            </div>
+                          </OrderCardMeta>
+                        </div>
+                        <div className="max-[400px]:hidden">
+                          <OrderCardMeta label="Order Date">
+                            <span className="tabular-nums">{order.order_date ?? '—'}</span>
+                          </OrderCardMeta>
+                        </div>
+                        <div className="max-[400px]:hidden">
+                          <OrderCardMeta label="Required Date">
+                            <span className="tabular-nums">{order.required_date ?? '—'}</span>
+                          </OrderCardMeta>
+                        </div>
+                        <div className="max-[600px]:hidden">
+                          <OrderCardMeta label="Trip ID">
+                            <OrderTripIdCell tripNumber={order.trip_number} tripId={order.trip_id} />
+                          </OrderCardMeta>
+                        </div>
+                        {perms.payment && (
+                          <OrderCardMeta label="Amount">
+                            <div className="font-semibold tabular-nums">₱{order.total_amount.toLocaleString()}</div>
+                            {discountPct > 0 && (
+                              <div className="text-xs font-normal text-gray-500">
+                                -{discountPct.toFixed(1)}% discount
                               </div>
                             )}
-                          </div>
-                          {order.requires_approval && <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />}
-                        </div>
-                        <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                          <Badge variant={getStatusBadgeVariant(orderDisplayStatus(order))} className="text-xs">{orderDisplayStatus(order)}</Badge>
-                          <Badge variant={getUrgencyBadgeVariant(order.urgency)} className="text-xs">
-                            {displayUrgency(order.urgency)}
-                          </Badge>
-                        </div>
+                          </OrderCardMeta>
+                        )}
                       </div>
-                      <div className="min-w-0 -mt-1">
-                        <div className="text-xs text-gray-500 truncate">{order.agent_name}</div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-sm">
-                        <div><div className="text-xs text-gray-500">Order Date</div><div className="text-gray-900 truncate">{order.order_date ?? '—'}</div></div>
-                        <div><div className="text-xs text-gray-500">Required Date</div><div className="text-gray-900 truncate">{order.required_date ?? '—'}</div></div>
-                      </div>
-                      {perms.payment && (
-                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100">
-                          <div>
-                            <div className="font-semibold text-gray-900">₱{order.total_amount.toLocaleString()}</div>
-                            {resolvedOrderDiscountPercentForList(order) > 0 && (
-                              <div className="text-xs text-gray-500">
-                                -{resolvedOrderDiscountPercentForList(order).toFixed(1)}% discount
-                              </div>
-                            )}
-                          </div>
-                          <Badge variant={getPaymentBadgeVariant(order.payment_status)} className="text-xs flex-shrink-0">{order.payment_status}</Badge>
-                        </div>
-                      )}
                     </div>
                   </div>
-                ))}
-                {sortedOrders.length === 0 && (
-                  <div className="px-4 py-12 text-center text-gray-500">
-                    <FileText className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-                    <p className="font-medium">No orders found</p>
-                    <p className="text-sm mt-1">Try adjusting your filters or create a new order</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Desktop Table View */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b border-gray-200">
-                    <tr>
-                      <th onClick={() => handleSort('customer')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center">Customer{sortIcon('customer')}</span>
-                      </th>
-                      <th onClick={() => handleSort('order_date')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center">Order Date{sortIcon('order_date')}</span>
-                      </th>
-                      <th onClick={() => handleSort('required_date')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center">Required Date{sortIcon('required_date')}</span>
-                      </th>
-                      <th onClick={() => handleSort('trip')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                        <span className="flex items-center">Trip ID{sortIcon('trip')}</span>
-                      </th>
-                      {perms.payment && (
-                        <th onClick={() => handleSort('amount')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900">
-                          <span className="flex items-center">Amount{sortIcon('amount')}</span>
-                        </th>
-                      )}
-                      <th className="px-3 py-3 text-left font-medium align-top min-w-[10.5rem] max-w-[14rem]">
-                        <div className="normal-case">
-                          <select
-                            aria-label="Filter by status"
-                            value={headerStatusFilter}
-                            onChange={(e) => setHeaderStatusFilter(e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-full text-sm font-medium text-gray-800 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500"
-                          >
-                            <option value="">Status</option>
-                            {distinctOrderStatuses.map((s) => (
-                              <option key={s} value={s}>{s}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </th>
-                      <th onClick={() => handleSort('urgency')} className="px-6 py-3 text-left font-medium cursor-pointer select-none hover:bg-gray-100 hover:text-gray-900 normal-case">
-                        <span className="flex items-center">Urgency{sortIcon('urgency')}</span>
-                      </th>
-                      {perms.payment && (
-                        <th className="px-3 py-3 text-left font-medium align-top min-w-[9.5rem] max-w-[13rem]">
-                          <div className="normal-case">
-                            <select
-                              aria-label="Filter by payment"
-                              value={headerPaymentFilter}
-                              onChange={(e) => setHeaderPaymentFilter(e.target.value)}
-                              onClick={(e) => e.stopPropagation()}
-                              className="w-full text-sm font-medium text-gray-800 border border-gray-200 rounded-md px-2 py-1.5 bg-white hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500"
-                            >
-                              <option value="">Payment</option>
-                              {distinctPaymentStatuses.map((p) => (
-                                <option key={p} value={p}>{p}</option>
-                              ))}
-                            </select>
-                          </div>
-                        </th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {pagedOrders.map((order) => {
-                      const orderHref = `/orders/${order.id}`;
-                      const logOpen = () => logOrderOpenedFromList(order.id);
-                      const rowOverlay = (opts: { primary?: boolean }) => (
-                        <Link
-                          to={orderHref}
-                          onClick={logOpen}
-                          tabIndex={opts.primary ? undefined : -1}
-                          aria-hidden={opts.primary ? undefined : true}
-                          aria-label={opts.primary ? `Open order ${order.order_number}` : undefined}
-                          className="absolute inset-0 z-0 outline-none"
-                        />
-                      );
-                      return (
-                      <tr
-                        key={order.id}
-                        className="group hover:bg-gray-50 transition-colors focus-within:bg-gray-50 focus-within:ring-2 focus-within:ring-inset focus-within:ring-red-500"
-                      >
-                        <td className="relative px-6 py-4 align-middle">
-                          {rowOverlay({ primary: true })}
-                          <div className="relative z-10 flex items-start gap-2 w-full pointer-events-none">
-                            <div className="min-w-0">
-                              {order.customer_id ? (
-                                <Link
-                                  to={`/customers/${order.customer_id}`}
-                                  className="font-medium text-blue-700 hover:text-blue-900 hover:underline block text-left pointer-events-auto"
-                                  rel="noopener noreferrer"
-                                >
-                                  {order.customer_name ?? '—'}
-                                </Link>
-                              ) : (
-                                <div className="font-medium text-gray-900">{order.customer_name ?? '—'}</div>
-                              )}
-                              <div className="text-xs text-gray-600 tabular-nums">{order.order_number}</div>
-                              <div className="text-xs text-gray-500">{order.agent_name}</div>
-                            </div>
-                            {order.requires_approval && <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />}
-                          </div>
-                        </td>
-                        <td className="relative px-6 py-4 align-middle text-gray-600">
-                          {rowOverlay({})}
-                          <span className="relative z-10 pointer-events-none">{order.order_date ?? '—'}</span>
-                        </td>
-                        <td className="relative px-6 py-4 align-middle text-gray-600">
-                          {rowOverlay({})}
-                          <span className="relative z-10 pointer-events-none">{order.required_date ?? '—'}</span>
-                        </td>
-                        <td className="relative px-6 py-4 align-middle">
-                          {rowOverlay({})}
-                          <span className="relative z-10 pointer-events-none">
-                            <OrderTripIdCell tripNumber={order.trip_number} tripId={order.trip_id} />
-                          </span>
-                        </td>
-                        {perms.payment && (
-                          <td className="relative px-6 py-4 align-middle">
-                            {rowOverlay({})}
-                            <div className="relative z-10 pointer-events-none">
-                              <div className="font-medium text-gray-900">₱{order.total_amount.toLocaleString()}</div>
-                              {resolvedOrderDiscountPercentForList(order) > 0 && (
-                                <div className="text-xs text-gray-500">
-                                  -{resolvedOrderDiscountPercentForList(order).toFixed(1)}% discount
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        )}
-                        <td className="relative px-6 py-4 align-middle">
-                          {rowOverlay({})}
-                          <span className="relative z-10 inline-flex pointer-events-none">
-                            <Badge variant={getStatusBadgeVariant(orderDisplayStatus(order))} className="min-w-[120px] justify-center">{orderDisplayStatus(order)}</Badge>
-                          </span>
-                        </td>
-                        <td className="relative px-6 py-4 align-middle">
-                          {rowOverlay({})}
-                          <span className="relative z-10 inline-flex pointer-events-none">
-                            <Badge variant={getUrgencyBadgeVariant(order.urgency)} className="min-w-[100px] justify-center">
-                              {displayUrgency(order.urgency)}
-                            </Badge>
-                          </span>
-                        </td>
-                        {perms.payment && (
-                          <td className="relative px-6 py-4 align-middle">
-                            {rowOverlay({})}
-                            <span className="relative z-10 inline-flex pointer-events-none">
-                              <Badge variant={getPaymentBadgeVariant(order.payment_status)} className="min-w-[100px] justify-center">{order.payment_status}</Badge>
-                            </span>
-                          </td>
-                        )}
-                      </tr>
-                      );
-                    })}
-                    {sortedOrders.length === 0 && (
-                      <tr>
-                        <td colSpan={perms.payment ? 8 : 6} className="px-6 py-12 text-center text-gray-500">
-                          <FileText className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-                          <p className="font-medium">No orders found</p>
-                          <p className="text-sm mt-1">Try adjusting your filters or create a new order</p>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {sortedOrders.length > 0 && (
-                <TablePagination page={tablePage} total={sortedOrders.length} onPageChange={setTablePage} />
-              )}
-            </>
+                );
+              })}
+            </div>
           )}
         </CardContent>
+        {!loading && sortedOrders.length > 0 && (
+          <TablePagination
+            page={tablePage}
+            total={sortedOrders.length}
+            onPageChange={setTablePage}
+            className="flex-row items-center justify-between"
+          />
+        )}
       </Card>
 
       <PortalModalOverlay open={periodModalOpen} onClose={() => setPeriodModalOpen(false)}>

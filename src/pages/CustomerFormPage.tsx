@@ -451,18 +451,19 @@ export function CustomerFormPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3 min-[480px]:flex-nowrap">
+        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4 max-[479px]:w-full max-[479px]:flex-none">
           <Button
             variant="ghost"
             size="sm"
             type="button"
+            className="shrink-0"
             onClick={() => navigate(isEditMode && id ? `/customers/${id}` : '/customers')}
           >
             <ArrowLeft className="w-4 h-4" />
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900 truncate">
               {isEditMode ? 'Edit Customer' : 'Add New Customer'}
             </h1>
             <p className="text-sm text-gray-500 mt-1">
@@ -470,12 +471,23 @@ export function CustomerFormPage() {
             </p>
           </div>
         </div>
-        <div className="flex flex-col-reverse sm:flex-row gap-2 w-full md:w-auto">
-          <Button variant="outline" type="button" onClick={handleCancel} className="w-full sm:w-auto">
+        <div className="grid grid-cols-2 gap-2 w-full min-[480px]:flex min-[480px]:w-auto min-[480px]:shrink-0 min-[480px]:flex-row min-[480px]:items-center">
+          <Button
+            variant="outline"
+            type="button"
+            onClick={handleCancel}
+            className="w-full min-[480px]:w-auto min-[480px]:shrink-0 whitespace-nowrap justify-center"
+          >
             <X className="w-4 h-4 mr-2" />
             Cancel
           </Button>
-          <Button variant="primary" type="submit" form={FORM_ID} disabled={saving} className="w-full sm:w-auto">
+          <Button
+            variant="primary"
+            type="submit"
+            form={FORM_ID}
+            disabled={saving}
+            className="w-full min-[480px]:w-auto min-[480px]:shrink-0 whitespace-nowrap justify-center"
+          >
             <Save className="w-4 h-4 mr-2" />
             {saving ? 'Saving…' : isEditMode ? 'Save Changes' : 'Create Customer'}
           </Button>
@@ -492,7 +504,7 @@ export function CustomerFormPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               {isEditMode ? (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -587,7 +599,7 @@ export function CustomerFormPage() {
                 </select>
               </div>
 
-              <div className="md:col-span-2">
+              <div className="col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Contact Person <span className="text-red-500">*</span>
                 </label>
@@ -621,7 +633,7 @@ export function CustomerFormPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Phone Number <span className="text-red-500">*</span>
@@ -718,7 +730,7 @@ export function CustomerFormPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
                 <input
@@ -805,7 +817,7 @@ export function CustomerFormPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Business Registration Number
@@ -846,7 +858,7 @@ export function CustomerFormPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Credit Limit (₱)

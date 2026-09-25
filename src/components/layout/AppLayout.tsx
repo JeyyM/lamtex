@@ -37,7 +37,7 @@ export function AppLayout() {
           isChatRoute ? 'flex-1 min-h-0 overflow-hidden' : 'min-h-screen'
         }`}
       >
-        <div className={isChatRoute ? 'shrink-0' : 'sticky top-0 z-30 shrink-0'}>
+        <div className={isChatRoute ? 'relative z-50 shrink-0' : 'sticky top-0 z-30 shrink-0'}>
           <Topbar />
         </div>
         <main

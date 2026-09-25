@@ -1378,8 +1378,8 @@ export function PurchaseOrderDetailPage() {
     <div className="space-y-6 p-3 sm:p-4 md:p-6">
 
       {/* ── Back + Header ── */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-4 min-[1024px]:flex-row min-[1024px]:items-center min-[1024px]:justify-between">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => navigate('/purchase-orders')}
             className="p-2 text-gray-500 hover:bg-gray-100 rounded-lg transition-colors"
@@ -1396,7 +1396,7 @@ export function PurchaseOrderDetailPage() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {isEditing && perms.creation ? (
             <>
               <Button
@@ -1524,45 +1524,39 @@ export function PurchaseOrderDetailPage() {
         </div>
       </div>
 
-      {/* ── Summary Cards ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 items-start">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">Status</p>
-            <Badge variant={getStatusVariant(po.status)} className="inline-flex items-center gap-1 whitespace-nowrap">
-              {getStatusIcon(po.status)} {po.status}
-            </Badge>
-            {isOverdue && <p className="text-xs text-red-500 mt-1 flex items-center gap-1"><AlertTriangle className="w-3 h-3" />Overdue</p>}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">Total Amount</p>
-            <p className="text-lg font-bold text-gray-900">
-              {formatPoMoney(poTotalAmount, po.currency)}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">Order Date</p>
-            <p className="text-sm font-semibold text-gray-900">{fmt(po.order_date)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-gray-500 mb-1">
-              {po.actual_delivery_date ? 'Delivered On' : 'Expected Delivery'}
-            </p>
-            <p className={`text-sm font-semibold ${isOverdue ? 'text-red-600' : 'text-gray-900'}`}>
-              {fmt(po.actual_delivery_date ?? po.expected_delivery_date)}
-            </p>
-          </CardContent>
-        </Card>
+      {/* ── Summary ── */}
+      <Card>
+        <CardContent className="p-4 sm:p-5 space-y-4">
+          <div className="grid grid-cols-2 min-[650px]:grid-cols-4 gap-4 sm:gap-6">
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Status</p>
+              <Badge variant={getStatusVariant(po.status)} className="inline-flex items-center gap-1 whitespace-nowrap">
+                {getStatusIcon(po.status)} {po.status}
+              </Badge>
+              {isOverdue && <p className="text-xs text-red-500 mt-1 flex items-center gap-1"><AlertTriangle className="w-3 h-3" />Overdue</p>}
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Total Amount</p>
+              <p className="text-lg font-bold text-gray-900">
+                {formatPoMoney(poTotalAmount, po.currency)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1">Order Date</p>
+              <p className="text-sm font-semibold text-gray-900">{fmt(po.order_date)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 mb-1">
+                {po.actual_delivery_date ? 'Delivered On' : 'Expected Delivery'}
+              </p>
+              <p className={`text-sm font-semibold ${isOverdue ? 'text-red-600' : 'text-gray-900'}`}>
+                {fmt(po.actual_delivery_date ?? po.expected_delivery_date)}
+              </p>
+            </div>
+          </div>
 
-        {showPaymentSummary && (
-          <Card className="col-span-2 sm:col-span-4">
-            <CardContent className="p-4">
+          {showPaymentSummary && (
+            <div className="border-t border-gray-100 pt-4">
               <div className="flex items-center justify-between flex-wrap gap-3">
                 <div className="flex items-center gap-4">
                   <div className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
@@ -1641,10 +1635,10 @@ export function PurchaseOrderDetailPage() {
                   </div>
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        )}
-      </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* ── Request accepted / rejected (after approval or rejection) ── */}
       {po.status === 'Accepted' && (
@@ -1684,61 +1678,69 @@ export function PurchaseOrderDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-        {/* ── Left: Details / Edit form ── */}
-        <div className="lg:col-span-1 space-y-4">
+        {/* ── Left: Details / Edit form (full-width row ≥1020px so 4-col fields fit) ── */}
+        <div className="lg:col-span-1 min-[1020px]:lg:col-span-3 space-y-4">
           <Card>
             <CardContent className="p-5 space-y-4">
               <h2 className="text-sm font-semibold text-gray-700">Order Details</h2>
 
               {!isEditing ? (
                 <div className="space-y-3">
-                  {[
-                    { icon: <Calendar className="w-4 h-4 text-gray-400" />,    label: 'Order Date',        value: fmt(po.order_date) },
-                    { icon: <Truck className="w-4 h-4 text-gray-400" />,       label: 'Expected Delivery', value: fmt(po.expected_delivery_date) },
-                    { icon: <CheckCircle className="w-4 h-4 text-gray-400" />, label: 'Actual Delivery',   value: fmt(po.actual_delivery_date) },
-                    { icon: <DollarSign className="w-4 h-4 text-gray-400" />,  label: 'Currency',          value: po.currency },
-                  ].map(item => (
-                    <div key={item.label} className="flex items-center gap-2">
-                      {item.icon}
-                      <div>
-                        <div className="text-xs text-gray-500">{item.label}</div>
-                        <div className="text-sm font-medium text-gray-900">{item.value}</div>
+                  <div className="grid grid-cols-2 min-[650px]:grid-cols-4 gap-2 sm:gap-3">
+                    {[
+                      { icon: <Calendar className="w-4 h-4 text-gray-400" />,    label: 'Order Date',        value: fmt(po.order_date) },
+                      { icon: <Truck className="w-4 h-4 text-gray-400" />,       label: 'Expected Delivery', value: fmt(po.expected_delivery_date) },
+                      { icon: <CheckCircle className="w-4 h-4 text-gray-400" />, label: 'Actual Delivery',   value: fmt(po.actual_delivery_date) },
+                      { icon: <DollarSign className="w-4 h-4 text-gray-400" />,  label: 'Currency',          value: po.currency },
+                    ].map(item => (
+                      <div key={item.label} className="flex items-center gap-2 min-w-0">
+                        {item.icon}
+                        <div className="min-w-0">
+                          <div className="text-xs text-gray-500">{item.label}</div>
+                          <div className="text-sm font-medium text-gray-900 truncate">{item.value}</div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                  {po.notes && (
-                    <div className="flex items-start gap-2">
-                      <StickyNote className="w-4 h-4 text-gray-400 shrink-0 mt-3" />
-                      <p className="text-sm text-gray-600 bg-yellow-50 border border-yellow-200 rounded-lg p-3 flex-1">
-                        {po.notes}
-                      </p>
-                    </div>
-                  )}
-                  {/* Payment row */}
-                  {(po.payment_due_date || po.payment_notes) && (
-                    <div className="border-t border-gray-100 pt-3 mt-1">
-                      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5" /> Payment
-                      </p>
-                      <div className="flex flex-col gap-1.5 text-sm">
-                        {po.payment_due_date && (
-                          <div className="flex items-center gap-2">
-                            <Calendar className="w-4 h-4 text-gray-400" />
-                            <span className="text-gray-500 text-xs">Due</span>
-                            <span className={`font-medium ${(po.payment_status ?? 'Unpaid') === 'Overdue' ? 'text-red-600' : 'text-gray-700'}`}>
-                              {fmt(po.payment_due_date)}
-                            </span>
+                    ))}
+                  </div>
+                  {(po.notes || po.payment_due_date || po.payment_notes) && (
+                    <div
+                      className={
+                        po.notes && (po.payment_due_date || po.payment_notes)
+                          ? 'flex flex-row max-[500px]:flex-col gap-3 items-start'
+                          : 'flex flex-col gap-3'
+                      }
+                    >
+                      {(po.payment_due_date || po.payment_notes) && (
+                        <div className="w-fit max-w-full shrink-0 rounded-lg border border-gray-100 bg-gray-50/80 p-3">
+                          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                            <CreditCard className="w-3.5 h-3.5" /> Payment
+                          </p>
+                          <div className="flex flex-col gap-1.5 text-sm">
+                            {po.payment_due_date && (
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
+                                <span className="text-gray-500 text-xs">Due</span>
+                                <span className={`font-medium ${(po.payment_status ?? 'Unpaid') === 'Overdue' ? 'text-red-600' : 'text-gray-700'}`}>
+                                  {fmt(po.payment_due_date)}
+                                </span>
+                              </div>
+                            )}
+                            {po.payment_notes && (
+                              <p className="text-sm text-gray-600 bg-blue-50 border border-blue-200 rounded-lg p-3">
+                                {po.payment_notes}
+                              </p>
+                            )}
                           </div>
-                        )}
-                        {po.payment_notes && (
-                          <div className="flex items-start gap-2">
-                            <StickyNote className="w-4 h-4 text-gray-400 shrink-0 mt-3" />
-                            <p className="text-sm text-gray-600 bg-blue-50 border border-blue-200 rounded-lg p-3 flex-1">
-                              {po.payment_notes}
-                            </p>
-                          </div>
-                        )}
-                      </div>
+                        </div>
+                      )}
+                      {po.notes && (
+                        <div className="flex items-start gap-2 min-w-0 flex-1 max-[500px]:w-full">
+                          <StickyNote className="w-4 h-4 text-gray-400 shrink-0 mt-3" />
+                          <p className="text-sm text-gray-600 bg-yellow-50 border border-yellow-200 rounded-lg p-3 flex-1 min-w-0">
+                            {po.notes}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1894,7 +1896,7 @@ export function PurchaseOrderDetailPage() {
         </div>
 
         {/* ── Right: Materials ── */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className="lg:col-span-2 min-[1020px]:lg:col-span-3 space-y-4">
           <Card>
             <CardContent className="p-5">
               <div className="flex items-center justify-between mb-4">
