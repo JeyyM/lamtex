@@ -604,7 +604,7 @@ export function CreateOrderModal({ customerId: initialCustomerId, customerName: 
   return (
     <PortalModalOverlay open onClose={onClose} zIndex={50}>
       <div 
-        className="bg-white w-full h-full max-h-screen overflow-hidden flex flex-col lg:rounded-lg lg:h-auto lg:max-w-5xl lg:max-h-[90vh]"
+        className="bg-white w-full h-full max-h-screen overflow-hidden flex flex-col relative lg:rounded-lg lg:h-auto lg:max-w-5xl lg:max-h-[90vh]"
       >
         {/* Header */}
         <div className="px-4 md:px-6 py-4 border-b border-gray-200 flex items-center justify-between">
@@ -626,7 +626,7 @@ export function CreateOrderModal({ customerId: initialCustomerId, customerName: 
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 md:p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6">
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Branch & agent — locked for non-executives */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1145,7 +1145,7 @@ export function CreateOrderModal({ customerId: initialCustomerId, customerName: 
       {/* Product Detail Modal - E-commerce Style */}
       {selectedProduct && selectedVariant && (
         <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-10 p-4">
-          <div className="bg-white rounded-none lg:rounded-lg shadow-2xl w-full h-full lg:h-auto lg:max-w-4xl lg:max-h-[85vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-none lg:rounded-lg shadow-2xl w-full h-full lg:h-auto lg:max-w-4xl lg:max-h-[85vh] overflow-hidden flex flex-col min-h-0" onClick={(e) => e.stopPropagation()}>
             
             {/* Close Button */}
             <button
@@ -1163,7 +1163,7 @@ export function CreateOrderModal({ customerId: initialCustomerId, customerName: 
             </button>
 
             {/* Product Content */}
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 p-4 md:p-8">
                 
                 {/* Left: Product Image */}
@@ -1188,6 +1188,7 @@ export function CreateOrderModal({ customerId: initialCustomerId, customerName: 
                         inputMode="decimal"
                         autoComplete="off"
                         value={variantPriceInput}
+                        onWheel={(e) => e.currentTarget.blur()}
                         onChange={(e) => {
                           const v = e.target.value;
                           if (v === '') {
@@ -1275,6 +1276,7 @@ export function CreateOrderModal({ customerId: initialCustomerId, customerName: 
                           inputMode="numeric"
                           autoComplete="off"
                           value={variantQtyInput}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => {
                             const v = e.target.value;
                             if (v === '') {

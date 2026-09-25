@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 /**
  * Nested/stacked modals each lock document.body.overflow. Restoring the
  * previous inline style on unmount is unsafe: the inner modal saved
@@ -24,4 +26,15 @@ export function unlockBodyScroll(): void {
     document.body.style.overflow = savedOverflow ?? '';
     savedOverflow = null;
   }
+}
+
+/** Reference-counted body scroll lock for modal open state. */
+export function useBodyScrollLock(locked: boolean): void {
+  useEffect(() => {
+    if (!locked) return;
+    lockBodyScroll();
+    return () => {
+      unlockBodyScroll();
+    };
+  }, [locked]);
 }
