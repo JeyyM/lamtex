@@ -1320,7 +1320,7 @@ export function InterBranchRequestDetailPage() {
         .eq('id', requestId)
         .single();
       if (q0 && /linked_trip_id/i.test(q0.message ?? '')) {
-        // Migration database/inter_branch_request_trip.sql not yet applied — load without the column.
+        // trips.inter_branch_request_id missing from API cache — load without the column.
         ({ data, error: q0 } = await supabase
           .from('inter_branch_requests')
           .select(IBR_HEADER_BASE)
@@ -2186,7 +2186,7 @@ export function InterBranchRequestDetailPage() {
     if (!id || !ibr) return;
     if (ibrShipmentTrackingAvailable !== true) {
       alert(
-        'Mark in transit requires shipment columns on inter-branch lines. Run database/inter_branch_item_shipment_quantities.sql in the Supabase SQL editor, then refresh this page.',
+        'Mark in transit requires shipment columns on inter-branch lines. Re-apply database/schema.sql in the Supabase SQL editor, then run NOTIFY pgrst, \'reload schema\'; and refresh this page.',
       );
       return;
     }
@@ -2270,7 +2270,7 @@ export function InterBranchRequestDetailPage() {
     if (!id || !ibr) return;
     if (ibrShipmentTrackingAvailable !== true) {
       alert(
-        'Receiving requires shipment columns on inter-branch lines. Run database/inter_branch_item_shipment_quantities.sql in the Supabase SQL editor, then refresh this page.',
+        'Receiving requires shipment columns on inter-branch lines. Re-apply database/schema.sql in the Supabase SQL editor, then run NOTIFY pgrst, \'reload schema\'; and refresh this page.',
       );
       return;
     }
@@ -2755,10 +2755,10 @@ export function InterBranchRequestDetailPage() {
           <p className="mt-1 text-amber-900/90">
             This project adds columns <code className="rounded bg-amber-100/80 px-1">quantity_shipped</code> and{' '}
             <code className="rounded bg-amber-100/80 px-1">quantity_delivered</code> on{' '}
-            <code className="rounded bg-amber-100/80 px-1">inter_branch_request_items</code>. Run the script{' '}
-            <code className="rounded bg-amber-100/80 px-1">database/inter_branch_item_shipment_quantities.sql</code> in
-            the Supabase SQL editor, then reload. You can still edit and save this request; in-transit and delivery
-            actions stay disabled until then.
+            <code className="rounded bg-amber-100/80 px-1">inter_branch_request_items</code>. Re-apply{' '}
+            <code className="rounded bg-amber-100/80 px-1">database/schema.sql</code> in the Supabase SQL editor, run{' '}
+            <code className="rounded bg-amber-100/80 px-1">NOTIFY pgrst, 'reload schema';</code>, then reload. You can
+            still edit and save this request; in-transit and delivery actions stay disabled until then.
           </p>
         </div>
       )}
@@ -2871,7 +2871,7 @@ export function InterBranchRequestDetailPage() {
                   if (logisticsBusy) return;
                   if (ibrShipmentTrackingAvailable !== true) {
                     alert(
-                      'Mark in transit requires shipment columns on inter-branch lines. Run database/inter_branch_item_shipment_quantities.sql in the Supabase SQL editor, then refresh this page.',
+                      'Mark in transit requires shipment columns on inter-branch lines. Re-apply database/schema.sql in the Supabase SQL editor, then run NOTIFY pgrst, \'reload schema\'; and refresh this page.',
                     );
                     return;
                   }
@@ -2907,7 +2907,7 @@ export function InterBranchRequestDetailPage() {
                   if (logisticsLoading) return;
                   if (ibrShipmentTrackingAvailable !== true) {
                     alert(
-                      'Receiving needs shipment columns on each line. Run database/inter_branch_item_shipment_quantities.sql in the Supabase SQL editor, then refresh this page.',
+                      'Receiving needs shipment columns on each line. Re-apply database/schema.sql in the Supabase SQL editor, then run NOTIFY pgrst, \'reload schema\'; and refresh this page.',
                     );
                     return;
                   }

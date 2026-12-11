@@ -607,10 +607,10 @@ export type ChatCreateResult =
 
 function formatChatDbError(code: string | undefined, message: string): string {
   if (code === 'PGRST205') {
-    return 'Chat tables are not visible to the API yet. Run database/chat_system.sql in Supabase, then run NOTIFY pgrst, \'reload schema\'; or wait a minute and refresh.';
+    return 'Chat tables are not visible to the API yet. Re-apply database/schema.sql in Supabase, then run NOTIFY pgrst, \'reload schema\'; or wait a minute and refresh.';
   }
   if (code === 'PGRST116' && message.toLowerCase().includes('0 rows')) {
-    return 'Could not read the new conversation after creating it. Run database/chat_system_rls_fix.sql in Supabase (RLS policy fix), then try again.';
+    return 'Could not read the new conversation after creating it. Re-apply database/schema.sql in Supabase (chat RLS), then run NOTIFY pgrst, \'reload schema\'; and try again.';
   }
   return message;
 }

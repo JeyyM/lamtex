@@ -123,7 +123,7 @@ export function CustomerLocationMapPreview({
         className={`flex min-h-[256px] items-center justify-center rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 text-center text-sm text-gray-600 ${className}`}
       >
         Add <code className="mx-1 rounded bg-gray-200 px-1">VITE_GOOGLE_MAPS_API_KEY</code> in{' '}
-        <code className="mx-1 rounded bg-gray-200 px-1">.env.local</code> and enable the{' '}
+        <code className="mx-1 rounded bg-gray-200 px-1">.env</code> and enable the{' '}
         <span className="font-medium">Maps JavaScript API</span> for that key.
       </div>
     );

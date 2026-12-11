@@ -375,8 +375,9 @@ export function InterBranchRequestsPage() {
           <p className="text-gray-800 font-semibold mb-1">Failed to load inter-branch requests</p>
           <p className="text-sm text-gray-500 mb-2">{error}</p>
           <p className="text-xs text-gray-500 mb-4">
-            Run <code className="bg-gray-100 px-1 rounded">database/inter_branch_requests_system.sql</code> in
-            Supabase if this is the first setup.
+            Re-apply <code className="bg-gray-100 px-1 rounded">database/schema.sql</code> in Supabase if the
+            inter-branch tables are missing, then run{' '}
+            <code className="bg-gray-100 px-1 rounded">NOTIFY pgrst, 'reload schema';</code>.
           </p>
           <Button variant="outline" onClick={() => void fetchRows()} className="gap-2">
             <RefreshCw className="w-4 h-4" /> Retry

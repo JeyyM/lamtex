@@ -439,7 +439,7 @@ export function ProductionRequestsPage() {
           <AlertTriangle className="w-12 h-12 text-orange-500 mx-auto mb-3" />
           <p className="text-gray-800 font-semibold mb-1">Failed to load production requests</p>
           <p className="text-sm text-gray-500 mb-2">{error}</p>
-          <p className="text-xs text-gray-500 mb-4">If this is the first time, run <code className="bg-gray-100 px-1 rounded">database/production_requests_migration.sql</code> in Supabase.</p>
+          <p className="text-xs text-gray-500 mb-4">If the tables are missing, re-apply <code className="bg-gray-100 px-1 rounded">database/schema.sql</code> in Supabase, then run <code className="bg-gray-100 px-1 rounded">NOTIFY pgrst, 'reload schema';</code>.</p>
           <Button variant="outline" onClick={() => void fetchRows()} className="gap-2">
             <RefreshCw className="w-4 h-4" /> Retry
           </Button>

@@ -29,7 +29,7 @@ const ACTIVE_TRIP_DB_STATUSES = ['Pending', 'Planned', 'Loading', 'In Transit', 
 const ACTIVE_TRIP_STATUSES = ['Scheduled', 'Loading', 'Packed', 'Ready', 'In Transit', 'Delayed'] as const;
 
 /**
- * `trips.logistics_notes` requires `database/trips_logistics_notes.sql` on the project.
+ * `trips.logistics_notes` is defined in `database/schema.sql`.
  * If the column is missing, PostgREST returns 400; we retry without it so dispatch still loads.
  */
 let tripsLogisticsNotesColumnAvailable = true;
@@ -832,7 +832,7 @@ export async function fetchTripById(tripId: string): Promise<{ trip: Trip | null
   if (error && tripsLogisticsNotesColumnAvailable && isMissingLogisticsNotesColumnError(error)) {
     tripsLogisticsNotesColumnAvailable = false;
     console.warn(
-      '[logistics] trips.logistics_notes missing — run database/trips_logistics_notes.sql. Retrying trip fetch without it.',
+      '[logistics] trips.logistics_notes missing — re-apply database/schema.sql. Retrying trip fetch without it.',
     );
     const retry = await supabase.from('trips').select(tripDetailSelect()).eq('id', id).maybeSingle();
     row = retry.data;
@@ -868,7 +868,7 @@ export async function fetchTripForVehicleByTripNumber(
   if (error && tripsLogisticsNotesColumnAvailable && isMissingLogisticsNotesColumnError(error)) {
     tripsLogisticsNotesColumnAvailable = false;
     console.warn(
-      '[logistics] trips.logistics_notes missing — run database/trips_logistics_notes.sql. Retrying trip fetch without it.',
+      '[logistics] trips.logistics_notes missing — re-apply database/schema.sql. Retrying trip fetch without it.',
     );
     const retry = await supabase
       .from('trips')
@@ -1599,7 +1599,7 @@ export async function updateTrip(params: {
     if (updErr && isMissingLogisticsNotesColumnError(updErr)) {
       tripsLogisticsNotesColumnAvailable = false;
       console.warn(
-        '[logistics] trips.logistics_notes missing — run database/trips_logistics_notes.sql. Saved trip without logistics_notes.',
+        '[logistics] trips.logistics_notes missing — re-apply database/schema.sql. Saved trip without logistics_notes.',
       );
       const r2 = await supabase.from('trips').update(payloadCommon).eq('id', params.tripId);
       updErr = r2.error;
@@ -2054,7 +2054,7 @@ export async function createOrUpdateIbrTrip(params: IbrTripScheduleParams): Prom
   if (insErr && tripsIbrColumnAvailable && isMissingIbrColumnError(insErr)) {
     tripsIbrColumnAvailable = false;
     console.warn(
-      '[logistics] trips.inter_branch_request_id missing — run database/inter_branch_request_trip.sql. Creating IBR trip without the link.',
+      '[logistics] trips.inter_branch_request_id missing — re-apply database/schema.sql. Creating IBR trip without the link.',
     );
     ({ data: inserted, error: insErr } = await supabase
       .from('trips')

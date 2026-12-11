@@ -5,7 +5,7 @@
 export const LAMTEX_BRANCH_NCR = 'Manila';
 export const LAMTEX_BRANCH_VISAYAS = 'Cebu';
 export const LAMTEX_BRANCH_CALABARZON = 'Batangas';
-/** Must match `branches.name` for the Quezon site row (see `database/seed_quezon_branch_employees.sql`). */
+/** Must match `branches.name` for the Quezon site row (see `database/seeds/seed_quezon_branch_employees.sql`). */
 export const LAMTEX_BRANCH_QUEZON = 'Quezon';
 
 export const LAMTEX_DEMO_BRANCHES = [

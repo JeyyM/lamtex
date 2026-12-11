@@ -886,10 +886,10 @@ async function fetchRevenueRows(start: string, end: string): Promise<AgentRevenu
 type BranchTargetCell = { monthly: number; quarterly: number; stretch: string | null };
 
 /**
- * Demo quota steps — keep in sync with `database/seed_branch_sales_targets_history.sql`.
+ * Demo quota steps — keep in sync with `database/seeds/seed_branch_sales_targets_history.sql`.
  * Used only when Supabase returns no `branch_sales_targets` rows (empty DB, RLS, or network).
  */
-/** Seed values ÷ 16 — keep in sync with `database/apply_scaled_branch_quotas.sql`. */
+/** Seed values ÷ 16 — keep in sync with `database/seeds/apply_scaled_branch_quotas.sql`. */
 const DEMO_BRANCH_SALES_TARGETS_BY_CODE: Record<
   string,
   Array<{ period: string; monthly: number; quarterly: number; stretch: string | null }>
@@ -920,7 +920,7 @@ const DEMO_BRANCH_SALES_TARGETS_BY_CODE: Record<
 
 /**
  * Demo carried monthly quota by branch code when `branch_sales_targets` is empty — mirrors
- * `database/seed_branch_sales_targets_history.sql`.
+ * `database/seeds/seed_branch_sales_targets_history.sql`.
  */
 export function demoBranchMonthlyCarried(branchCode: string | null | undefined, periodEnd: string): number {
   if (!branchCode?.trim()) return 0;

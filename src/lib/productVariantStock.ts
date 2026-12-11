@@ -35,7 +35,7 @@ export async function notifyProductStockThresholdCrossed(
   const { data, error } = await client.rpc('notify_product_stock_threshold_rpc', rpcArgs);
   if (error) {
     console.error(
-      '[stock-notify] notify_product_stock_threshold_rpc failed — run database/notifications_product_stock_alerts.sql in Supabase',
+      '[stock-notify] notify_product_stock_threshold_rpc failed — re-apply database/schema.sql in Supabase',
       error,
     );
     return;

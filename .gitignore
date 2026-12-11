@@ -6,7 +6,6 @@ coverage/
 .DS_Store
 *.log
 .env*
-!.env.example
 
 # Separate repo / deployment (Lamtex Catalogue)
 Lamtex Catalogue/

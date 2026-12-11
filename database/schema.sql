@@ -471,7 +471,6 @@ CREATE TABLE IF NOT EXISTS customer_assignments (
 );
 
 -- 3s: Agent quota history (audit log for every change to agent_targets)
--- Source migration: database/agent_analytics_quotas.sql
 CREATE TABLE IF NOT EXISTS agent_quota_history (
   id                 UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   employee_id        UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
@@ -489,7 +488,6 @@ CREATE TABLE IF NOT EXISTS agent_quota_history (
 );
 
 -- 3s-branch: Branch-wide sales quota (one target per branch per period; synced to all agents)
--- Source migration: database/branch_sales_targets.sql
 CREATE TABLE IF NOT EXISTS branch_sales_targets (
   id                       UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   branch_id                UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
@@ -611,7 +609,7 @@ CREATE TABLE IF NOT EXISTS product_categories (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 5a-i: Category code (CAT-{BRANCH}-{NNNNNN}) — Source: database/category_code.sql
+-- 5a-i: Category code (CAT-{BRANCH}-{NNNNNN})
 ALTER TABLE product_categories ADD COLUMN IF NOT EXISTS category_code VARCHAR(50);
 
 CREATE OR REPLACE FUNCTION public.product_category_branch_code(
@@ -677,7 +675,7 @@ $$;
 REVOKE ALL ON FUNCTION public.next_category_code(TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.next_category_code(TEXT, TEXT) TO authenticated;
 
--- Uncategorized category slug (same on every branch) — Source: database/uncategorized_categories_by_branch.sql
+-- Uncategorized category slug (same on every branch)
 CREATE OR REPLACE FUNCTION public.branch_uncategorized_slug(p_code TEXT)
 RETURNS TEXT
 LANGUAGE sql
@@ -731,10 +729,10 @@ CREATE TABLE IF NOT EXISTS products (
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 5b-i: Product catalog visibility — Source: database/product_catalog_visibility.sql
+-- 5b-i: Product catalog visibility
 ALTER TABLE products ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT FALSE;
 
--- 5b-ii: Product family code — Source: database/products_family_code.sql
+-- 5b-ii: Product family code
 ALTER TABLE products ADD COLUMN IF NOT EXISTS family_code VARCHAR(50);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_products_family_code_branch_unique
@@ -793,7 +791,7 @@ CREATE TABLE IF NOT EXISTS product_variants (
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 5c-i: Variant catalog visibility — Source: database/variant_catalog_visibility.sql
+-- 5c-i: Variant catalog visibility
 ALTER TABLE product_variants ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 5d: Bulk / batch pricing discounts
@@ -1264,7 +1262,7 @@ CREATE TABLE IF NOT EXISTS customers (
   updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 7a: Customer code (CUS-{BRANCH}-{NNNNNN}) — Source: database/customer_code.sql
+-- 7a: Customer code (CUS-{BRANCH}-{NNNNNN})
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS customer_code VARCHAR(50);
 
 CREATE OR REPLACE FUNCTION public.next_customer_code(p_branch_id UUID)
@@ -1542,7 +1540,6 @@ CREATE TABLE IF NOT EXISTS order_proof_documents (
 );
 
 -- 8e: Customer-facing order summary portals (read-only by token, no auth)
--- Source migration: database/order_customer_portal.sql
 CREATE TABLE IF NOT EXISTS order_customer_portals (
   id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   order_id        UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -2314,7 +2311,7 @@ CREATE TABLE IF NOT EXISTS vehicles (
   maintenance_due   DATE,
   alerts            TEXT[],
 
-  -- Truck profile (see `database/fleet_trucks_extension.sql` for idempotent ALTERs on existing DBs)
+  -- Truck profile columns
   make              VARCHAR(100),
   model             VARCHAR(100),
   year_model        INT,
@@ -2379,7 +2376,7 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
--- Inter-branch request ↔ trip linkage (see database/inter_branch_request_trip.sql).
+-- Inter-branch request ↔ trip linkage.
 -- Lets an IBR departure reserve a fleet vehicle on the logistics/truck schedule.
 ALTER TABLE trips
   ADD COLUMN IF NOT EXISTS inter_branch_request_id UUID
@@ -3142,7 +3139,7 @@ ALTER TABLE product_categories DROP CONSTRAINT IF EXISTS product_categories_slug
 ALTER TABLE product_categories DROP CONSTRAINT IF EXISTS product_categories_branch_slug_unique;
 DROP INDEX IF EXISTS product_categories_slug_key;
 DROP INDEX IF EXISTS idx_product_categories_branch_slug;
--- Constraint added by database/uncategorized_categories_by_branch.sql (run that migration on live DB).
+-- Uncategorized category constraint (live DB already has this).
 -- Bootstrap idempotent add (no-op if already applied):
 DO $$ BEGIN
   ALTER TABLE product_categories
@@ -3193,7 +3190,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_order_date ON orders(order_date);
 CREATE INDEX IF NOT EXISTS idx_orders_required_date ON orders(required_date);
 CREATE INDEX IF NOT EXISTS idx_orders_number ON orders(order_number);
 
--- 8a-i: Soft delete — Source: database/order_soft_delete.sql
+-- 8a-i: Soft delete
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_orders_deleted_at ON orders(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_order_line_items_order ON order_line_items(order_id);
@@ -3360,7 +3357,7 @@ END $$;
 
 -- ============================================================================
 -- CHAT SYSTEM — Messenger-style internal team chat (participant-scoped)
--- Full migration: database/chat_system.sql. Attachments live in the public
+-- Chat system. Attachments live in the public
 -- `images` bucket under `chat-attachments/`. RLS is strict (NOT the blanket
 -- authenticated policy) — chat_* tables are excluded from the Section 26 loop.
 -- ============================================================================
@@ -3717,7 +3714,6 @@ CREATE INDEX IF NOT EXISTS idx_order_customer_portals_order ON order_customer_po
 -- ============================================================================
 
 -- ── 24a: Agent revenue rollup view ─────────────────────────────────────────
--- Source: database/agent_analytics_quotas.sql
 -- Aggregates revenue, orders, customers per agent per (year, month).
 -- Excludes Cancelled / Rejected / Draft orders. Resolves the agent via
 -- COALESCE(orders.agent_id, customers.assigned_agent_id) so orders missing an
@@ -3762,7 +3758,6 @@ GROUP BY
 GRANT SELECT ON public.agent_revenue_by_period TO authenticated;
 
 -- ── 24b: Upsert single agent target (with audit trail) ────────────────────
--- Source: database/agent_analytics_quotas.sql
 CREATE OR REPLACE FUNCTION public.upsert_agent_target(
   p_employee_id    UUID,
   p_period         TEXT,
@@ -3837,7 +3832,6 @@ REVOKE ALL ON FUNCTION public.upsert_agent_target(UUID, TEXT, NUMERIC, NUMERIC, 
 GRANT EXECUTE ON FUNCTION public.upsert_agent_target(UUID, TEXT, NUMERIC, NUMERIC, TEXT, TEXT, TEXT, TEXT) TO authenticated;
 
 -- ── 24c: Bulk upsert agent targets ─────────────────────────────────────────
--- Source: database/agent_analytics_quotas.sql
 CREATE OR REPLACE FUNCTION public.bulk_upsert_agent_targets(
   p_period       TEXT,
   p_rows         JSONB,
@@ -3881,7 +3875,6 @@ REVOKE ALL ON FUNCTION public.bulk_upsert_agent_targets(TEXT, JSONB, TEXT, TEXT,
 GRANT EXECUTE ON FUNCTION public.bulk_upsert_agent_targets(TEXT, JSONB, TEXT, TEXT, TEXT) TO authenticated;
 
 -- ── 24c-branch: Upsert branch quota + mirror to all Sales Agents in branch ──
--- Source: database/branch_sales_targets.sql
 CREATE OR REPLACE FUNCTION public.upsert_branch_sales_target(
   p_branch_id    UUID,
   p_period       TEXT,
@@ -3984,7 +3977,6 @@ REVOKE ALL ON FUNCTION public.upsert_branch_sales_target(UUID, TEXT, NUMERIC, NU
 GRANT EXECUTE ON FUNCTION public.upsert_branch_sales_target(UUID, TEXT, NUMERIC, NUMERIC, TEXT, TEXT, TEXT, TEXT) TO authenticated;
 
 -- ── 24e: Send agent coaching nudge (creates an alert) ─────────────────────
--- Source: database/agent_analytics_quotas.sql
 CREATE OR REPLACE FUNCTION public.send_agent_coaching_nudge(
   p_employee_id UUID,
   p_severity    TEXT,
@@ -4024,7 +4016,6 @@ REVOKE ALL ON FUNCTION public.send_agent_coaching_nudge(UUID, TEXT, TEXT, TEXT) 
 GRANT EXECUTE ON FUNCTION public.send_agent_coaching_nudge(UUID, TEXT, TEXT, TEXT) TO authenticated;
 
 -- ── 24e: Expand per-line discounts breakdown ──────────────────────────────
--- Source: database/order_customer_portal_contacts.sql
 CREATE OR REPLACE FUNCTION public.expand_order_line_discounts(
   p_qty INT,
   p_unit_price NUMERIC,
@@ -4099,7 +4090,6 @@ END;
 $$;
 
 -- ── 24f-pre: Public order portal anti-brute-force rate limiting ───────────
--- Source: database/public_order_rate_limit.sql
 -- The public RPCs below are granted to `anon`, so they are reachable directly
 -- via the REST API with the public anon key. These helpers throttle token
 -- probing by client IP from inside the SECURITY DEFINER functions (the only
@@ -4207,7 +4197,6 @@ REVOKE ALL ON FUNCTION public.public_order_access_guard() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.public_order_access_record(BOOLEAN) FROM PUBLIC;
 
 -- ── 24f: Get public order summary by portal token ─────────────────────────
--- Source: database/order_customer_portal_contacts.sql (latest version)
 CREATE OR REPLACE FUNCTION public.get_public_order_summary(p_token TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -4614,7 +4603,6 @@ REVOKE ALL ON FUNCTION public.get_public_order_summary(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_public_order_summary(TEXT) TO anon, authenticated;
 
 -- ── 24g: Get public per-line discount lines by token ───────────────────────
--- Source: database/public_order_discount_lines.sql
 -- Rate limiting is handled by get_public_order_summary only (this RPC is supplementary).
 CREATE OR REPLACE FUNCTION public.get_public_order_discount_lines(p_token TEXT)
 RETURNS JSONB
@@ -4672,7 +4660,6 @@ REVOKE ALL ON FUNCTION public.get_public_order_discount_lines(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_public_order_discount_lines(TEXT) TO anon, authenticated;
 
 -- ── 24h: Executive RPC: create employee auth account ──────────────────────
--- Source: database/rpc_create_employee_auth_account.sql
 -- Requires the pgcrypto extension under the "extensions" schema (Supabase default).
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
@@ -12189,7 +12176,7 @@ END $$;
 -- Enable RLS on ALL tables and grant full CRUD to any logged-in user.
 -- Supabase requires RLS to be enabled; without policies, no data is accessible.
 -- Policy check: auth.uid() IS NOT NULL — true for any authenticated session.
--- Refine per-role policies as needed in modifications.sql.
+-- Refine per-role policies as needed.
 -- ============================================================================
 
 DO $$
@@ -12248,7 +12235,7 @@ END $$;
 
 -- ============================================================================
 -- RLS HARDENING — self-escalation / self-dealing guard
--- Mirrors database/rls_self_escalation_guard.sql. Must run AFTER the blanket
+-- Must run AFTER the blanket
 -- loop above so it replaces the permissive write policies on privilege/finance
 -- tables. Employees cannot modify their OWN permission/assignment/financial
 -- rows (only an Executive, or any user acting on someone else's row, may write).
@@ -12340,7 +12327,7 @@ BEGIN
 END $$;
 
 -- Inventory stock writes (branch upserts + aggregate roll-up).
--- Mirrors database/rls_inventory_stock_adjustment_writes.sql for bootstrap installs.
+-- Stock adjustment write policies for bootstrap installs.
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -12492,7 +12479,7 @@ INSERT INTO product_categories (name, slug, description, sort_order, is_active, 
   ('B_Flexible Hoses',    'b-flexible-hoses',    'Industrial flexible hose assemblies',                5, true, 'Batangas - LAMTEX plant & Calabarzon staging')
 ON CONFLICT (slug) DO NOTHING;
 
--- Per-branch uncategorized product categories — Source: database/uncategorized_categories_by_branch.sql
+-- Per-branch uncategorized product categories
 INSERT INTO product_categories (name, slug, description, sort_order, is_active, branch)
 SELECT
   'Uncategorized',
@@ -12522,7 +12509,7 @@ INSERT INTO material_categories (name, slug, sort_order) VALUES
   ('Other', 'other', 10)
 ON CONFLICT (name) DO NOTHING;
 
--- Per-branch uncategorized material categories — Source: database/uncategorized_categories_by_branch.sql
+-- Per-branch uncategorized material categories
 INSERT INTO material_categories (name, slug, description, sort_order, is_active, branch_id)
 SELECT
   'Uncategorized',
@@ -12598,7 +12585,7 @@ INSERT INTO payment_method_fees (method, gateway_fee_percent, gateway_fee_fixed,
 ON CONFLICT (method) DO NOTHING;
 
 
--- Public catalogue read (anon) — Source: database/public_catalog_read.sql
+-- Public catalogue read (anon)
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -12667,7 +12654,7 @@ BEGIN
   END IF;
 END $$;
 
--- Public catalogue company read (anon) — Source: database/public_catalog_company_read.sql
+-- Public catalogue company read (anon)
 CREATE OR REPLACE VIEW public.public_catalog_branches AS
 SELECT b.id, b.code, b.name
 FROM public.branches b
@@ -12746,7 +12733,7 @@ GRANT SELECT ON public.public_catalog_company_contacts TO anon, authenticated;
 
 
 -- ============================================================================
--- SECTION 25: DELETE / IMMUTABILITY POLICY (see database/delete_policy_immutability.sql)
+-- SECTION 25: DELETE / IMMUTABILITY POLICY
 -- ============================================================================
 
 ALTER TABLE purchase_order_proof_documents
@@ -12860,7 +12847,7 @@ CREATE TRIGGER trg_deny_employee_delete_commissions
 
 -- ----------------------------------------------------------------------------
 -- Sanctioned order hard-delete (permission-gated escape hatch for the
--- deny_authenticated_delete trigger). Mirrors database/order_delete.sql.
+-- deny_authenticated_delete trigger). Soft-delete implementation.
 -- Executives always allowed; others need the `deletion` order permission.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.delete_order(p_order_id UUID)
@@ -12924,7 +12911,6 @@ REVOKE ALL ON FUNCTION public.delete_order(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_order(UUID) TO authenticated;
 
 -- ── 24n-i: Hide soft-deleted orders from all authenticated reads ───────────
--- Source: database/order_soft_delete.sql
 -- Replaces the permissive blanket SELECT policy created by the global RLS loop
 -- so that deleted orders drop out of every client query (lists, dashboards,
 -- reports) at once. Must run AFTER that loop.
@@ -12933,7 +12919,6 @@ CREATE POLICY auth_select_orders ON public.orders
   FOR SELECT USING (auth.uid() IS NOT NULL AND deleted_at IS NULL);
 
 -- ── 24n-ii: Soft delete for production requests / purchase orders / IBRs ────
--- Source: database/pr_po_ibr_soft_delete.sql
 -- Same soft-delete model as orders, but deletion is restricted to the creator
 -- or an executive (enforced by the RPCs below). Must run AFTER the blanket loop.
 ALTER TABLE public.production_requests   ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
@@ -13095,7 +13080,6 @@ GRANT EXECUTE ON FUNCTION public.delete_purchase_order(UUID)       TO authentica
 GRANT EXECUTE ON FUNCTION public.delete_inter_branch_request(UUID) TO authenticated;
 
 -- ── 24n-iii: Soft delete for customers ─────────────────────────────────────
--- Source: database/customer_soft_delete.sql
 -- Deletable only by the customer's assigned agent or an executive. Must run
 -- AFTER the blanket RLS loop.
 ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
@@ -13151,7 +13135,6 @@ REVOKE ALL ON FUNCTION public.delete_customer(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_customer(UUID) TO authenticated;
 
 -- ── 24n-iv: Soft delete for suppliers ──────────────────────────────────────
--- Source: database/supplier_soft_delete.sql
 -- Deletable by anyone with supplier page access or an executive. `suppliers`
 -- has no updated_at column, so only deleted_at is set. Must run AFTER the
 -- blanket RLS loop.
@@ -13206,7 +13189,6 @@ REVOKE ALL ON FUNCTION public.delete_supplier(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_supplier(UUID) TO authenticated;
 
 -- ── 24n-v: Employee access control (revoke access + delete) ─────────────────
--- Source: database/employee_access_control.sql
 -- Executive-only, never-yourself actions:
 --   * access_revoked (reversible) blocks sign-in without touching the record.
 --   * deleted_at (soft delete) hides the employee from every list via RLS and
@@ -13310,8 +13292,7 @@ REVOKE ALL ON FUNCTION public.delete_employee(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_employee(UUID) TO authenticated;
 
 -- ── 24n-vi: Delete / archive notifications ──────────────────────────────────
--- Source: database/notifications_deletions.sql
--- (Functions folded from migration; run database/notifications_deletions.sql on live DB.)
+-- Delete / archive notification RPCs.
 
 -- ── Shared helpers ───────────────────────────────────────────────────────────
 

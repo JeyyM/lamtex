@@ -1107,7 +1107,7 @@ export async function notifyExecutivesProductionRequestSubmittedForApproval(
   const count = parseNotificationRpcCount(data);
   if (count === 0) {
     console.warn(
-      `${PR_NOTIFY_LOG} inserted 0 notifications — at least one active Executive (or the submitter) needs auth_user_id set. Run database/notifications_production_request_workflow.sql.`,
+      `${PR_NOTIFY_LOG} inserted 0 notifications — at least one active Executive (or the submitter) needs auth_user_id set.`,
     );
   } else {
     console.log(`${PR_NOTIFY_LOG} inserted ${count} notification(s)`);
@@ -1210,7 +1210,7 @@ export async function notifyProductionRequestSubmitterAccepted(
   const count = parseNotificationRpcCount(data);
   if (count === 0) {
     console.warn(
-      `${PR_NOTIFY_LOG} accept notification not delivered — submitter auth account unresolved. Run database/notifications_production_request_workflow.sql.`,
+      `${PR_NOTIFY_LOG} accept notification not delivered — submitter auth account unresolved.`,
     );
   } else {
     console.log(`${PR_NOTIFY_LOG} accept notification delivered to submitter`);
@@ -1266,7 +1266,7 @@ export async function notifyProductionRequestSubmitterRejected(
   const count = parseNotificationRpcCount(data);
   if (count === 0) {
     console.warn(
-      `${PR_NOTIFY_LOG} reject notification not delivered — submitter auth account unresolved. Run database/notifications_production_request_workflow.sql.`,
+      `${PR_NOTIFY_LOG} reject notification not delivered — submitter auth account unresolved.`,
     );
   } else {
     console.log(`${PR_NOTIFY_LOG} reject notification delivered to submitter`);
@@ -1345,7 +1345,7 @@ export async function notifyWarehouseAndExecutivesProductionRequestStarted(
   const count = parseNotificationRpcCount(data);
   if (count === 0) {
     console.warn(
-      `${PR_NOTIFY_LOG} start notification inserted 0 — no active Warehouse/Executive has auth_user_id set. Run database/notifications_production_request_workflow.sql.`,
+      `${PR_NOTIFY_LOG} start notification inserted 0 — no active Warehouse/Executive has auth_user_id set.`,
     );
   } else {
     console.log(`${PR_NOTIFY_LOG} start notification delivered to ${count} recipient(s)`);
@@ -1394,7 +1394,7 @@ export async function notifyWarehouseProductionRequestInventoryAdded(
   const count = parseNotificationRpcCount(data);
   if (count === 0) {
     console.warn(
-      `${PR_NOTIFY_LOG} inventory-added notification inserted 0 — no active Warehouse has auth_user_id set. Run database/notifications_production_request_workflow.sql.`,
+      `${PR_NOTIFY_LOG} inventory-added notification inserted 0 — no active Warehouse has auth_user_id set.`,
     );
   } else {
     console.log(`${PR_NOTIFY_LOG} inventory-added notification delivered to ${count} recipient(s)`);
@@ -1443,7 +1443,7 @@ export async function notifyWarehouseAndExecutivesProductionRequestCompleted(
   const count = parseNotificationRpcCount(data);
   if (count === 0) {
     console.warn(
-      `${PR_NOTIFY_LOG} complete notification inserted 0 — no active Warehouse/Executive has auth_user_id set. Run database/notifications_production_request_workflow.sql.`,
+      `${PR_NOTIFY_LOG} complete notification inserted 0 — no active Warehouse/Executive has auth_user_id set.`,
     );
   } else {
     console.log(`${PR_NOTIFY_LOG} complete notification delivered to ${count} recipient(s)`);
@@ -1685,7 +1685,7 @@ export async function notifyExecutivesPurchaseOrderProofUploaded(
   const count = parseNotificationRpcCount(data);
   if (count <= 0) {
     console.warn(
-      `${PO_NOTIFY_LOG} notify_executives_po_proof_uploaded returned 0 — run database/notifications_purchase_order_proof_uploaded.sql and ensure active Executive/Warehouse employees have auth_user_id set.`,
+      `${PO_NOTIFY_LOG} notify_executives_po_proof_uploaded returned 0 — ensure active Executive/Warehouse employees have auth_user_id set.`,
     );
   }
   window.dispatchEvent(new Event('lamtex:notifications-refresh'));

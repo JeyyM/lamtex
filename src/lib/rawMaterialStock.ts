@@ -39,7 +39,7 @@ export async function notifyMaterialStockThresholdCrossed(
   const { data, error } = await client.rpc('notify_material_stock_threshold_rpc', rpcArgs);
   if (error) {
     console.error(
-      '[material-stock-notify] notify_material_stock_threshold_rpc failed — run database/notifications_material_stock_alerts.sql in Supabase',
+      '[material-stock-notify] notify_material_stock_threshold_rpc failed — re-apply database/schema.sql in Supabase',
       error,
     );
     return;
@@ -132,7 +132,7 @@ export async function setMaterialBranchQuantity(
     if (msg.includes('row-level security') || (upsertErr as { code?: string }).code === '42501') {
       throw new Error(
         'Cannot write branch stock — missing INSERT permission on material_stock. ' +
-          'Run database/rls_inventory_stock_adjustment_writes.sql in the Supabase SQL editor.',
+          'Re-apply database/schema.sql in the Supabase SQL editor (stock write RLS).',
       );
     }
     throw upsertErr;

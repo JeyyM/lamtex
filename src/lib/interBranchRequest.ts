@@ -323,7 +323,7 @@ export interface InterBranchItemRow {
   quantity_delivered: number;
 }
 
-/** PostgREST/Postgres error when `inter_branch_item_shipment_quantities.sql` has not been applied. */
+/** PostgREST/Postgres error when IBR shipment quantity columns are not in the API schema. */
 export function isMissingIbrShipmentColumnsError(error: {
   message?: string;
   code?: string;

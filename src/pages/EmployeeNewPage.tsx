@@ -37,7 +37,7 @@ function humanizeAuthAccountError(code: string | undefined): string {
     default:
       if (code && /function .* does not exist|schema cache/i.test(code)) {
         const hint =
-          '\n\nCommon causes: the SQL was run on a different Supabase project than VITE_SUPABASE_URL in .env.local; the script errored before CREATE finished; or the API schema cache is stale (try NOTIFY pgrst, \'reload schema\'; in the SQL editor).';
+          '\n\nCommon causes: the SQL was run on a different Supabase project than VITE_SUPABASE_URL in .env; the script errored before CREATE finished; or the API schema cache is stale (try NOTIFY pgrst, \'reload schema\'; in the SQL editor).';
         return `The app could not call create_employee_auth_account.${hint}\n\nServer message:\n${code}`;
       }
       return code ?? 'Unknown error';
