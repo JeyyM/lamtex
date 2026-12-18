@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { queryErrorMessage, useLiveQuery } from '@/src/lib/useLiveQuery';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '@/src/store/AppContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
@@ -46,6 +47,7 @@ import {
   type AgentDashboardCustomerRow,
   type AgentDashboardPendingCommissionRow,
 } from '@/src/lib/agentDashboard';
+import { useDatePeriod } from '@/src/components/filters/DatePeriodControl';
 
 function formatDateShort(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -77,37 +79,34 @@ export function AgentDashboard(): React.ReactElement {
   const { branch, employeeId, employeeName, role, session, addAuditLog } = useAppContext();
   const orderPerms = useOrderPermissions();
   const financePerms = useFinancePermissions();
-  const [bundle, setBundle] = useState<AgentDashboardBundle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { period, control: periodControl, modal: periodModal } = useDatePeriod('month');
+  const dashboard = useLiveQuery({
+    queryKey: [
+      'agent-dashboard',
+      session?.user?.id ?? '',
+      employeeId,
+      branch,
+      period.start,
+      period.end,
+    ],
+    queryFn: () =>
+      fetchAgentDashboard({
+        agentId: employeeId,
+        agentName: employeeName,
+        branchName: branch,
+        period,
+      }),
+  });
+  const bundle = dashboard.data ?? null;
+  const loading = dashboard.loading;
+  const refreshing = dashboard.refreshing;
+  const error = dashboard.isError
+    ? queryErrorMessage(dashboard.error, 'Failed to load agent dashboard')
+    : null;
   const [creating, setCreating] = useState(false);
-
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setRefreshing(silent);
-      setError(null);
-      try {
-        const data = await fetchAgentDashboard({
-          agentId: employeeId,
-          agentName: employeeName,
-          branchName: branch,
-        });
-        setBundle(data);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load agent dashboard');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [branch, employeeId, employeeName],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const reload = () => {
+    void dashboard.refetch();
+  };
 
   const greeting = useMemo(() => {
     const h = new Date().getHours();
@@ -143,45 +142,19 @@ export function AgentDashboard(): React.ReactElement {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <div className="flex flex-col items-center gap-3 text-gray-500">
-          <Loader2 className="w-7 h-7 animate-spin text-red-600" />
-          <p className="text-sm">Loading your sales overview…</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !bundle) {
-    return (
-      <Card>
-        <CardContent className="p-6 space-y-4">
-          <div className="flex items-center gap-2 text-red-700">
-            <AlertTriangle className="w-5 h-5" />
-            <h2 className="text-lg font-semibold">Could not load dashboard</h2>
-          </div>
-          <p className="text-sm text-gray-600">{error ?? 'No data available.'}</p>
-          <Button variant="primary" onClick={() => void load()}>Retry</Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const noProfile = !bundle.agentId;
-  const stats = bundle.stats;
+  const noProfile = Boolean(bundle && !bundle.agentId);
+  const stats = bundle?.stats ?? null;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">
-            {greeting}, {bundle.agentName.split(' ')[0] || 'Agent'}
+            {greeting}, {(bundle?.agentName ?? employeeName).split(' ')[0] || 'Agent'}
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            {branchLabel} · {bundle.periodLabel}
-            {stats && bundle.branchRank != null && bundle.branchAgentCount > 1 && (
+            {branchLabel} · {bundle?.periodLabel ?? period.label}
+            {stats && bundle && bundle.branchRank != null && bundle.branchAgentCount > 1 && (
               <span className="text-gray-400">
                 {' '}
                 · Rank #{bundle.branchRank} of {bundle.branchAgentCount} in branch
@@ -190,9 +163,10 @@ export function AgentDashboard(): React.ReactElement {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {periodControl}
           <Button
             variant="outline"
-            onClick={() => void load(true)}
+            onClick={reload}
             disabled={refreshing}
             className="gap-2"
           >
@@ -216,6 +190,32 @@ export function AgentDashboard(): React.ReactElement {
         </div>
       </div>
 
+      {periodModal}
+
+      {loading && (
+        <div className="flex items-center justify-center py-24">
+          <div className="flex flex-col items-center gap-3 text-gray-500">
+            <Loader2 className="w-7 h-7 animate-spin text-red-600" />
+            <p className="text-sm">Loading your sales overview…</p>
+          </div>
+        </div>
+      )}
+
+      {!loading && (error || !bundle) && (
+        <Card>
+          <CardContent className="p-6 space-y-4">
+            <div className="flex items-center gap-2 text-red-700">
+              <AlertTriangle className="w-5 h-5" />
+              <h2 className="text-lg font-semibold">Could not load dashboard</h2>
+            </div>
+            <p className="text-sm text-gray-600">{error ?? 'No data available.'}</p>
+            <Button variant="primary" onClick={reload}>Retry</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!loading && bundle && (
+      <>
       {noProfile && (
         <Card className="border-amber-200 bg-amber-50/40">
           <CardContent className="p-3 flex items-center gap-3">
@@ -238,7 +238,7 @@ export function AgentDashboard(): React.ReactElement {
           title="Orders"
           icon={<ShoppingCart className="w-5 h-5 text-blue-600" />}
           rows={bundle.myOrders}
-          emptyText="No orders yet."
+          emptyText="No orders in this period."
           viewAllHref="/orders"
         />
         <OrdersCard
@@ -257,13 +257,15 @@ export function AgentDashboard(): React.ReactElement {
         )}
       </div>
 
-      {bundle.trend.some((p) => p.revenue > 0 || p.target > 0) && (
-        <TrendCard trend={bundle.trend} />
+      {bundle.trend.length > 0 && (
+        <TrendCard trend={bundle.trend} periodLabel={bundle.periodLabel} />
       )}
 
       <p className="text-xs text-gray-400 text-right">
         Generated {new Date(bundle.generatedAt).toLocaleString()}
       </p>
+      </>
+      )}
     </div>
   );
 }
@@ -554,13 +556,14 @@ function PendingCommissionsCard(props: { rows: AgentDashboardPendingCommissionRo
   );
 }
 
-function TrendCard(props: { trend: AgentDashboardBundle['trend'] }) {
+function TrendCard(props: { trend: AgentDashboardBundle['trend']; periodLabel: string }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <TrendingUp className="w-5 h-5 text-blue-600" />
-          6-month sales trend
+          Sales trend
+          <span className="text-xs font-normal text-gray-500">· {props.periodLabel}</span>
         </CardTitle>
       </CardHeader>
       <CardContent>

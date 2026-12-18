@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { queryErrorMessage, useLiveQuery } from '@/src/lib/useLiveQuery';
 import { useAppContext } from '@/src/store/AppContext';
 import { Card, CardContent } from '@/src/components/ui/Card';
 import { Button } from '@/src/components/ui/Button';
@@ -17,19 +18,13 @@ import {
   fetchDriverTripDetail,
   reportDriverTripDelay,
   DRIVER_DELAY_TYPES,
-  type DriverDashboardBundle,
-  type DriverTripSummary,
   type DriverDelayType,
+  type DriverTripSummary,
 } from '@/src/lib/driverDashboard';
 import { PortalModalOverlay } from '@/src/components/ui/PortalModalOverlay';
 
 export function DriverDashboard(): React.ReactElement {
   const { branch, employeeId, employeeName, session, sessionLoading, addAuditLog } = useAppContext();
-
-  const [bundle, setBundle] = useState<DriverDashboardBundle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const [selectedTrip, setSelectedTrip] = useState<Trip | null>(null);
   const [tripModalOpen, setTripModalOpen] = useState(false);
@@ -41,34 +36,30 @@ export function DriverDashboard(): React.ReactElement {
   const [delaySaving, setDelaySaving] = useState(false);
   const [selectedExplorerTripId, setSelectedExplorerTripId] = useState<string | null>(null);
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (sessionLoading) return;
-      if (!silent) setLoading(true);
-      setRefreshing(silent);
-      setError(null);
-      try {
-        const data = await fetchDriverDashboard({
-          driverId: employeeId,
-          driverName: employeeName,
-          branchName: branch,
-          sessionEmail: session?.user?.email ?? null,
-        });
-        setBundle(data);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load driver dashboard');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [branch, employeeId, employeeName, session?.user?.email, sessionLoading],
-  );
-
-  useEffect(() => {
-    if (sessionLoading) return;
-    void load();
-  }, [load, sessionLoading]);
+  const dashboard = useLiveQuery({
+    queryKey: [
+      'driver-dashboard',
+      session?.user?.id ?? '',
+      employeeId,
+      branch,
+      session?.user?.email ?? '',
+    ],
+    enabled: !sessionLoading,
+    queryFn: () =>
+      fetchDriverDashboard({
+        driverId: employeeId,
+        driverName: employeeName,
+        branchName: branch,
+        sessionEmail: session?.user?.email ?? null,
+      }),
+  });
+  const bundle = dashboard.data ?? null;
+  const loading = sessionLoading || dashboard.loading;
+  const refreshing = dashboard.refreshing;
+  const error = dashboard.isError
+    ? queryErrorMessage(dashboard.error, 'Failed to load driver dashboard')
+    : null;
+  const reload = () => dashboard.refetch();
 
   const openTrip = useCallback(async (tripId: string) => {
     setTripLoading(true);
@@ -109,11 +100,11 @@ export function DriverDashboard(): React.ReactElement {
       setDelayTrip(null);
       setDelayExplanation('');
       setDelayType('Traffic');
-      await load(true);
+      await reload();
     } finally {
       setDelaySaving(false);
     }
-  }, [delayTrip, bundle, delayType, delayExplanation, employeeName, addAuditLog, load]);
+  }, [delayTrip, bundle, delayType, delayExplanation, employeeName, addAuditLog, reload]);
 
   const mapExplorerTrips = useMemo(() => {
     if (!bundle) return [];
@@ -155,7 +146,7 @@ export function DriverDashboard(): React.ReactElement {
             <h2 className="text-lg font-semibold">Could not load dashboard</h2>
           </div>
           <p className="text-sm text-gray-600">{error ?? 'No data available.'}</p>
-          <Button variant="primary" onClick={() => void load()}>Retry</Button>
+          <Button variant="primary" onClick={() => void reload()}>Retry</Button>
         </CardContent>
       </Card>
     );
@@ -178,7 +169,7 @@ export function DriverDashboard(): React.ReactElement {
         <div className="flex flex-wrap gap-2 self-start">
           <Button
             variant="outline"
-            onClick={() => void load(true)}
+            onClick={() => void reload()}
             disabled={refreshing || tripLoading}
             className="gap-2"
           >
@@ -233,12 +224,12 @@ export function DriverDashboard(): React.ReactElement {
           onClose={() => {
             setTripModalOpen(false);
             setSelectedTrip(null);
-            void load(true);
+            void reload();
           }}
           trip={selectedTrip}
           onEdit={() => {}}
-          onTripStatusChange={() => void load(true)}
-          onOrderStatusChange={() => void load(true)}
+          onTripStatusChange={() => void reload()}
+          onOrderStatusChange={() => void reload()}
         />
       )}
 

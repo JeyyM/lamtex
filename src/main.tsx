@@ -1,6 +1,8 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
+import {PersistQueryClientProvider} from '@tanstack/react-query-persist-client';
 import App from './App.tsx';
+import {queryClient, queryPersister, SAVED_READ_BUSTER, SAVED_READ_MAX_AGE_MS} from './lib/queryClient';
 import './index.css';
 
 // Prevent scroll wheel from changing number input values globally.
@@ -20,6 +22,15 @@ document.addEventListener(
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{
+        persister: queryPersister,
+        maxAge: SAVED_READ_MAX_AGE_MS,
+        buster: SAVED_READ_BUSTER,
+      }}
+    >
+      <App />
+    </PersistQueryClientProvider>
   </StrictMode>,
 );

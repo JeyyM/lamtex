@@ -16,7 +16,9 @@ import {
   formatPercent,
   getPeriodRange,
   type AgentLeaderboardRow,
+  type PeriodRange,
 } from '@/src/lib/agentAnalytics';
+import { periodBucketKey, periodChartBuckets, type DashboardPeriod } from '@/src/lib/datePeriodQuery';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -102,15 +104,6 @@ export interface AgentDashboardBundle {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function isoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
 
 function toNumber(v: unknown): number {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
@@ -231,13 +224,19 @@ function mapOrderRow(raw: Record<string, unknown>): AgentDashboardOrderRow {
   };
 }
 
-async function fetchAgentOrders(agentId: string, branchId: string | null): Promise<AgentDashboardOrderRow[]> {
+async function fetchAgentOrders(
+  agentId: string,
+  branchId: string | null,
+  period: DashboardPeriod,
+): Promise<AgentDashboardOrderRow[]> {
   let q = supabase
     .from('orders')
     .select(
       'id, order_number, customer_name, status, payment_status, total_amount, balance_due, order_date, required_date, branch_id, agent_id',
     )
     .eq('agent_id', agentId)
+    .gte('order_date', period.start)
+    .lte('order_date', period.end)
     .order('order_date', { ascending: false })
     .limit(80);
 
@@ -343,27 +342,24 @@ async function fetchAgentCustomers(agentId: string, branchId: string | null): Pr
 async function fetchAgentTrend(
   agentId: string,
   branchId: string | null,
+  period: DashboardPeriod,
   monthlyTarget: number,
 ): Promise<AgentDashboardTrendPoint[]> {
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth() - 5, 1);
-  const points: AgentDashboardTrendPoint[] = [];
-
-  for (let i = 0; i < 6; i++) {
-    const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
-    points.push({
-      label: `${monthLabels[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`,
-      revenue: 0,
-      target: monthlyTarget,
-    });
-  }
+  const buckets = periodChartBuckets(period.start, period.end);
+  const isMonthly = buckets.some((b) => b.key.length === 7);
+  const points: AgentDashboardTrendPoint[] = buckets.map((b) => ({
+    label: b.label,
+    revenue: 0,
+    target: isMonthly ? monthlyTarget : 0,
+  }));
+  const index = new Map(buckets.map((b, i) => [b.key, i]));
 
   let q = supabase
     .from('orders')
     .select('order_date, total_amount, amount_paid, agent_id, branch_id')
     .eq('agent_id', agentId)
-    .gte('order_date', isoDate(start))
-    .lte('order_date', isoDate(today))
+    .gte('order_date', period.start)
+    .lte('order_date', period.end)
     .not('status', 'in', '("Cancelled","Rejected","Draft")');
 
   if (branchId) q = q.eq('branch_id', branchId);
@@ -377,9 +373,8 @@ async function fetchAgentTrend(
   for (const raw of (data ?? []) as Array<Record<string, unknown>>) {
     const od = toStr(raw.order_date);
     if (!od) continue;
-    const dt = new Date(`${od.slice(0, 10)}T12:00:00`);
-    const idx = (dt.getFullYear() - start.getFullYear()) * 12 + (dt.getMonth() - start.getMonth());
-    if (idx < 0 || idx >= 6) continue;
+    const idx = index.get(periodBucketKey(od, period.start, period.end));
+    if (idx == null) continue;
     const paid = toNumber(raw.amount_paid);
     const gross = toNumber(raw.total_amount);
     points[idx].revenue += paid > 0 ? paid : gross;
@@ -507,11 +502,13 @@ export async function fetchAgentDashboard(opts: {
   agentId: string | null;
   agentName: string;
   branchName: string | null;
+  period: DashboardPeriod;
 }): Promise<AgentDashboardBundle> {
   const branchTrim = opts.branchName?.trim() || '';
   const branchName = branchTrim === '' ? null : branchTrim;
   const branchId = branchName ? await resolveBranchIdByName(branchName) : null;
-  const range = getPeriodRange('month');
+  const range: PeriodRange = getPeriodRange('custom', { start: opts.period.start, end: opts.period.end });
+  range.displayLabel = opts.period.label;
 
   const empty: AgentDashboardBundle = {
     agentId: opts.agentId,
@@ -543,10 +540,10 @@ export async function fetchAgentDashboard(opts: {
   const branchRank = stats ? sorted.findIndex((a) => a.agentId === opts.agentId) + 1 : null;
 
   const [allOrders, overdueSummary, customers, trend, pendingCommissions] = await Promise.all([
-    fetchAgentOrders(opts.agentId, branchId),
+    fetchAgentOrders(opts.agentId, branchId, opts.period),
     fetchAgentOverdueSummary(opts.agentId, branchId),
     fetchAgentCustomers(opts.agentId, branchId),
-    fetchAgentTrend(opts.agentId, branchId, stats?.monthlyTarget ?? 0),
+    fetchAgentTrend(opts.agentId, branchId, opts.period, stats?.monthlyTarget ?? 0),
     fetchAgentPendingCommissions(opts.agentId, branchId),
   ]);
 

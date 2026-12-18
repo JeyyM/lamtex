@@ -36,6 +36,8 @@ interface Props {
   /** When set with `onTabChange`, syncs PR/PO toggle with a parent (e.g. warehouse schedule tab). */
   tab?: WarehouseCalendarTab;
   onTabChange?: (tab: WarehouseCalendarTab) => void;
+  /** YYYY-MM-DD. Moves the visible month when the overview date range changes. */
+  focusDate?: string | null;
 }
 
 export function WarehousePrPoCalendar({
@@ -43,6 +45,7 @@ export function WarehousePrPoCalendar({
   branchLabel,
   tab: tabProp,
   onTabChange,
+  focusDate,
 }: Props): React.ReactElement {
   const prPerms = useProductionRequestPermissions();
   const poPerms = usePurchaseOrderPermissions();
@@ -81,6 +84,15 @@ export function WarehousePrPoCalendar({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!focusDate) return;
+    const d = new Date(`${focusDate}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return;
+    setYear(d.getFullYear());
+    setMonth(d.getMonth());
+    setSelectedKey(focusDate);
+  }, [focusDate]);
 
   const filteredEvents = useMemo(
     () => events.filter((e) => warehouseCalendarEventMatchesTab(e, tab)),

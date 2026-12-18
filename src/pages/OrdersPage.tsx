@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useLiveQuery } from '@/src/lib/useLiveQuery';
 import { useNavigate, Link, Navigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
@@ -476,14 +477,7 @@ export function OrdersPage() {
   const [creating, setCreating] = useState(false);
   const [showProofModal, setShowProofModal] = useState(false);
   const [selectedOrderForProof, setSelectedOrderForProof] = useState<{ id: string; customer: string } | null>(null);
-  const [allOrders, setAllOrders] = useState<OrderRow[]>([]);
-  const [delayedTripOrderIds, setDelayedTripOrderIds] = useState<Set<string>>(() => new Set());
-  /** UUID from `branches` for the navbar branch; export only rows matching this (avoids stale cross-branch data). */
-  const [resolvedBranchIdForList, setResolvedBranchIdForList] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [exportingOrders, setExportingOrders] = useState(false);
-  /** Ignore stale responses when branch/period changes while a fetch is in flight. */
-  const ordersFetchSeqRef = useRef(0);
   const [sortKey, setSortKey] = useState<OrderSortKey>('order_date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [tablePage, setTablePage] = useState(1);
@@ -535,40 +529,26 @@ export function OrdersPage() {
   const dateTo = orderQueryDates.to;
   const dateRangeInvalid = orderQueryDates.invalid;
 
-  const fetchOrders = useCallback(async () => {
-    const seq = ++ordersFetchSeqRef.current;
-    const isStale = () => seq !== ordersFetchSeqRef.current;
+  const ordersQuery = useLiveQuery({
+    queryKey: ['orders', session?.user?.id ?? '', branch, dateFrom, dateTo, dateRangeInvalid],
+    enabled: Boolean(typeof branch === 'string' && branch.trim()),
+    queryFn: async () => {
+      const empty = { orders: [] as OrderRow[], delayedIds: [] as string[], branchId: null as string | null };
+      const branchTrimmed = typeof branch === 'string' ? branch.trim() : '';
+      if (!branchTrimmed) return empty;
 
-    setLoading(true);
-    const branchTrimmed = typeof branch === 'string' ? branch.trim() : '';
-    if (!branchTrimmed) {
-      if (!isStale()) {
-        setAllOrders([]);
-        setResolvedBranchIdForList(null);
-        setLoading(false);
-      }
-      return;
-    }
+      const { data: branchData, error: branchLookupError } = await supabase
+        .from('branches')
+        .select('id')
+        .eq('name', branchTrimmed)
+        .maybeSingle();
 
-    const { data: branchData, error: branchLookupError } = await supabase
-      .from('branches')
-      .select('id')
-      .eq('name', branchTrimmed)
-      .maybeSingle();
+      if (branchLookupError || !branchData?.id) return empty;
 
-    if (branchLookupError || !branchData?.id) {
-      if (!isStale()) {
-        setAllOrders([]);
-        setResolvedBranchIdForList(null);
-        setLoading(false);
-      }
-      return;
-    }
-
-    let q = supabase
-      .from('orders')
-      .select(
-        `
+      let q = supabase
+        .from('orders')
+        .select(
+          `
           id,
           order_number,
           customer_id,
@@ -598,66 +578,58 @@ export function OrdersPage() {
           employees!agent_id(employee_id),
           customers!customer_id(customer_code, tax_id, business_registration)
         `,
-      )
-      .eq('branch_id', branchData.id);
+        )
+        .eq('branch_id', branchData.id);
 
-    if (!dateRangeInvalid) {
-      if (dateFrom) q = q.gte('order_date', dateFrom);
-      if (dateTo) q = q.lte('order_date', dateTo);
-    }
-
-    const { data, error: ordersError } = await q.order('created_at', { ascending: false });
-
-    if (ordersError) {
-      console.error(ordersError);
-      if (!isStale()) {
-        setAllOrders([]);
-        setResolvedBranchIdForList(null);
-        setLoading(false);
+      if (!dateRangeInvalid) {
+        if (dateFrom) q = q.gte('order_date', dateFrom);
+        if (dateTo) q = q.lte('order_date', dateTo);
       }
-      return;
-    }
 
-    if (isStale()) return;
+      const { data, error: ordersError } = await q.order('created_at', { ascending: false });
+      if (ordersError) {
+        console.error(ordersError);
+        return empty;
+      }
 
-    const orderRows = (data ?? []) as Record<string, unknown>[];
-    const ids = orderRows.map((r) => String(r.id ?? '')).filter(Boolean);
-    const aggByOrder = await fetchOrderLineDiscountAggregates(ids);
-
-    if (isStale()) return;
-
-    const delayedIds = await fetchDelayedTripOrderIdsForBranch(branchData.id);
-    if (isStale()) return;
-
-    setDelayedTripOrderIds(delayedIds);
-    const mappedOrders = orderRows.map((raw) => {
-      const id = String(raw.id ?? '');
-      const agg = aggByOrder.get(id) ?? { sumDiscountAmount: 0, sumPreDiscountSubtotal: 0 };
-      const effectivePct =
-        agg.sumPreDiscountSubtotal > 1e-9
-          ? Math.round((agg.sumDiscountAmount / agg.sumPreDiscountSubtotal) * 1_000_000) / 10000
-          : 0;
-      return mapFetchedOrderRow(raw, {
-        sumDiscountAmount: agg.sumDiscountAmount,
-        effectiveDiscountPercent: effectivePct,
+      const orderRows = (data ?? []) as Record<string, unknown>[];
+      const ids = orderRows.map((r) => String(r.id ?? '')).filter(Boolean);
+      const aggByOrder = await fetchOrderLineDiscountAggregates(ids);
+      const delayedIds = await fetchDelayedTripOrderIdsForBranch(branchData.id);
+      const mappedOrders = orderRows.map((raw) => {
+        const id = String(raw.id ?? '');
+        const agg = aggByOrder.get(id) ?? { sumDiscountAmount: 0, sumPreDiscountSubtotal: 0 };
+        const effectivePct =
+          agg.sumPreDiscountSubtotal > 1e-9
+            ? Math.round((agg.sumDiscountAmount / agg.sumPreDiscountSubtotal) * 1_000_000) / 10000
+            : 0;
+        return mapFetchedOrderRow(raw, {
+          sumDiscountAmount: agg.sumDiscountAmount,
+          effectiveDiscountPercent: effectivePct,
+        });
       });
-    });
-    const tripByOrder = await fetchTripNumbersByOrderIds(mappedOrders.map((o) => o.id));
-    if (isStale()) return;
-
-    setAllOrders(
-      mappedOrders.map((order) => {
-        const trip = tripByOrder.get(order.id);
-        return {
-          ...order,
-          trip_id: trip?.tripId ?? null,
-          trip_number: trip?.tripNumber ?? null,
-        };
-      }),
-    );
-    setResolvedBranchIdForList(branchData.id);
-    setLoading(false);
-  }, [branch, dateFrom, dateTo, dateRangeInvalid]);
+      const tripByOrder = await fetchTripNumbersByOrderIds(mappedOrders.map((o) => o.id));
+      return {
+        branchId: String(branchData.id),
+        delayedIds: [...delayedIds],
+        orders: mappedOrders.map((order) => {
+          const trip = tripByOrder.get(order.id);
+          return {
+            ...order,
+            trip_id: trip?.tripId ?? null,
+            trip_number: trip?.tripNumber ?? null,
+          };
+        }),
+      };
+    },
+  });
+  const allOrders = ordersQuery.data?.orders ?? [];
+  const delayedTripOrderIds = useMemo(
+    () => new Set(ordersQuery.data?.delayedIds ?? []),
+    [ordersQuery.data],
+  );
+  const resolvedBranchIdForList = ordersQuery.data?.branchId ?? null;
+  const loading = ordersQuery.loading;
 
   const handleOrdersPeriodChange = (kind: OrdersPeriodKind) => {
     setPeriodKind(kind);
@@ -702,12 +674,6 @@ export function OrdersPage() {
     Boolean(draftCustomStart && draftCustomEnd && draftCustomStart > draftCustomEnd);
 
   useEffect(() => {
-    void fetchOrders();
-  }, [fetchOrders]);
-
-  useEffect(() => {
-    setAllOrders([]);
-    setResolvedBranchIdForList(null);
     setHeaderStatusFilter('');
     setHeaderPaymentFilter('');
     setPeriodKind('month');

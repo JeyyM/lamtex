@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarChart3, CalendarRange, Download, Loader2, RefreshCw, Target, TrendingUp, X } from 'lucide-react';
+import { queryErrorMessage, useLiveQuery } from '@/src/lib/useLiveQuery';
 import { useAppContext } from '@/src/store/AppContext';
 import { useAgentAnalyticsPermissions } from '@/src/lib/permissions/agentAnalyticsPermissions';
 import { PermissionGate } from '@/src/components/permissions/PermissionGate';
 import { ModuleAccessDenied } from '@/src/components/permissions/ModuleAccessDenied';
 import {
-  AgentAnalyticsBundle,
-  BranchOption,
-  PeriodRange,
   fetchAgentAnalyticsBundle,
   fetchBranches,
   getPeriodRange,
   quotaMonthPeriodKey,
+  type BranchOption,
+  type PeriodRange,
 } from '@/src/lib/agentAnalytics';
 import {
   DATE_PERIOD_OPTIONS,
@@ -45,9 +45,6 @@ const AgentAnalyticsPage: React.FC = () => {
 
   const [tab, setTab] = useState<Tab>('overview');
   const [branches, setBranches] = useState<BranchOption[]>([]);
-  const [bundle, setBundle] = useState<AgentAnalyticsBundle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   /** Page-local branch filter (navbar branch is hidden on /agents). */
   const [analyticsBranchId, setAnalyticsBranchId] = useState<string | null>(null);
 
@@ -115,23 +112,24 @@ const AgentAnalyticsPage: React.FC = () => {
     fetchBranches().then(setBranches);
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const b = await fetchAgentAnalyticsBundle({ range, branchId: analyticsBranchId });
-      setBundle(b);
-    } catch (e) {
-      console.error('AgentAnalytics load failed', e);
-      setError(e instanceof Error ? e.message : 'Failed to load analytics');
-    } finally {
-      setLoading(false);
-    }
-  }, [range, analyticsBranchId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const analytics = useLiveQuery({
+    queryKey: [
+      'agent-analytics',
+      session?.user?.id ?? '',
+      analyticsBranchId ?? '',
+      range.start,
+      range.end,
+    ],
+    queryFn: () => fetchAgentAnalyticsBundle({ range, branchId: analyticsBranchId }),
+  });
+  const bundle = analytics.data ?? null;
+  const loading = analytics.loading;
+  const error = analytics.isError
+    ? queryErrorMessage(analytics.error, 'Failed to load analytics')
+    : null;
+  const reload = () => {
+    void analytics.refetch();
+  };
 
   const branchLabel = analyticsBranchId
     ? branches.find((b) => b.id === analyticsBranchId)?.name ?? 'Branch'
@@ -292,7 +290,7 @@ const AgentAnalyticsPage: React.FC = () => {
           </Button>
           <Button
             variant="outline"
-            onClick={() => void load()}
+            onClick={reload}
             disabled={loading}
             className="gap-2"
           >
@@ -365,7 +363,7 @@ const AgentAnalyticsPage: React.FC = () => {
           changedByEmail={session?.user?.email ?? ''}
           changedByName={employeeName ?? ''}
           onSaved={() => {
-            void load();
+            void reload();
           }}
         />
       </PermissionGate>

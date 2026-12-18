@@ -5,8 +5,7 @@ import { Bell, Menu, Settings, X } from 'lucide-react';
 import { UserRole, Branch } from '@/src/types';
 import { NotificationsDrawer } from '../dashboard/NotificationsDrawer';
 import lamtexLogo from '../../assets/Lamtex Logo.png';
-import { supabase } from '@/src/lib/supabase';
-import { LAMTEX_BRANCHES_CHANGED_EVENT } from '@/src/lib/branches';
+import { fetchActiveBranches, LAMTEX_BRANCHES_CHANGED_EVENT } from '@/src/lib/branches';
 import { getSelectedBranch } from '@/src/lib/selectedBranchStorage';
 import type { AppNotification } from '@/src/lib/notifications/types';
 import {
@@ -84,16 +83,12 @@ export function Topbar() {
   useEffect(() => {
     let cancelled = false;
     const loadBranches = () => {
-      supabase
-        .from('branches')
-        .select('name')
-        .eq('is_active', true)
-        .order('name')
-        .then(({ data }) => {
-          if (cancelled || !data?.length) return;
-          const names = data.map((b) => b.name as Branch);
-          setBranches(names);
-        });
+      void fetchActiveBranches()
+        .then((rows) => {
+          if (cancelled || rows.length === 0) return;
+          setBranches(rows.map((row) => row.name as Branch));
+        })
+        .catch(() => undefined);
     };
     loadBranches();
     const onRefresh = () => loadBranches();
@@ -131,25 +126,27 @@ export function Topbar() {
   }, []);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!profileLoaded || !userId) return;
     return subscribeToUserNotifications(userId, () => {
       void loadNotifications();
     });
-  }, [userId, loadNotifications]);
+  }, [profileLoaded, userId, loadNotifications]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!profileLoaded || !userId) return;
     const poll = window.setInterval(() => {
       if (document.visibilityState === 'visible') void loadNotifications();
     }, 20_000);
     return () => clearInterval(poll);
-  }, [userId, loadNotifications]);
+  }, [profileLoaded, userId, loadNotifications]);
 
   useEffect(() => {
     const onRefresh = () => {
+      if (!profileLoaded) return;
       void loadNotifications();
     };
     const onVisible = () => {
+      if (!profileLoaded) return;
       if (document.visibilityState === 'visible') void loadNotifications();
     };
     window.addEventListener('lamtex:notifications-refresh', onRefresh);
@@ -158,7 +155,7 @@ export function Topbar() {
       window.removeEventListener('lamtex:notifications-refresh', onRefresh);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [loadNotifications]);
+  }, [profileLoaded, loadNotifications]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 

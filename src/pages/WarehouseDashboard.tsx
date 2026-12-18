@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
+import { queryErrorMessage, useLiveQuery } from '@/src/lib/useLiveQuery';
 import { useAppContext } from '@/src/store/AppContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
@@ -49,6 +50,7 @@ import {
 } from '@/src/lib/warehouseDashboard';
 import { finishedGoodProductHref } from '@/src/lib/productRoutes';
 import { OrderTripIdCell } from '@/src/components/orders/OrderTripIdCell';
+import { useDatePeriod } from '@/src/components/filters/DatePeriodControl';
 
 const MOBILE_CARD_GRID =
   'space-y-2 xl:hidden max-[1299px]:sm:grid max-[1299px]:sm:grid-cols-2 max-[1299px]:sm:gap-3 max-[1299px]:sm:space-y-0';
@@ -111,44 +113,46 @@ export function WarehouseDashboard(): React.ReactElement {
   const {
     branch,
     employeeName,
+    session,
     warehouseScope,
     warehouseScopeLoading,
   } = useAppContext();
   const poPerms = usePurchaseOrderPermissions();
   const ibrPerms = useInterBranchRequestPermissions();
 
-  const [bundle, setBundle] = useState<WarehouseManagerDashboardBundle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(
-    async (silent = false) => {
-      if (warehouseScopeLoading) return;
-      if (!silent) setLoading(true);
-      setRefreshing(silent);
-      setError(null);
-      try {
-        const data = await fetchWarehouseManagerDashboard({
-          branchName: branch,
-          employeeName,
-          scope: warehouseScope,
-        });
-        setBundle(data);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load warehouse dashboard');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [branch, employeeName, warehouseScope, warehouseScopeLoading],
-  );
-
-  useEffect(() => {
-    if (warehouseScopeLoading) return;
-    void load();
-  }, [load, warehouseScopeLoading]);
+  const { period, control: periodControl, modal: periodModal } = useDatePeriod('month');
+  const productKey = warehouseScope.productIds
+    ? [...warehouseScope.productIds].sort().join(',')
+    : '*';
+  const materialKey = warehouseScope.materialIds
+    ? [...warehouseScope.materialIds].sort().join(',')
+    : '*';
+  const dashboard = useLiveQuery({
+    queryKey: [
+      'warehouse-dashboard',
+      session?.user?.id ?? '',
+      branch,
+      employeeName,
+      productKey,
+      materialKey,
+    ],
+    enabled: !warehouseScopeLoading,
+    queryFn: () =>
+      fetchWarehouseManagerDashboard({
+        branchName: branch,
+        employeeName,
+        scope: warehouseScope,
+      }),
+  });
+  const bundle = dashboard.data ?? null;
+  const loading = warehouseScopeLoading || dashboard.loading;
+  const refreshing = dashboard.refreshing;
+  const error = dashboard.isError
+    ? queryErrorMessage(dashboard.error, 'Failed to load warehouse dashboard')
+    : null;
+  const reload = () => {
+    void dashboard.refetch();
+  };
 
   const branchLabel = useMemo(() => {
     if (bundle?.branchName) return bundle.branchName;
@@ -156,46 +160,20 @@ export function WarehouseDashboard(): React.ReactElement {
     return 'All branches';
   }, [bundle?.branchName, branch]);
 
-  if (loading || warehouseScopeLoading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <div className="flex flex-col items-center gap-3 text-gray-500">
-          <Loader2 className="w-7 h-7 animate-spin text-red-600" />
-          <p className="text-sm">Loading warehouse overview…</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !bundle) {
-    return (
-      <Card>
-        <CardContent className="p-6 space-y-4">
-          <div className="flex items-center gap-2 text-red-700">
-            <AlertTriangle className="w-5 h-5" />
-            <h2 className="text-lg font-semibold">Could not load dashboard</h2>
-          </div>
-          <p className="text-sm text-gray-600">{error ?? 'No data available.'}</p>
-          <Button variant="primary" onClick={() => void load()}>Retry</Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
     <div className="space-y-6">
-      {/* HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Warehouse Overview</h1>
           <p className="text-sm text-gray-500 mt-1">
-            {branchLabel} · Inventory, receiving &amp; dispatch for your scope
+            {branchLabel} · {period.label}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {periodControl}
           <Button
             variant="outline"
-            onClick={() => void load(true)}
+            onClick={reload}
             disabled={refreshing}
             className="gap-2"
           >
@@ -208,44 +186,75 @@ export function WarehouseDashboard(): React.ReactElement {
         </div>
       </div>
 
-      <WarehouseKpiStrip kpis={bundle.kpis} />
+      {periodModal}
 
-      {(bundle.criticalInventory.stockoutCount > 0 ||
-        bundle.criticalInventory.lowStockProductCount > 0 ||
-        bundle.criticalInventory.lowStockMaterialCount > 0) && (
-        <CriticalInventoryCard inventory={bundle.criticalInventory} />
+      {(loading || warehouseScopeLoading) && (
+        <div className="flex items-center justify-center py-24">
+          <div className="flex flex-col items-center gap-3 text-gray-500">
+            <Loader2 className="w-7 h-7 animate-spin text-red-600" />
+            <p className="text-sm">Loading warehouse overview…</p>
+          </div>
+        </div>
       )}
 
-      <div className="grid grid-cols-1 min-[1301px]:grid-cols-3 gap-4">
-        {poPerms.pageAccess && (
-        <IncomingPOsCard
-          rows={bundle.incomingPurchaseOrders}
-          count={bundle.incomingPurchaseOrderCount}
-          totalValue={bundle.incomingPurchaseOrderValue}
-        />
-        )}
-        <OrdersToFulfillCard
-          rows={bundle.ordersAwaitingFulfillment}
-          count={bundle.ordersAwaitingFulfillmentCount}
-        />
-        {ibrPerms.pageAccess && (
-        <IBRsCard rows={bundle.ibrsToFulfill} count={bundle.ibrsToFulfillCount} />
-        )}
-      </div>
-
-      <WarehousePrPoCalendar branchId={bundle.branchId} branchLabel={branchLabel} />
-
-      {WAREHOUSE_DASHBOARD_SHOW_STOCK_MOVEMENTS && (
-        <MovementsCard
-          trend={bundle.movementsTrend}
-          recent={bundle.recentMovements}
-          inventoryValue={bundle.inventoryValue}
-        />
+      {!loading && !warehouseScopeLoading && (error || !bundle) && (
+        <Card>
+          <CardContent className="p-6 space-y-4">
+            <div className="flex items-center gap-2 text-red-700">
+              <AlertTriangle className="w-5 h-5" />
+              <h2 className="text-lg font-semibold">Could not load dashboard</h2>
+            </div>
+            <p className="text-sm text-gray-600">{error ?? 'No data available.'}</p>
+            <Button variant="primary" onClick={reload}>Retry</Button>
+          </CardContent>
+        </Card>
       )}
 
-      <p className="text-xs text-gray-400 text-right">
-        Generated {new Date(bundle.generatedAt).toLocaleString()}
-      </p>
+      {!loading && !warehouseScopeLoading && bundle && (
+        <>
+          <WarehouseKpiStrip kpis={bundle.kpis} />
+
+          {(bundle.criticalInventory.stockoutCount > 0 ||
+            bundle.criticalInventory.lowStockProductCount > 0 ||
+            bundle.criticalInventory.lowStockMaterialCount > 0) && (
+            <CriticalInventoryCard inventory={bundle.criticalInventory} />
+          )}
+
+          <div className="grid grid-cols-1 min-[1301px]:grid-cols-3 gap-4">
+            {poPerms.pageAccess && (
+              <IncomingPOsCard
+                rows={bundle.incomingPurchaseOrders}
+                count={bundle.incomingPurchaseOrderCount}
+                totalValue={bundle.incomingPurchaseOrderValue}
+              />
+            )}
+            <OrdersToFulfillCard
+              rows={bundle.ordersAwaitingFulfillment}
+              count={bundle.ordersAwaitingFulfillmentCount}
+            />
+            {ibrPerms.pageAccess && (
+              <IBRsCard rows={bundle.ibrsToFulfill} count={bundle.ibrsToFulfillCount} />
+            )}
+          </div>
+
+          <WarehousePrPoCalendar
+            branchId={bundle.branchId}
+            branchLabel={branchLabel}
+            focusDate={period.end}
+          />
+          {WAREHOUSE_DASHBOARD_SHOW_STOCK_MOVEMENTS && (
+            <MovementsCard
+              trend={bundle.movementsTrend}
+              recent={bundle.recentMovements}
+              inventoryValue={bundle.inventoryValue}
+            />
+          )}
+
+          <p className="text-xs text-gray-400 text-right">
+            Generated {new Date(bundle.generatedAt).toLocaleString()}
+          </p>
+        </>
+      )}
     </div>
   );
 }

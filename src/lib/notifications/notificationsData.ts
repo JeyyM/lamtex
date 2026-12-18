@@ -111,18 +111,33 @@ export function formatNotificationTime(iso: string): string {
   }
 }
 
-export async function fetchUserNotifications(userId: string, limit = 50): Promise<AppNotification[]> {
-  const { data, error } = await supabase
-    .from('notifications')
-    .select(
-      'id, user_id, category, title, message, urgent, read, action_url, action_label, branch_id, metadata, event_type, created_at',
-    )
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(limit);
+const notificationLoads = new Map<string, Promise<AppNotification[]>>();
 
-  if (error) throw error;
-  return (data ?? []).map((row) => mapRow(row as NotificationRow));
+export function fetchUserNotifications(userId: string, limit = 50): Promise<AppNotification[]> {
+  const key = `${userId}:${limit}`;
+  const existing = notificationLoads.get(key);
+  if (existing) return existing;
+
+  const pending = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from('notifications')
+        .select(
+          'id, user_id, category, title, message, urgent, read, action_url, action_label, branch_id, metadata, event_type, created_at',
+        )
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+
+      if (error) throw error;
+      return (data ?? []).map((row) => mapRow(row as NotificationRow));
+    } finally {
+      if (notificationLoads.get(key) === pending) notificationLoads.delete(key);
+    }
+  })();
+
+  notificationLoads.set(key, pending);
+  return pending;
 }
 
 export async function markNotificationRead(id: string): Promise<void> {

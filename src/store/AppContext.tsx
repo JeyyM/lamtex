@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react';
 import { UserRole, Branch, AuditLog } from '../types';
 import { supabase } from '@/src/lib/supabase';
+import { clearPersistedQueries } from '@/src/lib/queryClient';
 import { fetchWarehouseAssignmentIds } from '@/src/lib/warehouseAssignments';
 import { buildWarehouseAssignmentScope, type WarehouseAssignmentScope } from '@/src/lib/warehouseScope';
 import { getSelectedBranch, setSelectedBranch, SELECTED_BRANCH_STORAGE_KEY } from '@/src/lib/selectedBranchStorage';
@@ -70,6 +71,7 @@ import { ALL_LOGISTICS_PERMISSIONS_GRANTED, type LogisticsPermissionSet } from '
 import { ALL_SUPPLIER_PERMISSIONS_GRANTED, type SupplierPermissionSet } from '@/src/lib/permissions/supplierPermissions';
 import {
   ALL_CUSTOMER_PERMISSIONS_DENIED,
+  ALL_CUSTOMER_PERMISSIONS_GRANTED,
   type CustomerPermissionSet,
 } from '@/src/lib/permissions/customerPermissions';
 import { ALL_FINANCE_PERMISSIONS_GRANTED, type FinancePermissionSet } from '@/src/lib/permissions/financePermissions';
@@ -86,6 +88,9 @@ import {
   setStoredActiveDashboardRole,
 } from '@/src/lib/selectedDashboardRoleStorage';
 import type { Session } from '@supabase/supabase-js';
+
+/** Survives a remount so a second session read joins the one already running. */
+let activeSessionLoad: { userId: string; promise: Promise<void> } | null = null;
 
 interface AppContextType {
   role: UserRole;
@@ -556,10 +561,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const effectiveRole = resolveDashboardRole(row.user_role, row.role);
     const executive = isExecutiveDashboardRole(effectiveRole);
 
-    const { roles: assignedRoles, primaryRole } = await resolveEmployeeDashboardRoles(
-      row.id,
-      row.user_role as UserRole | null,
-    );
+    let assignedRoles: UserRole[] = [];
+    let primaryRole: UserRole | null = null;
+    if (!executive) {
+      const resolved = await resolveEmployeeDashboardRoles(
+        row.id,
+        row.user_role as UserRole | null,
+      );
+      assignedRoles = resolved.roles;
+      primaryRole = resolved.primaryRole;
+    }
     const dashboardRoles =
       assignedRoles.length > 0 ? assignedRoles : effectiveRole ? [effectiveRole] : [];
     const primaryDashboardRole = primaryRole ?? effectiveRole;
@@ -571,7 +582,23 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setEmployeeBranch(branchName);
     setIsExecutiveUser(executive);
 
-    if (row.id) {
+    if (executive) {
+      setOrderPermissions({ ...ALL_ORDER_PERMISSIONS_GRANTED });
+      setProductPermissions({ ...ALL_PRODUCT_PERMISSIONS_GRANTED });
+      setMaterialPermissions({ ...ALL_MATERIAL_PERMISSIONS_GRANTED });
+      setWarehousePermissions({ ...ALL_WAREHOUSE_PERMISSIONS_GRANTED });
+      setProductionRequestPermissions({ ...ALL_PRODUCTION_REQUEST_PERMISSIONS_GRANTED });
+      setPurchaseOrderPermissions({ ...ALL_PURCHASE_ORDER_PERMISSIONS_GRANTED });
+      setInterBranchRequestPermissions({ ...ALL_INTER_BRANCH_REQUEST_PERMISSIONS_GRANTED });
+      setLogisticsPermissions({ ...ALL_LOGISTICS_PERMISSIONS_GRANTED });
+      setSupplierPermissions({ ...ALL_SUPPLIER_PERMISSIONS_GRANTED });
+      setCustomerPermissions({ ...ALL_CUSTOMER_PERMISSIONS_GRANTED });
+      setFinancePermissions({ ...ALL_FINANCE_PERMISSIONS_GRANTED });
+      setEmployeesPermissions({ ...ALL_EMPLOYEES_PERMISSIONS_GRANTED });
+      setAgentAnalyticsPermissions({ ...ALL_AGENT_ANALYTICS_PERMISSIONS_GRANTED });
+      setReportsPermissions({ ...ALL_REPORTS_PERMISSIONS_GRANTED });
+      setSettingsPermissions({ ...ALL_SETTINGS_PERMISSIONS_GRANTED });
+    } else if (row.id) {
       try {
         const [orderPerms, productPerms, materialPerms, whPerms, prPerms, poPerms, ibrPerms, logisticsPerms, supplierPerms, customerPerms, financePerms, employeesPerms, agentAnalyticsPerms, reportsPerms, settingsPerms] = await Promise.all([
           fetchEmployeeOrderPermissions(row.id),
@@ -666,12 +693,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     profileHydratedRef.current = true;
   };
 
+  const requestEmployeeSession = (userId: string, email: string) => {
+    if (activeSessionLoad?.userId === userId) return activeSessionLoad.promise;
+    const promise = fetchEmployeeSession(userId, email);
+    activeSessionLoad = { userId, promise };
+    return promise;
+  };
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session: s } }) => {
       setSession(s);
       setSessionLoading(false);
-      if (s?.user?.email && s.user.id) void fetchEmployeeSession(s.user.id, s.user.email);
+      if (s?.user?.email && s.user.id) void requestEmployeeSession(s.user.id, s.user.email);
       else {
+        activeSessionLoad = null;
         profileHydratedRef.current = false;
         setEmployeeName('');
         setEmployeeId(null);
@@ -702,8 +737,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setSession(s);
       // getSession() handles the first hydrate; token refresh does not change employee data.
       if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
-      if (s?.user?.email && s.user.id) void fetchEmployeeSession(s.user.id, s.user.email);
+      if (s?.user?.email && s.user.id) void requestEmployeeSession(s.user.id, s.user.email);
       else {
+        activeSessionLoad = null;
         profileHydratedRef.current = false;
         setEmployeeName('');
         setEmployeeId(null);
@@ -738,7 +774,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [employeeId, role, loadWarehouseScope]);
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } finally {
+      clearPersistedQueries();
+    }
+    activeSessionLoad = null;
     profileHydratedRef.current = false;
     setSession(null);
     setEmployeeId(null);

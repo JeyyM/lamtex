@@ -1,0 +1,24 @@
+Downloaded references for the read cache. The app follows these behaviors; it does not copy the library source.
+
+rfc5861.txt
+  https://www.rfc-editor.org/rfc/rfc5861.txt
+  Stale-while-revalidate: a cache may return a stored response and recheck it in the background.
+
+tanstack-caching.md
+  https://tanstack.com/query/latest/docs/framework/react/guides/caching
+  https://raw.githubusercontent.com/TanStack/query/main/docs/framework/react/guides/caching.md
+  With staleTime 0, a mounted query shows the cached value and refetches. When the refetch finishes, the screen updates.
+
+tanstack-important-defaults.md
+  https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults
+  https://raw.githubusercontent.com/TanStack/query/main/docs/framework/react/guides/important-defaults.md
+  Cached data is stale immediately unless staleTime is longer. A longer staleTime is the documented hold for permissions and reference tables. staleTime 'static' is not used, because a manual invalidation must still refetch. Default retry is 3; this app turns retry off. Structural sharing can be turned off for large responses.
+
+tanstack-persist.md
+  https://tanstack.com/query/latest/docs/framework/react/plugins/persistQueryClient
+  https://raw.githubusercontent.com/TanStack/query/main/docs/framework/react/plugins/persistQueryClient.md
+  PersistQueryClientProvider restores the cache before queries fetch. gcTime is at least the persist maxAge. The IndexedDB persister in that page is the shape used here (idb-keyval get, set, and del).
+
+swr-revalidation.md
+  https://swr.vercel.app/docs/revalidation
+  Saved from the official SWR docs index (the site repository path returned 404). Default revalidation is on mount, focus, and reconnect. useSWRImmutable turns those off for data that should stay put; this app uses a five-minute hold for that role instead, so a later read still checks the server.

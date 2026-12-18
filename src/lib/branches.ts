@@ -3,7 +3,67 @@ import { supabase } from '@/src/lib/supabase';
 /** Dispatch after inserting/updating branches so the header selector refetches. */
 export const LAMTEX_BRANCHES_CHANGED_EVENT = 'lamtex:branches-changed';
 
+export type ActiveBranch = {
+  id: string;
+  name: string;
+  code: string | null;
+};
+
+let activeBranchesLoad: Promise<ActiveBranch[]> | null = null;
+
+export function invalidateActiveBranches(): void {
+  activeBranchesLoad = null;
+}
+
+/** One shared read of the active branch list for the whole session. */
+export function fetchActiveBranches(): Promise<ActiveBranch[]> {
+  if (activeBranchesLoad) return activeBranchesLoad;
+  const pending = (async () => {
+    const { data, error } = await supabase
+      .from('branches')
+      .select('id, name, code')
+      .eq('is_active', true)
+      .order('name');
+    if (error) {
+      if (activeBranchesLoad === pending) activeBranchesLoad = null;
+      throw error;
+    }
+    return (data ?? []).map((row) => ({
+      id: String(row.id),
+      name: String(row.name ?? ''),
+      code: row.code != null && String(row.code).trim() ? String(row.code) : null,
+    }));
+  })();
+  activeBranchesLoad = pending;
+  return pending;
+}
+
+function nameKey(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function firstSegment(value: string): string {
+  return value.split(/\s*-\s*/)[0]?.trim().toLowerCase() ?? '';
+}
+
+/** Match a top-bar branch name against the shared active list. */
+export async function findActiveBranchByName(branchName: string): Promise<ActiveBranch | null> {
+  const raw = branchName.trim();
+  if (!raw) return null;
+  const rows = await fetchActiveBranches();
+  const lower = nameKey(raw);
+  const exact = rows.find((row) => nameKey(row.name) === lower);
+  if (exact) return exact;
+  return rows.find((row) => firstSegment(row.name) === lower) ?? null;
+}
+
+export async function branchIdByName(branchName: string): Promise<string | null> {
+  const row = await findActiveBranchByName(branchName);
+  return row?.id ?? null;
+}
+
 export function notifyBranchesChanged(): void {
+  invalidateActiveBranches();
   window.dispatchEvent(new Event(LAMTEX_BRANCHES_CHANGED_EVENT));
 }
 

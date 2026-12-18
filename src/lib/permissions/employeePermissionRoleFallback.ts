@@ -8,36 +8,57 @@ import {
 } from './roleDefaultPermissions';
 
 const mergedDefaultsCache = new Map<string, MergedRoleDefaultPermissions | null>();
+const mergedDefaultsInflight = new Map<string, Promise<MergedRoleDefaultPermissions | null>>();
+let mergedDefaultsGeneration = 0;
 
 export function clearEmployeePermissionRoleFallbackCache(employeeId?: string): void {
-  if (employeeId) mergedDefaultsCache.delete(employeeId.trim());
-  else mergedDefaultsCache.clear();
+  mergedDefaultsGeneration += 1;
+  if (employeeId) {
+    const id = employeeId.trim();
+    mergedDefaultsCache.delete(id);
+    mergedDefaultsInflight.delete(id);
+    return;
+  }
+  mergedDefaultsCache.clear();
+  mergedDefaultsInflight.clear();
 }
 
 async function loadMergedRoleDefaults(employeeId: string): Promise<MergedRoleDefaultPermissions | null> {
   const id = employeeId.trim();
   if (!id) return null;
   if (mergedDefaultsCache.has(id)) return mergedDefaultsCache.get(id)!;
+  const existing = mergedDefaultsInflight.get(id);
+  if (existing) return existing;
 
-  const { data: emp, error } = await supabase
-    .from('employees')
-    .select('user_role, role')
-    .eq('id', id)
-    .maybeSingle();
+  const generation = mergedDefaultsGeneration;
+  const pending = (async () => {
+    try {
+      const { data: emp, error } = await supabase
+        .from('employees')
+        .select('user_role, role')
+        .eq('id', id)
+        .maybeSingle();
 
-  if (error && import.meta.env.DEV) {
-    console.warn('[permission role fallback] employee lookup', error.message);
-  }
+      if (error && import.meta.env.DEV) {
+        console.warn('[permission role fallback] employee lookup', error.message);
+      }
 
-  const { roles } = await resolveEmployeeDashboardRoles(
-    id,
-    (emp?.user_role as UserRole | null) ?? null,
-    emp?.role ?? null,
-  );
+      const { roles } = await resolveEmployeeDashboardRoles(
+        id,
+        (emp?.user_role as UserRole | null) ?? null,
+        emp?.role ?? null,
+      );
 
-  const merged = rolesHaveDefaultTemplates(roles) ? mergeDefaultPermissionsForRoles(roles) : null;
-  mergedDefaultsCache.set(id, merged);
-  return merged;
+      const merged = rolesHaveDefaultTemplates(roles) ? mergeDefaultPermissionsForRoles(roles) : null;
+      if (generation === mergedDefaultsGeneration) mergedDefaultsCache.set(id, merged);
+      return merged;
+    } finally {
+      if (mergedDefaultsInflight.get(id) === pending) mergedDefaultsInflight.delete(id);
+    }
+  })();
+
+  mergedDefaultsInflight.set(id, pending);
+  return pending;
 }
 
 async function fetchStoredEmployeePermissions(

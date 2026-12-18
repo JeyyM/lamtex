@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
+import { queryErrorMessage, useLiveQuery } from '@/src/lib/useLiveQuery';
 import { useAppContext } from '@/src/store/AppContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
@@ -24,11 +25,11 @@ import {
 } from 'lucide-react';
 import {
   fetchLogisticsDashboard,
-  type LogisticsDashboardBundle,
   type LogisticsTripRow,
   type LogisticsOrderToDispatchRow,
   type LogisticsDelayRow,
 } from '@/src/lib/logisticsDashboard';
+import { useDatePeriod } from '@/src/components/filters/DatePeriodControl';
 
 // ---------------------------------------------------------------------------
 // Route helpers
@@ -157,34 +158,22 @@ function TripDriverCell(props: { trip: LogisticsTripRow }) {
 // ---------------------------------------------------------------------------
 
 export function LogisticsDashboard(): React.ReactElement {
-  const { branch } = useAppContext();
+  const { branch, session } = useAppContext();
 
-  const [bundle, setBundle] = useState<LogisticsDashboardBundle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setRefreshing(silent);
-      setError(null);
-      try {
-        const data = await fetchLogisticsDashboard({ branchName: branch });
-        setBundle(data);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load logistics dashboard');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [branch],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { period, control: periodControl, modal: periodModal } = useDatePeriod('month');
+  const dashboard = useLiveQuery({
+    queryKey: ['logistics-dashboard', session?.user?.id ?? '', branch, period.start, period.end],
+    queryFn: () => fetchLogisticsDashboard({ branchName: branch, period }),
+  });
+  const bundle = dashboard.data ?? null;
+  const loading = dashboard.loading;
+  const refreshing = dashboard.refreshing;
+  const error = dashboard.isError
+    ? queryErrorMessage(dashboard.error, 'Failed to load logistics dashboard')
+    : null;
+  const reload = () => {
+    void dashboard.refetch();
+  };
 
   const branchLabel = useMemo(() => {
     if (bundle?.branchName) return bundle.branchName;
@@ -192,33 +181,7 @@ export function LogisticsDashboard(): React.ReactElement {
     return 'All branches';
   }, [bundle?.branchName, branch]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <div className="flex flex-col items-center gap-3 text-gray-500">
-          <Loader2 className="w-7 h-7 animate-spin text-red-600" />
-          <p className="text-sm">Loading logistics overview…</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !bundle) {
-    return (
-      <Card>
-        <CardContent className="p-6 space-y-4">
-          <div className="flex items-center gap-2 text-red-700">
-            <AlertTriangle className="w-5 h-5" />
-            <h2 className="text-lg font-semibold">Could not load dashboard</h2>
-          </div>
-          <p className="text-sm text-gray-600">{error ?? 'No data available.'}</p>
-          <Button variant="primary" onClick={() => void load()}>Retry</Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const noBranch = bundle.branchId == null;
+  const noBranch = bundle?.branchId == null;
 
   return (
     <div className="space-y-6">
@@ -227,13 +190,14 @@ export function LogisticsDashboard(): React.ReactElement {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Logistics Overview</h1>
           <p className="text-sm text-gray-500 mt-1">
-            {branchLabel} · Trips, fleet &amp; deliveries in real time
+            {branchLabel} · {bundle?.periodLabel ?? period.label}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {periodControl}
           <Button
             variant="outline"
-            onClick={() => void load(true)}
+            onClick={reload}
             disabled={refreshing}
             className="gap-2"
           >
@@ -246,6 +210,32 @@ export function LogisticsDashboard(): React.ReactElement {
         </div>
       </div>
 
+      {periodModal}
+
+      {loading && (
+        <div className="flex items-center justify-center py-24">
+          <div className="flex flex-col items-center gap-3 text-gray-500">
+            <Loader2 className="w-7 h-7 animate-spin text-red-600" />
+            <p className="text-sm">Loading logistics overview…</p>
+          </div>
+        </div>
+      )}
+
+      {!loading && (error || !bundle) && (
+        <Card>
+          <CardContent className="p-6 space-y-4">
+            <div className="flex items-center gap-2 text-red-700">
+              <AlertTriangle className="w-5 h-5" />
+              <h2 className="text-lg font-semibold">Could not load dashboard</h2>
+            </div>
+            <p className="text-sm text-gray-600">{error ?? 'No data available.'}</p>
+            <Button variant="primary" onClick={reload}>Retry</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!loading && bundle && (
+      <>
       {noBranch && (
         <Card className="border-amber-200 bg-amber-50/40">
           <CardContent className="p-3 flex items-center gap-3">
@@ -260,7 +250,11 @@ export function LogisticsDashboard(): React.ReactElement {
       <LogisticsKpiStrip kpis={bundle.kpis} />
 
       <div className="grid grid-cols-1 min-[1301px]:grid-cols-2 gap-4">
-        <WeekScheduleCard rows={bundle.weekSchedule} count={bundle.weekScheduleCount} />
+        <WeekScheduleCard
+          rows={bundle.weekSchedule}
+          count={bundle.weekScheduleCount}
+          periodLabel={bundle.periodLabel}
+        />
         <OrdersToDispatchCard rows={bundle.ordersAwaitingDispatch} count={bundle.ordersAwaitingDispatchCount} />
       </div>
 
@@ -271,6 +265,8 @@ export function LogisticsDashboard(): React.ReactElement {
       <p className="text-xs text-gray-400 text-right">
         Generated {new Date(bundle.generatedAt).toLocaleString()}
       </p>
+      </>
+      )}
     </div>
   );
 }
@@ -408,14 +404,14 @@ function TripQueueList(props: {
 // Section cards
 // ---------------------------------------------------------------------------
 
-function WeekScheduleCard(props: { rows: LogisticsTripRow[]; count: number }) {
+function WeekScheduleCard(props: { rows: LogisticsTripRow[]; count: number; periodLabel: string }) {
   return (
     <QueueTableCard
       icon={<Calendar className="w-5 h-5 text-blue-600" />}
-      title="This week's schedule"
+      title={`Scheduled trips · ${props.periodLabel}`}
       count={props.count}
       badgeVariant={props.count > 0 ? 'info' : 'default'}
-      emptyText="No trips scheduled in the next 7 days."
+      emptyText={`No trips scheduled in ${props.periodLabel.toLowerCase()}.`}
       viewAllHref={LOGISTICS_DISPATCH}
       viewAllLabel="Plan trips"
     >

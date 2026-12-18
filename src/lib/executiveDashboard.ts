@@ -18,11 +18,18 @@
  */
 
 import { supabase } from '@/src/lib/supabase';
+import { fetchActiveBranches } from '@/src/lib/branches';
 import { resolveBranchIdByName } from '@/src/lib/branchCompanySettings';
 import {
   fetchFinanceMetrics,
   type FinanceMetrics,
 } from '@/src/lib/financeData';
+import { getPreviousPeriodRange, type PeriodRange } from '@/src/lib/agentAnalytics';
+import {
+  periodBucketKey,
+  periodChartBuckets,
+  type DashboardPeriod,
+} from '@/src/lib/datePeriodQuery';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -209,6 +216,8 @@ export interface ExecutiveDashboardBundle {
   branchId: string | null;
   /** Display name of the selected branch (or `null` for all branches). */
   branchName: string | null;
+  /** Label of the date window these totals were built for. */
+  periodLabel: string;
   generatedAt: string;
   kpis: ExecutiveKPI[];
   approvals: ExecutiveApprovals;
@@ -243,8 +252,6 @@ const REQUESTED_PR_STATUS = 'Requested';
 const REQUESTED_PO_STATUS = 'Requested';
 const PENDING_IBR_STATUS = 'Pending';
 
-const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 // ---------------------------------------------------------------------------
 // Tiny helpers (kept local — financeData has its own scoped variants)
 // ---------------------------------------------------------------------------
@@ -276,31 +283,6 @@ function nestedName(value: unknown): string | null {
     return toStr((value as { name?: unknown }).name ?? null);
   }
   return null;
-}
-
-function periodKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  return `${y}-${m}`;
-}
-
-function startOfMonth(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), 1);
-}
-
-function startOfNextMonth(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth() + 1, 1);
-}
-
-function startOfYear(d: Date): Date {
-  return new Date(d.getFullYear(), 0, 1);
-}
-
-function isoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
 }
 
 function logDev(scope: string, err: unknown): void {
@@ -775,44 +757,34 @@ async function fetchLowStockMaterials(): Promise<ExecutiveLowStockMaterialRow[]>
   }
 }
 
-async function fetchRevenueTrend(branchId: string | null): Promise<ExecutiveRevenuePoint[]> {
-  // 6 calendar months ending with current month
-  const points: ExecutiveRevenuePoint[] = [];
-  const now = new Date();
-  const startDt = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+async function fetchRevenueTrend(
+  branchId: string | null,
+  period: DashboardPeriod,
+): Promise<ExecutiveRevenuePoint[]> {
+  const points: ExecutiveRevenuePoint[] = periodChartBuckets(period.start, period.end).map((b) => ({
+    periodKey: b.key,
+    label: b.label,
+    revenue: 0,
+    orderCount: 0,
+  }));
 
   try {
     let q = supabase
       .from('orders')
       .select('order_date, total_amount, status')
-      .gte('order_date', isoDate(startDt))
-      .lt('order_date', isoDate(startOfNextMonth(now)))
+      .gte('order_date', period.start)
+      .lte('order_date', period.end)
       .in('status', REVENUE_ORDER_STATUSES);
     if (branchId) q = q.eq('branch_id', branchId);
 
     const { data, error } = await q;
     if (error) throw error;
 
-    for (let i = 0; i < 6; i++) {
-      const dt = new Date(startDt.getFullYear(), startDt.getMonth() + i, 1);
-      points.push({
-        periodKey: periodKey(dt),
-        label:
-          dt.getFullYear() === now.getFullYear()
-            ? MONTH_LABELS[dt.getMonth()]
-            : `${MONTH_LABELS[dt.getMonth()]} ${String(dt.getFullYear()).slice(2)}`,
-        revenue: 0,
-        orderCount: 0,
-      });
-    }
-
     const index = new Map(points.map((p) => [p.periodKey, p]));
     for (const row of (data ?? []) as Array<Record<string, unknown>>) {
       const od = toStr(row.order_date);
       if (!od) continue;
-      const dt = new Date(od);
-      if (!Number.isFinite(dt.getTime())) continue;
-      const key = periodKey(dt);
+      const key = periodBucketKey(od, period.start, period.end);
       const pt = index.get(key);
       if (!pt) continue;
       pt.revenue += toNumber(row.total_amount);
@@ -824,20 +796,15 @@ async function fetchRevenueTrend(branchId: string | null): Promise<ExecutiveReve
   return points;
 }
 
-async function fetchBranchBreakdown(): Promise<ExecutiveBranchBreakdownRow[]> {
+async function fetchBranchBreakdown(period: DashboardPeriod): Promise<ExecutiveBranchBreakdownRow[]> {
   try {
-    const now = new Date();
-    const mtdFrom = isoDate(startOfMonth(now));
-    const mtdTo = isoDate(startOfNextMonth(now));
-
-    const [branchesRes, mtdRes, outstandingRes] = await Promise.all([
-      supabase.from('branches').select('id, name, code, is_active').eq('is_active', true).order('name'),
-      // MTD revenue / order count — restrict to realised-revenue statuses
+    const [branchRows, mtdRes, outstandingRes] = await Promise.all([
+      fetchActiveBranches(),
       supabase
         .from('orders')
         .select('branch_id, total_amount, status, order_date')
-        .gte('order_date', mtdFrom)
-        .lt('order_date', mtdTo)
+        .gte('order_date', period.start)
+        .lte('order_date', period.end)
         .in('status', REVENUE_ORDER_STATUSES),
       // All-time outstanding balances (any order with money still owed)
       supabase
@@ -846,18 +813,16 @@ async function fetchBranchBreakdown(): Promise<ExecutiveBranchBreakdownRow[]> {
         .gt('balance_due', 0),
     ]);
 
-    if (branchesRes.error) throw branchesRes.error;
     if (mtdRes.error) throw mtdRes.error;
     if (outstandingRes.error) throw outstandingRes.error;
 
     type Row = ExecutiveBranchBreakdownRow;
     const map = new Map<string, Row>();
-    for (const b of (branchesRes.data ?? []) as Array<Record<string, unknown>>) {
-      const id = String(b.id);
-      map.set(id, {
-        branchId: id,
-        branchName: toStr(b.name) ?? '—',
-        branchCode: toStr(b.code),
+    for (const b of branchRows) {
+      map.set(b.id, {
+        branchId: b.id,
+        branchName: b.name || '—',
+        branchCode: b.code,
         revenueMTD: 0,
         orderCountMTD: 0,
         outstandingBalance: 0,
@@ -895,12 +860,11 @@ async function fetchBranchBreakdown(): Promise<ExecutiveBranchBreakdownRow[]> {
   }
 }
 
-async function fetchTopProductsMTD(branchId: string | null): Promise<ExecutiveTopProductRow[]> {
+async function fetchTopProductsMTD(
+  branchId: string | null,
+  period: DashboardPeriod,
+): Promise<ExecutiveTopProductRow[]> {
   try {
-    const now = new Date();
-    const mtdFrom = isoDate(startOfMonth(now));
-    const mtdTo = isoDate(startOfNextMonth(now));
-
     let q = supabase
       .from('order_line_items')
       .select(
@@ -908,8 +872,8 @@ async function fetchTopProductsMTD(branchId: string | null): Promise<ExecutiveTo
          orders!inner(branch_id, status, order_date),
          product_variants(product_id, products(id, name, branch, product_categories(name, slug)))`,
       )
-      .gte('orders.order_date', mtdFrom)
-      .lt('orders.order_date', mtdTo)
+      .gte('orders.order_date', period.start)
+      .lte('orders.order_date', period.end)
       .in('orders.status', REVENUE_ORDER_STATUSES);
 
     if (branchId) q = q.eq('orders.branch_id', branchId);
@@ -972,52 +936,63 @@ async function fetchTopProductsMTD(branchId: string | null): Promise<ExecutiveTo
   }
 }
 
-async function fetchTopCustomers(branchId: string | null): Promise<ExecutiveTopCustomerRow[]> {
+async function fetchTopCustomers(
+  branchId: string | null,
+  period: DashboardPeriod,
+): Promise<ExecutiveTopCustomerRow[]> {
   try {
     let q = supabase
-      .from('customers')
-      .select(
-        'id, customer_code, name, total_purchases_ytd, order_count, payment_behavior, outstanding_balance, branch_id, status',
-      )
-      .order('total_purchases_ytd', { ascending: false });
+      .from('orders')
+      .select('customer_id, customer_name, total_amount, status, order_date, branch_id')
+      .gte('order_date', period.start)
+      .lte('order_date', period.end)
+      .in('status', REVENUE_ORDER_STATUSES)
+      .not('customer_id', 'is', null);
     if (branchId) q = q.eq('branch_id', branchId);
 
-    const { data, error } = await q.limit(8);
+    const { data, error } = await q.limit(1000);
     if (error) throw error;
 
-    const rows: ExecutiveTopCustomerRow[] = (data ?? [])
-      .map((r) => ({
-        customerId: String((r as Record<string, unknown>).id),
-        customerName: toStr((r as Record<string, unknown>).name) ?? '—',
-        customerCode: toStr((r as Record<string, unknown>).customer_code),
-        totalPurchasesYTD: toNumber((r as Record<string, unknown>).total_purchases_ytd),
-        orderCount: toNumber((r as Record<string, unknown>).order_count),
-        paymentBehavior: toStr((r as Record<string, unknown>).payment_behavior),
-        outstandingBalance: toNumber((r as Record<string, unknown>).outstanding_balance),
-      }))
-      .filter((r) => r.totalPurchasesYTD > 0 || r.orderCount > 0);
+    const map = new Map<string, ExecutiveTopCustomerRow>();
+    for (const r of (data ?? []) as Array<Record<string, unknown>>) {
+      const id = toStr(r.customer_id);
+      if (!id) continue;
+      const row = map.get(id) ?? {
+        customerId: id,
+        customerName: toStr(r.customer_name) ?? '—',
+        customerCode: null,
+        totalPurchasesYTD: 0,
+        orderCount: 0,
+        paymentBehavior: null,
+        outstandingBalance: 0,
+      };
+      row.totalPurchasesYTD += toNumber(r.total_amount);
+      row.orderCount += 1;
+      map.set(id, row);
+    }
 
-    return rows.slice(0, 5);
+    return Array.from(map.values())
+      .sort((a, b) => b.totalPurchasesYTD - a.totalPurchasesYTD)
+      .slice(0, 5);
   } catch (e) {
     logDev('top customers', e);
     return [];
   }
 }
 
-async function fetchTopAgentsMTD(branchId: string | null): Promise<ExecutiveTopAgentRow[]> {
+async function fetchTopAgentsMTD(
+  branchId: string | null,
+  period: DashboardPeriod,
+): Promise<ExecutiveTopAgentRow[]> {
   try {
-    const now = new Date();
-    const mtdFrom = isoDate(startOfMonth(now));
-    const mtdTo = isoDate(startOfNextMonth(now));
-
     let q = supabase
       .from('orders')
       .select(
         `agent_id, agent_name, total_amount, status, order_date, branch_id,
          branches(name)`,
       )
-      .gte('order_date', mtdFrom)
-      .lt('order_date', mtdTo)
+      .gte('order_date', period.start)
+      .lte('order_date', period.end)
       .in('status', REVENUE_ORDER_STATUSES);
 
     if (branchId) q = q.eq('branch_id', branchId);
@@ -1053,17 +1028,16 @@ async function fetchTopAgentsMTD(branchId: string | null): Promise<ExecutiveTopA
   }
 }
 
-async function fetchLogisticsSnapshot(branchId: string | null): Promise<ExecutiveLogisticsSnapshot> {
+async function fetchLogisticsSnapshot(
+  branchId: string | null,
+  period: DashboardPeriod,
+): Promise<ExecutiveLogisticsSnapshot> {
   try {
-    const now = new Date();
-    const mtdFrom = isoDate(startOfMonth(now));
-    const mtdTo = isoDate(startOfNextMonth(now));
-
     let q = supabase
       .from('trips')
       .select('id, status, scheduled_date, branch_id, actual_arrival, eta, delay_reason')
-      .gte('scheduled_date', mtdFrom)
-      .lt('scheduled_date', mtdTo);
+      .gte('scheduled_date', period.start)
+      .lte('scheduled_date', period.end);
     if (branchId) q = q.eq('branch_id', branchId);
 
     const { data, error } = await q;
@@ -1120,7 +1094,10 @@ async function fetchLogisticsSnapshot(branchId: string | null): Promise<Executiv
   }
 }
 
-async function fetchRevenueComparison(branchId: string | null): Promise<{
+async function fetchRevenueComparison(
+  branchId: string | null,
+  period: DashboardPeriod,
+): Promise<{
   currentMonthRevenue: number;
   previousMonthRevenue: number;
   currentMonthOrders: number;
@@ -1128,34 +1105,36 @@ async function fetchRevenueComparison(branchId: string | null): Promise<{
   yearToDateRevenue: number;
 }> {
   try {
-    const now = new Date();
-    const thisMonthStart = startOfMonth(now);
-    const nextMonthStart = startOfNextMonth(now);
-    const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const yearStart = startOfYear(now);
-
     const baseSelect = 'order_date, total_amount, status, branch_id';
 
-    const buildQuery = (from: Date, to: Date) => {
+    const buildQuery = (from: string, to: string) => {
       let q = supabase
         .from('orders')
         .select(baseSelect)
-        .gte('order_date', isoDate(from))
-        .lt('order_date', isoDate(to))
+        .gte('order_date', from)
+        .lte('order_date', to)
         .in('status', REVENUE_ORDER_STATUSES);
       if (branchId) q = q.eq('branch_id', branchId);
       return q;
     };
 
-    const [thisMonthRes, prevMonthRes, ytdRes] = await Promise.all([
-      buildQuery(thisMonthStart, nextMonthStart),
-      buildQuery(prevMonthStart, thisMonthStart),
-      buildQuery(yearStart, nextMonthStart),
+    const prevWindow: PeriodRange | null = period.compare
+      ? getPreviousPeriodRange({
+          start: period.start,
+          end: period.end,
+          kind: 'custom',
+          periodLabel: 'prev',
+          displayLabel: 'Previous period',
+        })
+      : null;
+
+    const [thisMonthRes, prevMonthRes] = await Promise.all([
+      buildQuery(period.start, period.end),
+      prevWindow ? buildQuery(prevWindow.start, prevWindow.end) : Promise.resolve({ data: [], error: null }),
     ]);
 
     if (thisMonthRes.error) throw thisMonthRes.error;
     if (prevMonthRes.error) throw prevMonthRes.error;
-    if (ytdRes.error) throw ytdRes.error;
 
     const sum = (rows: unknown): number => {
       const arr = (rows ?? []) as Array<Record<string, unknown>>;
@@ -1167,7 +1146,7 @@ async function fetchRevenueComparison(branchId: string | null): Promise<{
       previousMonthRevenue: sum(prevMonthRes.data),
       currentMonthOrders: (thisMonthRes.data ?? []).length,
       previousMonthOrders: (prevMonthRes.data ?? []).length,
-      yearToDateRevenue: sum(ytdRes.data),
+      yearToDateRevenue: 0,
     };
   } catch (e) {
     logDev('revenue comparison', e);
@@ -1178,6 +1157,28 @@ async function fetchRevenueComparison(branchId: string | null): Promise<{
       previousMonthOrders: 0,
       yearToDateRevenue: 0,
     };
+  }
+}
+
+async function fetchCollectedInPeriod(period: DashboardPeriod): Promise<number> {
+  try {
+    const from = new Date(`${period.start}T00:00:00`);
+    const to = new Date(`${period.end}T00:00:00`);
+    to.setDate(to.getDate() + 1);
+    const { data, error } = await supabase
+      .from('payment_transactions')
+      .select('total_paid, paid_at, status')
+      .eq('status', 'completed')
+      .gte('paid_at', from.toISOString())
+      .lt('paid_at', to.toISOString());
+    if (error) throw error;
+    return ((data ?? []) as Array<Record<string, unknown>>).reduce(
+      (sum, row) => sum + toNumber(row.total_paid),
+      0,
+    );
+  } catch (e) {
+    logDev('collected in period', e);
+    return 0;
   }
 }
 
@@ -1198,6 +1199,8 @@ function pesosExact(amount: number): string {
 }
 
 function buildKpis(opts: {
+  periodLabel: string;
+  compare: boolean;
   currentMonthRevenue: number;
   previousMonthRevenue: number;
   currentMonthOrders: number;
@@ -1209,11 +1212,12 @@ function buildKpis(opts: {
   logistics: ExecutiveLogisticsSnapshot;
 }): ExecutiveKPI[] {
   const {
+    periodLabel,
+    compare,
     currentMonthRevenue,
     previousMonthRevenue,
     currentMonthOrders,
     previousMonthOrders,
-    yearToDateRevenue,
     approvals,
     finance,
     inventory,
@@ -1224,18 +1228,20 @@ function buildKpis(opts: {
     previousMonthRevenue > 0
       ? ((currentMonthRevenue - previousMonthRevenue) / previousMonthRevenue) * 100
       : 0;
-  const revenueDeltaLabel =
-    previousMonthRevenue > 0
-      ? `${revenueDelta >= 0 ? '+' : ''}${revenueDelta.toFixed(1)}% vs last month`
+  const revenueDeltaLabel = !compare
+    ? undefined
+    : previousMonthRevenue > 0
+      ? `${revenueDelta >= 0 ? '+' : ''}${revenueDelta.toFixed(1)}% vs previous period`
       : 'No prior period';
 
   const currentAov = currentMonthOrders > 0 ? currentMonthRevenue / currentMonthOrders : 0;
   const previousAov = previousMonthOrders > 0 ? previousMonthRevenue / previousMonthOrders : 0;
   const aovDelta =
     previousAov > 0 ? ((currentAov - previousAov) / previousAov) * 100 : 0;
-  const aovDeltaLabel =
-    previousAov > 0
-      ? `${aovDelta >= 0 ? '+' : ''}${aovDelta.toFixed(1)}% vs last month`
+  const aovDeltaLabel = !compare
+    ? undefined
+    : previousAov > 0
+      ? `${aovDelta >= 0 ? '+' : ''}${aovDelta.toFixed(1)}% vs previous period`
       : 'No prior period';
 
   const lowStockCount = inventory.lowStockProductCount + inventory.lowStockMaterialCount;
@@ -1248,11 +1254,11 @@ function buildKpis(opts: {
   return [
     {
       id: 'kpi-revenue-mtd',
-      label: 'Revenue (MTD)',
+      label: 'Revenue',
       value: pesos(currentMonthRevenue),
-      subtitle: `${currentMonthOrders.toLocaleString()} orders · YTD ${pesos(yearToDateRevenue)}`,
+      subtitle: `${periodLabel} · ${currentMonthOrders.toLocaleString()} orders`,
       trend: revenueDeltaLabel,
-      trendUp: revenueDelta >= 0,
+      trendUp: compare ? revenueDelta >= 0 : undefined,
       status: 'neutral',
       href: '/reports',
     },
@@ -1300,7 +1306,7 @@ function buildKpis(opts: {
       subtitle:
         finance.pendingCommissionCount > 0
           ? `${finance.pendingCommissionCount} pending · ${pesos(finance.commissionsPaidOut)} paid`
-          : `${pesos(finance.commissionsPaidOut)} paid this month`,
+          : `${pesos(finance.commissionsPaidOut)} paid out`,
       status: finance.pendingCommissionCount > 0 ? 'warning' : 'good',
       href: '/finance',
     },
@@ -1314,23 +1320,23 @@ function buildKpis(opts: {
     },
     {
       id: 'kpi-delivery',
-      label: 'Delivery On-Time (MTD)',
+      label: 'Delivery On-Time',
       value: logistics.totalTripsMTD > 0 ? `${onTimePct.toFixed(0)}%` : '—',
       subtitle:
         logistics.totalTripsMTD > 0
           ? `${logistics.completedTripsMTD}/${logistics.completedTripsMTD + logistics.delayedTripsMTD + logistics.failedTripsMTD} closed · ${logistics.inTransitNow} in transit`
-          : 'No trips this month',
+          : 'No trips in this period',
       status: onTimePct >= 90 ? 'good' : onTimePct >= 75 ? 'warning' : logistics.totalTripsMTD === 0 ? 'neutral' : 'danger',
       href: '/logistics',
     },
     {
       id: 'kpi-aov',
-      label: 'Avg Order Value (MTD)',
+      label: 'Avg Order Value',
       value: currentMonthOrders > 0 ? pesosExact(currentAov) : '—',
       subtitle:
         currentMonthOrders > 0
-          ? `${currentMonthOrders.toLocaleString()} orders · prev ${previousAov > 0 ? pesosExact(previousAov) : '—'}`
-          : 'No orders this month',
+          ? `${periodLabel} · ${currentMonthOrders.toLocaleString()} orders`
+          : 'No orders in this period',
       trend: currentMonthOrders > 0 ? aovDeltaLabel : undefined,
       trendUp: previousAov > 0 ? aovDelta >= 0 : undefined,
       status:
@@ -1354,6 +1360,7 @@ function buildKpis(opts: {
  */
 export async function fetchExecutiveDashboard(opts: {
   branchName?: string | null;
+  period: DashboardPeriod;
 }): Promise<ExecutiveDashboardBundle> {
   const rawBranch = (opts.branchName ?? '').trim();
   const branchName = rawBranch === '' ? null : rawBranch;
@@ -1365,6 +1372,7 @@ export async function fetchExecutiveDashboard(opts: {
     pendingPOs,
     pendingIBRs,
     finance,
+    collectedInPeriod,
     lowStockProducts,
     lowStockMaterials,
     revenueTrend,
@@ -1392,16 +1400,19 @@ export async function fetchExecutiveDashboard(opts: {
         commissionsPaidOut: 0,
       } satisfies FinanceMetrics;
     }),
+    fetchCollectedInPeriod(opts.period),
     fetchLowStockProducts(branchId),
     fetchLowStockMaterials(),
-    fetchRevenueTrend(branchId),
-    fetchBranchBreakdown(),
-    fetchTopProductsMTD(branchId),
-    fetchTopCustomers(branchId),
-    fetchTopAgentsMTD(branchId),
-    fetchLogisticsSnapshot(branchId),
-    fetchRevenueComparison(branchId),
+    fetchRevenueTrend(branchId, opts.period),
+    fetchBranchBreakdown(opts.period),
+    fetchTopProductsMTD(branchId, opts.period),
+    fetchTopCustomers(branchId, opts.period),
+    fetchTopAgentsMTD(branchId, opts.period),
+    fetchLogisticsSnapshot(branchId, opts.period),
+    fetchRevenueComparison(branchId, opts.period),
   ]);
+
+  finance.collectedThisMonth = collectedInPeriod;
 
   const approvals: ExecutiveApprovals = {
     pendingOrders: pendingOrders.rows,
@@ -1424,6 +1435,8 @@ export async function fetchExecutiveDashboard(opts: {
   };
 
   const kpis = buildKpis({
+    periodLabel: opts.period.label,
+    compare: opts.period.compare,
     currentMonthRevenue: comparison.currentMonthRevenue,
     previousMonthRevenue: comparison.previousMonthRevenue,
     currentMonthOrders: comparison.currentMonthOrders,
@@ -1438,6 +1451,7 @@ export async function fetchExecutiveDashboard(opts: {
   return {
     branchId,
     branchName,
+    periodLabel: opts.period.label,
     generatedAt: new Date().toISOString(),
     kpis,
     approvals,

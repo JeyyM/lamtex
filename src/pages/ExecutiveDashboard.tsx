@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
+import { queryErrorMessage, useLiveQuery } from '@/src/lib/useLiveQuery';
 import { useAppContext } from '@/src/store/AppContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
@@ -62,6 +63,7 @@ import { useInterBranchRequestPermissions } from '@/src/lib/permissions/interBra
 import { useFinancePermissions } from '@/src/lib/permissions/financePermissions';
 import { useEmployeesPermissions } from '@/src/lib/permissions/employeesPermissions';
 import { useAgentAnalyticsPermissions } from '@/src/lib/permissions/agentAnalyticsPermissions';
+import { useDatePeriod } from '@/src/components/filters/DatePeriodControl';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -88,38 +90,26 @@ function daysUntil(iso: string | null): number | null {
 // ---------------------------------------------------------------------------
 
 export function ExecutiveDashboard(): React.ReactElement {
-  const { branch } = useAppContext();
+  const { branch, session } = useAppContext();
   const prPerms = useProductionRequestPermissions();
   const poPerms = usePurchaseOrderPermissions();
   const ibrPerms = useInterBranchRequestPermissions();
   const financePerms = useFinancePermissions();
 
-  const [bundle, setBundle] = useState<ExecutiveDashboardBundle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setRefreshing(silent);
-      setError(null);
-      try {
-        const data = await fetchExecutiveDashboard({ branchName: branch });
-        setBundle(data);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load executive dashboard');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [branch],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { period, control: periodControl, modal: periodModal } = useDatePeriod('month');
+  const dashboard = useLiveQuery({
+    queryKey: ['executive-dashboard', session?.user?.id ?? '', branch, period.start, period.end],
+    queryFn: () => fetchExecutiveDashboard({ branchName: branch, period }),
+  });
+  const bundle = dashboard.data ?? null;
+  const loading = dashboard.loading;
+  const refreshing = dashboard.refreshing;
+  const error = dashboard.isError
+    ? queryErrorMessage(dashboard.error, 'Failed to load executive dashboard')
+    : null;
+  const reload = () => {
+    void dashboard.refetch();
+  };
 
   const branchLabel = useMemo(() => {
     if (bundle?.branchName) return bundle.branchName;
@@ -127,39 +117,14 @@ export function ExecutiveDashboard(): React.ReactElement {
     return 'All branches';
   }, [bundle?.branchName, branch]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <div className="flex flex-col items-center gap-3 text-gray-500">
-          <Loader2 className="w-7 h-7 animate-spin text-red-600" />
-          <p className="text-sm">Loading executive overview…</p>
-        </div>
-      </div>
-    );
-  }
+  const totalApprovalCount = bundle
+    ? bundle.approvals.pendingOrderCount +
+      bundle.approvals.pendingProductionRequestCount +
+      bundle.approvals.pendingPurchaseOrderCount +
+      bundle.approvals.pendingInterBranchRequestCount
+    : 0;
 
-  if (error || !bundle) {
-    return (
-      <Card>
-        <CardContent className="p-6 space-y-4">
-          <div className="flex items-center gap-2 text-red-700">
-            <AlertTriangle className="w-5 h-5" />
-            <h2 className="text-lg font-semibold">Could not load dashboard</h2>
-          </div>
-          <p className="text-sm text-gray-600">{error ?? 'No data available.'}</p>
-          <Button variant="primary" onClick={() => void load()}>
-            Retry
-          </Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const totalApprovalCount =
-    bundle.approvals.pendingOrderCount +
-    bundle.approvals.pendingProductionRequestCount +
-    bundle.approvals.pendingPurchaseOrderCount +
-    bundle.approvals.pendingInterBranchRequestCount;
+  const periodLabel = bundle?.periodLabel ?? period.label;
 
   return (
     <div className="space-y-4 sm:space-y-6 min-w-0">
@@ -168,13 +133,14 @@ export function ExecutiveDashboard(): React.ReactElement {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Executive Overview</h1>
           <p className="text-sm text-gray-500 mt-1 text-pretty">
-            {branchLabel} · Strategic oversight, approvals, finance &amp; performance
+            {branchLabel} · {periodLabel}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {periodControl}
           <Button
             variant="outline"
-            onClick={() => void load(true)}
+            onClick={reload}
             disabled={refreshing}
             className="gap-2"
           >
@@ -187,6 +153,34 @@ export function ExecutiveDashboard(): React.ReactElement {
         </div>
       </div>
 
+      {periodModal}
+
+      {loading && (
+        <div className="flex items-center justify-center py-24">
+          <div className="flex flex-col items-center gap-3 text-gray-500">
+            <Loader2 className="w-7 h-7 animate-spin text-red-600" />
+            <p className="text-sm">Loading executive overview…</p>
+          </div>
+        </div>
+      )}
+
+      {!loading && (error || !bundle) && (
+        <Card>
+          <CardContent className="p-6 space-y-4">
+            <div className="flex items-center gap-2 text-red-700">
+              <AlertTriangle className="w-5 h-5" />
+              <h2 className="text-lg font-semibold">Could not load dashboard</h2>
+            </div>
+            <p className="text-sm text-gray-600">{error ?? 'No data available.'}</p>
+            <Button variant="primary" onClick={reload}>
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!loading && bundle && (
+      <>
       {/* KPI STRIP */}
       <ExecutiveKpiStrip
         kpis={bundle.kpis.filter((k) => k.id !== 'kpi-commissions' || financePerms.commissions)}
@@ -225,11 +219,13 @@ export function ExecutiveDashboard(): React.ReactElement {
 
       {/* FINANCE SNAPSHOT */}
       {financePerms.pageAccess && (
-      <FinanceSnapshotCard metrics={bundle.finance} revenueTrend={bundle.revenueTrend} />
+      <FinanceSnapshotCard metrics={bundle.finance} revenueTrend={bundle.revenueTrend} periodLabel={periodLabel} />
       )}
 
       {/* BRANCH BREAKDOWN — only meaningful when looking org-wide or 1+ branches exist */}
-      {bundle.branchBreakdown.length > 1 && <BranchBreakdownCard rows={bundle.branchBreakdown} />}
+      {bundle.branchBreakdown.length > 1 && (
+        <BranchBreakdownCard rows={bundle.branchBreakdown} periodLabel={periodLabel} />
+      )}
 
       {/* INVENTORY EXCEPTIONS */}
       <div className="grid grid-cols-1 min-[1176px]:grid-cols-2 gap-4">
@@ -244,19 +240,21 @@ export function ExecutiveDashboard(): React.ReactElement {
       </div>
 
       {/* LOGISTICS HEALTH */}
-      <LogisticsHealthCard logistics={bundle.logistics} />
+      <LogisticsHealthCard logistics={bundle.logistics} periodLabel={periodLabel} />
 
       {/* STRATEGIC INSIGHTS */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <TopProductsCard rows={bundle.topProducts} />
-        <TopCustomersCard rows={bundle.topCustomers} />
-        <TopAgentsCard rows={bundle.topAgents} />
+        <TopProductsCard rows={bundle.topProducts} periodLabel={periodLabel} />
+        <TopCustomersCard rows={bundle.topCustomers} periodLabel={periodLabel} />
+        <TopAgentsCard rows={bundle.topAgents} periodLabel={periodLabel} />
       </div>
 
       <p className="text-xs text-gray-400 text-left sm:text-right text-pretty">
         Generated {new Date(bundle.generatedAt).toLocaleString()} ·{' '}
         {totalApprovalCount > 0 ? `${totalApprovalCount} item${totalApprovalCount === 1 ? '' : 's'} awaiting your approval` : 'All caught up'}
       </p>
+      </>
+      )}
     </div>
   );
 }
@@ -689,6 +687,7 @@ function PendingIBRsCard(props: {
 function FinanceSnapshotCard(props: {
   metrics: ExecutiveDashboardBundle['finance'];
   revenueTrend: ExecutiveDashboardBundle['revenueTrend'];
+  periodLabel: string;
 }) {
   const financePerms = useFinancePermissions();
   const m = props.metrics;
@@ -720,9 +719,9 @@ function FinanceSnapshotCard(props: {
             tone={m.totalOverdue > 0 ? 'danger' : 'good'}
           />
           <FinanceTile
-            label="Collected (MTD)"
+            label="Collected"
             value={formatExecutivePeso(m.collectedThisMonth)}
-            subtitle="From payment proofs this month"
+            subtitle={props.periodLabel}
             tone="good"
           />
           <FinanceTile
@@ -799,7 +798,10 @@ function FinanceTile(props: {
 
 // ----- Branch breakdown -----
 
-function BranchBreakdownCard(props: { rows: ExecutiveDashboardBundle['branchBreakdown'] }) {
+function BranchBreakdownCard(props: {
+  rows: ExecutiveDashboardBundle['branchBreakdown'];
+  periodLabel: string;
+}) {
   const data = props.rows.map((r) => ({
     name: r.branchCode ?? r.branchName,
     fullName: r.branchName,
@@ -812,7 +814,8 @@ function BranchBreakdownCard(props: { rows: ExecutiveDashboardBundle['branchBrea
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Building2 className="w-5 h-5 text-indigo-600" />
-          Branch performance (MTD)
+          Branch performance
+          <span className="text-sm font-normal text-gray-500">· {props.periodLabel}</span>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -853,7 +856,7 @@ function BranchBreakdownCard(props: { rows: ExecutiveDashboardBundle['branchBrea
               </div>
               <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
                 <div>
-                  <dt className="text-gray-400 uppercase tracking-wide">Revenue (MTD)</dt>
+                  <dt className="text-gray-400 uppercase tracking-wide">Revenue</dt>
                   <dd className="font-medium text-gray-900 tabular-nums">{formatExecutivePeso(r.revenueMTD)}</dd>
                 </div>
                 <div>
@@ -879,7 +882,7 @@ function BranchBreakdownCard(props: { rows: ExecutiveDashboardBundle['branchBrea
             <thead>
               <tr className="text-left text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
                 <th className="py-2 pr-3">Branch</th>
-                <th className="py-2 pr-3 text-right">Revenue (MTD)</th>
+                <th className="py-2 pr-3 text-right">Revenue</th>
                 <th className="py-2 pr-3 text-right">Orders</th>
                 <th className="py-2 pr-3 text-right">Outstanding</th>
                 <th className="py-2 pr-3 text-right">Overdue</th>
@@ -1031,6 +1034,7 @@ function LowStockMaterialsCard(props: {
 
 function LogisticsHealthCard(props: {
   logistics: ExecutiveDashboardBundle['logistics'];
+  periodLabel: string;
 }) {
   const l = props.logistics;
   return (
@@ -1039,7 +1043,8 @@ function LogisticsHealthCard(props: {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="flex min-w-0 flex-wrap items-center gap-2">
             <Truck className="w-5 h-5 text-emerald-600 shrink-0" />
-            Logistics health (MTD)
+            Logistics health
+            <span className="text-sm font-normal text-gray-500">· {props.periodLabel}</span>
           </CardTitle>
           <DashHeaderLink to="/logistics" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors no-underline self-start">
             Logistics <ArrowRight className="w-4 h-4" />
@@ -1051,7 +1056,7 @@ function LogisticsHealthCard(props: {
           <FinanceTile
             label="Total trips"
             value={l.totalTripsMTD.toLocaleString()}
-            subtitle="Scheduled this month"
+            subtitle="Scheduled in this period"
             tone="neutral"
           />
           <FinanceTile
@@ -1088,13 +1093,15 @@ function LogisticsHealthCard(props: {
 
 function TopProductsCard(props: {
   rows: ExecutiveDashboardBundle['topProducts'];
+  periodLabel: string;
 }) {
   return (
     <Card>
       <CardHeader>
         <div className="flex min-w-0 items-start justify-between gap-2">
           <CardTitle className="text-base flex min-w-0 flex-wrap items-center gap-2">
-            <Package className="w-4 h-4 text-blue-600 shrink-0" /> Top products (MTD)
+            <Package className="w-4 h-4 text-blue-600 shrink-0" /> Top products
+            <span className="text-xs font-normal text-gray-500">· {props.periodLabel}</span>
           </CardTitle>
           <DashHeaderLink to="/products" className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm">
             <ArrowRight className="w-4 h-4" />
@@ -1103,7 +1110,7 @@ function TopProductsCard(props: {
       </CardHeader>
       <CardContent>
         {props.rows.length === 0 ? (
-          <p className="text-sm text-gray-500 py-4 text-center">No revenue recorded this month.</p>
+          <p className="text-sm text-gray-500 py-4 text-center">No revenue in this period.</p>
         ) : (
           <div className="space-y-3">
             {props.rows.map((p) => (
@@ -1136,13 +1143,15 @@ function TopProductsCard(props: {
 
 function TopCustomersCard(props: {
   rows: ExecutiveDashboardBundle['topCustomers'];
+  periodLabel: string;
 }) {
   return (
     <Card>
       <CardHeader>
         <div className="flex min-w-0 items-start justify-between gap-2">
           <CardTitle className="text-base flex min-w-0 flex-wrap items-center gap-2">
-            <Users className="w-4 h-4 text-blue-600 shrink-0" /> Top customers (YTD)
+            <Users className="w-4 h-4 text-blue-600 shrink-0" /> Top customers
+            <span className="text-xs font-normal text-gray-500">· {props.periodLabel}</span>
           </CardTitle>
           <DashHeaderLink to="/customers" className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm">
             <ArrowRight className="w-4 h-4" />
@@ -1151,7 +1160,7 @@ function TopCustomersCard(props: {
       </CardHeader>
       <CardContent>
         {props.rows.length === 0 ? (
-          <p className="text-sm text-gray-500 py-4 text-center">No purchases recorded yet this year.</p>
+          <p className="text-sm text-gray-500 py-4 text-center">No purchases in this period.</p>
         ) : (
           <div className="space-y-3">
             {props.rows.map((c) => (
@@ -1189,6 +1198,7 @@ function TopCustomersCard(props: {
 
 function TopAgentsCard(props: {
   rows: ExecutiveDashboardBundle['topAgents'];
+  periodLabel: string;
 }) {
   const employeesPerms = useEmployeesPermissions();
   const agentAnalyticsPerms = useAgentAnalyticsPermissions();
@@ -1197,7 +1207,8 @@ function TopAgentsCard(props: {
       <CardHeader>
         <div className="flex min-w-0 items-start justify-between gap-2">
           <CardTitle className="text-base flex min-w-0 flex-wrap items-center gap-2">
-            <Clock className="w-4 h-4 text-blue-600 shrink-0" /> Top agents (MTD)
+            <Clock className="w-4 h-4 text-blue-600 shrink-0" /> Top agents
+            <span className="text-xs font-normal text-gray-500">· {props.periodLabel}</span>
           </CardTitle>
           {agentAnalyticsPerms.pageAccess && (
           <DashHeaderLink to="/agents">
@@ -1208,7 +1219,7 @@ function TopAgentsCard(props: {
       </CardHeader>
       <CardContent>
         {props.rows.length === 0 ? (
-          <p className="text-sm text-gray-500 py-4 text-center">No agent revenue this month.</p>
+          <p className="text-sm text-gray-500 py-4 text-center">No agent revenue in this period.</p>
         ) : (
           <div className="space-y-3">
             {props.rows.map((a) => (

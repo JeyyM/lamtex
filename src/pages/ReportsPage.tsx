@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { queryErrorMessage, useLiveQuery } from '@/src/lib/useLiveQuery';
 import { useAppContext } from '@/src/store/AppContext';
 import { useFinancePermissions } from '@/src/lib/permissions/financePermissions';
 import { useAgentAnalyticsPermissions } from '@/src/lib/permissions/agentAnalyticsPermissions';
@@ -1129,7 +1130,7 @@ function paymentBehaviorBadge(
 }
 
 export function ReportsPage(): React.ReactElement {
-  const { branch } = useAppContext();
+  const { branch, session } = useAppContext();
   const financePerms = useFinancePermissions();
   const agentAnalyticsPerms = useAgentAnalyticsPermissions();
   const reportsPerms = useReportsPermissions();
@@ -1143,11 +1144,7 @@ export function ReportsPage(): React.ReactElement {
   const [draftPeriodKind, setDraftPeriodKind] = useState<DatePeriodKind>('sixMonths');
   const [draftCustomStart, setDraftCustomStart] = useState('');
   const [draftCustomEnd, setDraftCustomEnd] = useState('');
-  const [bundle, setBundle] = useState<ReportsBundle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [exportingSection, setExportingSection] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [revenueTrendMode, setRevenueTrendMode] = useState<RevenueTrendMode>('scoped');
   const [agentCompareMode, setAgentCompareMode] = useState<AgentCompareMode>('scoped');
 
@@ -1180,6 +1177,35 @@ export function ReportsPage(): React.ReactElement {
     () => resolveDatePeriodQuery(periodKind, customStart, customEnd),
     [periodKind, customStart, customEnd],
   );
+  const reports = useLiveQuery({
+    queryKey: [
+      'reports',
+      session?.user?.id ?? '',
+      branch,
+      periodKind,
+      customStart,
+      customEnd,
+    ],
+    enabled: !periodQuery.invalid,
+    queryFn: () =>
+      fetchReportsBundle({
+        branchName: branch,
+        periodKind,
+        customStart,
+        customEnd,
+      }),
+  });
+  const bundle = periodQuery.invalid ? null : (reports.data ?? null);
+  const loading = !periodQuery.invalid && reports.loading;
+  const refreshing = reports.refreshing;
+  const error = periodQuery.invalid
+    ? 'Invalid date range selected.'
+    : reports.isError
+      ? queryErrorMessage(reports.error, 'Failed to load reports')
+      : null;
+  const reload = () => {
+    void reports.refetch();
+  };
 
   const maxCustomDate = useMemo(() => todayIsoLocal(), []);
 
@@ -1234,40 +1260,6 @@ export function ReportsPage(): React.ReactElement {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [periodModalOpen]);
-
-  const load = useCallback(
-    async (silent = false) => {
-      if (periodQuery.invalid) {
-        setError('Invalid date range selected.');
-        setBundle(null);
-        setLoading(false);
-        setRefreshing(false);
-        return;
-      }
-      if (!silent) setLoading(true);
-      setRefreshing(silent);
-      setError(null);
-      try {
-        const data = await fetchReportsBundle({
-          branchName: branch,
-          periodKind,
-          customStart,
-          customEnd,
-        });
-        setBundle(data);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load reports');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [branch, periodKind, customStart, customEnd, periodQuery.invalid],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   useEffect(() => {
     setRevenueTrendMode(branch?.trim() ? 'scoped' : 'allBranches');
@@ -1641,7 +1633,7 @@ export function ReportsPage(): React.ReactElement {
                   {periodTriggerLabel(periodKind, customStart, customEnd)}
                 </span>
               </Button>
-              <Button variant="primary" onClick={() => void load()} disabled={periodQuery.invalid}>
+              <Button variant="primary" onClick={reload} disabled={periodQuery.invalid}>
                 Retry
               </Button>
             </div>
@@ -2129,7 +2121,7 @@ export function ReportsPage(): React.ReactElement {
               {periodTriggerLabel(periodKind, customStart, customEnd)}
             </span>
           </Button>
-          <Button variant="outline" onClick={() => void load(true)} disabled={refreshing || periodQuery.invalid} className="gap-2">
+          <Button variant="outline" onClick={reload} disabled={refreshing || periodQuery.invalid} className="gap-2">
             {refreshing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
             Refresh
           </Button>

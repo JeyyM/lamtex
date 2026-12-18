@@ -19,6 +19,7 @@
  */
 
 import { supabase } from '@/src/lib/supabase';
+import type { DashboardPeriod } from '@/src/lib/datePeriodQuery';
 import { resolveBranchIdByName } from '@/src/lib/branchCompanySettings';
 import { parseDelayTypeFromReason } from '@/src/lib/orderTripDelay';
 
@@ -141,6 +142,7 @@ export interface LogisticsDashboardBundle {
   branchId: string | null;
   branchName: string | null;
   generatedAt: string;
+  periodLabel: string;
   kpis: LogisticsKPI[];
 
   weekSchedule: LogisticsTripRow[];
@@ -286,14 +288,14 @@ async function fetchActiveTrips(branchId: string | null): Promise<LogisticsTripR
   }
 }
 
-async function fetchWeekSchedule(branchId: string | null): Promise<LogisticsTripRow[]> {
+async function fetchWeekSchedule(
+  branchId: string | null,
+  period: DashboardPeriod,
+): Promise<LogisticsTripRow[]> {
   if (!branchId) return [];
   try {
-    const start = isoDate(new Date());
-    const endDt = new Date();
-    endDt.setDate(endDt.getDate() + 6);
-    const end = isoDate(endDt);
-
+    const start = period.start;
+    const end = period.end;
     // Pull trips that start on/before week end; filter overlap client-side so multi-day
     // container voyages (scheduled_date … eta) still appear in the window.
     const { data, error } = await supabase
@@ -709,17 +711,17 @@ function buildKpis(opts: {
   weekScheduled: number;
   ordersAwaitingDispatch: number;
   delays: number;
+  periodLabel: string;
 }): LogisticsKPI[] {
   return [
     {
       id: 'kpi-week',
-      label: "This week's schedule",
+      label: 'Scheduled trips',
       value: opts.weekScheduled.toString(),
       subtitle:
         opts.weekScheduled > 0
-          ? 'Trips in the next 7 days'
-          : 'Nothing scheduled this week',
-      status: 'neutral',
+          ? opts.periodLabel
+          : `Nothing scheduled · ${opts.periodLabel}`,
       href: '/logistics?tab=dispatch',
     },
     {
@@ -805,13 +807,14 @@ export async function fetchCalendarTrips(
 
 export async function fetchLogisticsDashboard(opts: {
   branchName: string | null;
+  period: DashboardPeriod;
 }): Promise<LogisticsDashboardBundle> {
   const branchTrim = opts.branchName?.trim() || '';
   const branchName = branchTrim === '' ? null : branchTrim;
   const branchId = branchName ? await resolveBranchIdByName(branchName) : null;
 
   const [weekSchedule, ordersAwaitingDispatch, allDelays] = await Promise.all([
-    fetchWeekSchedule(branchId),
+    fetchWeekSchedule(branchId, opts.period),
     fetchOrdersAwaitingDispatch(branchId),
     fetchOpenDelayExceptions(branchId),
   ]);
@@ -820,12 +823,14 @@ export async function fetchLogisticsDashboard(opts: {
     weekScheduled: weekSchedule.length,
     ordersAwaitingDispatch: ordersAwaitingDispatch.length,
     delays: allDelays.length,
+    periodLabel: opts.period.label,
   });
 
   return {
     branchId,
     branchName,
     generatedAt: new Date().toISOString(),
+    periodLabel: opts.period.label,
     kpis,
 
     weekSchedule,

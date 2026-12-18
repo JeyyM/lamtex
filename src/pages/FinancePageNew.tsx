@@ -57,6 +57,8 @@ import {
   type OrderWithPaymentProofsRow,
   type OutstandingOrderRow,
 } from '@/src/lib/financeData';
+import { paintThenRefresh } from '@/src/lib/useLiveQuery';
+import { queryClient } from '@/src/lib/queryClient';
 import {
   adjustCustomerCreditLimit,
   markAllProofCommissionsPaidForOrder,
@@ -199,16 +201,32 @@ export function FinancePageNew() {
   const canFinancePage = perms.pageAccess;
   const employeesPerms = useEmployeesPermissions();
   const isSalesAgentView = employeeDashboardRole === 'Agent';
+  const financeReader = employeeId ?? '';
+  const metricsKey = useMemo(() => ['finance-metrics', financeReader] as const, [financeReader]);
+  const outstandingKey = useMemo(() => ['finance-outstanding', financeReader] as const, [financeReader]);
+  const creditKey = useMemo(() => ['finance-credit', financeReader] as const, [financeReader]);
+  const proofsKey = useMemo(
+    () => ['finance-proofs', financeReader, branch ?? '', isSalesAgentView ? 'agent' : 'desk'] as const,
+    [financeReader, branch, isSalesAgentView],
+  );
   const scopeToCurrentUser = !isExecutiveUser && Boolean(employeeId);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [tab, setTabState] = useState<TabId>(() => parseFinanceTab(searchParams.get('tab')) ?? 'outstanding');
   const [toast, setToast] = useState<ToastState>(null);
 
-  const [metrics, setMetrics] = useState<FinanceMetrics | null>(null);
-  const [outstanding, setOutstanding] = useState<OutstandingOrderRow[]>([]);
-  const [credits, setCredits] = useState<CustomerCreditRow[]>([]);
-  const [ordersWithProofs, setOrdersWithProofs] = useState<OrderWithPaymentProofsRow[]>([]);
+  const [metrics, setMetrics] = useState<FinanceMetrics | null>(
+    () => queryClient.getQueryData<FinanceMetrics>(metricsKey) ?? null,
+  );
+  const [outstanding, setOutstanding] = useState<OutstandingOrderRow[]>(
+    () => queryClient.getQueryData<OutstandingOrderRow[]>(outstandingKey) ?? [],
+  );
+  const [credits, setCredits] = useState<CustomerCreditRow[]>(
+    () => queryClient.getQueryData<CustomerCreditRow[]>(creditKey) ?? [],
+  );
+  const [ordersWithProofs, setOrdersWithProofs] = useState<OrderWithPaymentProofsRow[]>(
+    () => queryClient.getQueryData<OrderWithPaymentProofsRow[]>(proofsKey) ?? [],
+  );
   const [search, setSearch] = useState('');
   const [commissionSearch, setCommissionSearch] = useState('');
 
@@ -237,12 +255,12 @@ export function FinancePageNew() {
   const [commissionSortDir, setCommissionSortDir] = useState<'asc' | 'desc'>('desc');
   const [commissionPage, setCommissionPage] = useState(1);
 
-  const [loading, setLoading] = useState({
-    metrics: true,
-    outstanding: true,
+  const [loading, setLoading] = useState(() => ({
+    metrics: queryClient.getQueryData(metricsKey) == null,
+    outstanding: queryClient.getQueryData(outstandingKey) == null,
     credit: false,
     commissions: false,
-  });
+  }));
 
   const [creditEdit, setCreditEdit] = useState<CustomerCreditRow | null>(null);
   const [commissionModalOrder, setCommissionModalOrder] = useState<OrderWithPaymentProofsRow | null>(null);
@@ -307,10 +325,11 @@ export function FinancePageNew() {
   }, [toast]);
 
   const loadMetrics = async () => {
-    setLoading((s) => ({ ...s, metrics: true }));
+    if (queryClient.getQueryData(metricsKey) == null) {
+      setLoading((s) => ({ ...s, metrics: true }));
+    }
     try {
-      const m = await fetchFinanceMetrics();
-      setMetrics(m);
+      await paintThenRefresh(metricsKey, () => fetchFinanceMetrics(), setMetrics);
     } catch (e) {
       setToast({ kind: 'error', message: e instanceof Error ? e.message : 'Failed to load metrics' });
     } finally {
@@ -319,10 +338,11 @@ export function FinancePageNew() {
   };
 
   const loadOutstanding = async () => {
-    setLoading((s) => ({ ...s, outstanding: true }));
+    if (queryClient.getQueryData(outstandingKey) == null) {
+      setLoading((s) => ({ ...s, outstanding: true }));
+    }
     try {
-      const rows = await fetchOutstandingOrders();
-      setOutstanding(rows);
+      await paintThenRefresh(outstandingKey, () => fetchOutstandingOrders(), setOutstanding);
     } catch (e) {
       setToast({ kind: 'error', message: e instanceof Error ? e.message : 'Failed to load orders' });
     } finally {
@@ -331,10 +351,11 @@ export function FinancePageNew() {
   };
 
   const loadCredits = async () => {
-    setLoading((s) => ({ ...s, credit: true }));
+    if (queryClient.getQueryData(creditKey) == null) {
+      setLoading((s) => ({ ...s, credit: true }));
+    }
     try {
-      const rows = await fetchCustomerCredit();
-      setCredits(rows);
+      await paintThenRefresh(creditKey, () => fetchCustomerCredit(), setCredits);
     } catch (e) {
       setToast({ kind: 'error', message: e instanceof Error ? e.message : 'Failed to load credit data' });
     } finally {
@@ -343,21 +364,25 @@ export function FinancePageNew() {
   };
 
   const loadOrdersWithProofs = useCallback(async () => {
-    setLoading((s) => ({ ...s, commissions: true }));
+    if (queryClient.getQueryData(proofsKey) == null) {
+      setLoading((s) => ({ ...s, commissions: true }));
+    }
     try {
-      let rows = await fetchOrdersWithPaymentProofs();
-      if (isSalesAgentView && employeeId) {
-        const branchId = branch?.trim() ? await resolveBranchIdByName(branch) : null;
-        const pending = await fetchAgentPendingCommissions(employeeId, branchId);
-        rows = mergeAgentPendingIntoCommissionOrders(rows, pending, employeeId, employeeName);
-      }
-      setOrdersWithProofs(rows);
+      await paintThenRefresh(proofsKey, async () => {
+        let rows = await fetchOrdersWithPaymentProofs();
+        if (isSalesAgentView && employeeId) {
+          const branchId = branch?.trim() ? await resolveBranchIdByName(branch) : null;
+          const pending = await fetchAgentPendingCommissions(employeeId, branchId);
+          rows = mergeAgentPendingIntoCommissionOrders(rows, pending, employeeId, employeeName);
+        }
+        return rows;
+      }, setOrdersWithProofs);
     } catch (e) {
       setToast({ kind: 'error', message: e instanceof Error ? e.message : 'Failed to load orders with proofs' });
     } finally {
       setLoading((s) => ({ ...s, commissions: false }));
     }
-  }, [isSalesAgentView, employeeId, employeeName, branch]);
+  }, [isSalesAgentView, employeeId, employeeName, branch, proofsKey]);
 
   useEffect(() => {
     void loadMetrics();

@@ -7,6 +7,7 @@
  */
 
 import { supabase } from '@/src/lib/supabase';
+import { fetchActiveBranches } from '@/src/lib/branches';
 import { computeProofCommissionForClientType } from '@/src/lib/financeData';
 import { proofCashAmount, proofRequiresCommissionPayout } from '@/src/lib/orderCommissionCompletion';
 
@@ -710,16 +711,13 @@ export function formatPercent(value: number, digits = 1): string {
 // ---------------------------------------------------------------------------
 
 export async function fetchBranches(): Promise<BranchOption[]> {
-  const { data, error } = await supabase
-    .from('branches')
-    .select('id, code, name, is_active')
-    .eq('is_active', true)
-    .order('name');
-  if (error) {
+  try {
+    const rows = await fetchActiveBranches();
+    return rows.map((row) => ({ id: row.id, code: row.code ?? '', name: row.name }));
+  } catch (error) {
     console.error('[agentAnalytics] fetchBranches', error);
     return [];
   }
-  return (data ?? []).map((r) => ({ id: r.id, code: r.code, name: r.name }));
 }
 
 export async function fetchAgents(branchId?: string | null): Promise<AgentEmployee[]> {

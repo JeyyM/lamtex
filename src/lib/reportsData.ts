@@ -5,6 +5,7 @@
  */
 
 import { supabase } from '@/src/lib/supabase';
+import { fetchActiveBranches } from '@/src/lib/branches';
 import { resolveBranchIdByName } from '@/src/lib/branchCompanySettings';
 import { fetchExecutiveDashboard, type ExecutiveDashboardBundle } from '@/src/lib/executiveDashboard';
 import {
@@ -16,6 +17,7 @@ import {
   type BranchAnalyticsRow,
 } from '@/src/lib/agentAnalytics';
 import {
+  dashboardPeriodFromSelection,
   resolveDatePeriodQuery,
   type DatePeriodKind,
 } from '@/src/lib/datePeriodQuery';
@@ -2270,8 +2272,8 @@ async function fetchBranchTrendCompare(): Promise<ReportsBranchTrendCompare> {
   };
 
   try {
-    const [{ data: branchRows, error: bErr }, { data: orders, error: oErr }] = await Promise.all([
-      supabase.from('branches').select('id, name').eq('is_active', true),
+    const [branchRows, { data: orders, error: oErr }] = await Promise.all([
+      fetchActiveBranches(),
       supabase
         .from('orders')
         .select('order_date, total_amount, branch_id')
@@ -2279,7 +2281,6 @@ async function fetchBranchTrendCompare(): Promise<ReportsBranchTrendCompare> {
         .lt('order_date', isoDate(nextMonth))
         .in('status', REVENUE_ORDER_STATUSES),
     ]);
-    if (bErr) throw bErr;
     if (oErr) throw oErr;
 
     type BranchAgg = {
@@ -2290,9 +2291,9 @@ async function fetchBranchTrendCompare(): Promise<ReportsBranchTrendCompare> {
     };
 
     const byBranch = new Map<string, BranchAgg>();
-    for (const b of (branchRows ?? []) as Array<{ id: string; name: string }>) {
-      byBranch.set(String(b.id), {
-        branchName: String(b.name),
+    for (const b of branchRows) {
+      byBranch.set(b.id, {
+        branchName: b.name,
         revenueByMonth: monthKeys.map(() => 0),
         ordersByMonth: monthKeys.map(() => 0),
         totalRev: 0,
@@ -2642,24 +2643,30 @@ async function fetchReportsRawMaterialConsumption(
       if (!branchCode) return empty;
     }
 
-    let q = supabase
-      .from('material_consumption')
-      .select(
-        `id, material_id, material_name, unit_of_measure,
-         consumption_date, quantity_consumed, total_cost, cost_per_unit,
-         product_id, product_name, remarks, branch`,
-      )
-      .gte('consumption_date', from)
-      .lte('consumption_date', to)
-      .order('consumption_date', { ascending: false })
-      .limit(5000);
-
-    if (branchCode) q = q.eq('branch', branchCode);
-
-    const { data, error } = await q;
-    if (error) {
-      if (import.meta.env.DEV) console.warn('[reports] material consumption', error);
-      return empty;
+    const pageSize = 1000;
+    const rows: Array<Record<string, unknown>> = [];
+    for (let fromRow = 0; fromRow < pageSize * 20; fromRow += pageSize) {
+      let q = supabase
+        .from('material_consumption')
+        .select(
+          `id, material_id, material_name, unit_of_measure,
+           consumption_date, quantity_consumed, total_cost, cost_per_unit,
+           product_id, product_name, remarks, branch`,
+        )
+        .gte('consumption_date', from)
+        .lte('consumption_date', to)
+        .order('consumption_date', { ascending: false })
+        .order('id', { ascending: true })
+        .range(fromRow, fromRow + pageSize - 1);
+      if (branchCode) q = q.eq('branch', branchCode);
+      const { data, error } = await q;
+      if (error) {
+        if (import.meta.env.DEV) console.warn('[reports] material consumption', error);
+        return empty;
+      }
+      const batch = (data ?? []) as Array<Record<string, unknown>>;
+      rows.push(...batch);
+      if (batch.length < pageSize) break;
     }
 
     const optionsAgg = new Map<
@@ -2685,7 +2692,7 @@ async function fetchReportsRawMaterialConsumption(
     >();
     const ledger: ReportsRawMaterialConsumptionLedgerRow[] = [];
 
-    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+    for (const row of rows) {
       const materialId = toStr(row.material_id);
       if (!materialId) continue;
 

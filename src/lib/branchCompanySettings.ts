@@ -1,4 +1,5 @@
 import { supabase } from '@/src/lib/supabase';
+import { fetchActiveBranches } from '@/src/lib/branches';
 
 export type CompanyInfoFields = {
   companyName: string;
@@ -24,18 +25,14 @@ export function emptyCompanyInfo(): CompanyInfoFields {
 }
 
 /** Resolve Supabase branch id from Topbar branch name (exact or first segment before " -"). */
-let branchRowsCache: { loadedAt: number; rows: { id: string; name: string | null }[] } | null = null;
-const BRANCH_ROWS_CACHE_MS = 60_000;
-
 async function loadActiveBranchRows(): Promise<{ id: string; name: string | null }[]> {
-  const now = Date.now();
-  if (branchRowsCache && now - branchRowsCache.loadedAt < BRANCH_ROWS_CACHE_MS) {
-    return branchRowsCache.rows;
+  try {
+    const rows = await fetchActiveBranches();
+    return rows.map((row) => ({ id: row.id, name: row.name }));
+  } catch (error) {
+    if (import.meta.env.DEV) console.warn('[branches] active list', error);
+    return [];
   }
-  const { data: rows, error } = await supabase.from('branches').select('id, name').eq('is_active', true);
-  if (error || !rows?.length) return [];
-  branchRowsCache = { loadedAt: now, rows };
-  return rows;
 }
 
 export async function resolveBranchIdByName(branchName: string): Promise<string | null> {

@@ -64,6 +64,53 @@ export function periodTriggerLabel(
   return resolveDatePeriodQuery(kind, customStart, customEnd).displayLabel;
 }
 
+/** Inclusive window the overview dashboards query. All-time does not compare to a prior window. */
+export interface DashboardPeriod {
+  start: string;
+  end: string;
+  label: string;
+  compare: boolean;
+}
+
+export function dashboardPeriodFromSelection(
+  kind: DatePeriodKind,
+  customStart: string,
+  customEnd: string,
+): DashboardPeriod {
+  if (kind === 'all') {
+    return { start: '2020-01-01', end: todayIsoLocal(), label: 'All time', compare: false };
+  }
+  const q = resolveDatePeriodQuery(kind, customStart, customEnd);
+  if (!q.from || !q.to || q.invalid) {
+    const fb = getPeriodRange('month');
+    return { start: fb.start, end: fb.end, label: fb.displayLabel, compare: true };
+  }
+  return { start: q.from, end: q.to, label: q.displayLabel, compare: true };
+}
+
+/** One chart point per day when the window is 31 days or shorter, otherwise one per month. */
+export function periodChartBuckets(start: string, end: string): { key: string; label: string }[] {
+  if (daysInRange(start, end) <= 31) {
+    const slots: { key: string; label: string }[] = [];
+    const d = new Date(`${start}T00:00:00`);
+    const last = new Date(`${end}T00:00:00`);
+    if (Number.isNaN(d.getTime()) || Number.isNaN(last.getTime())) return slots;
+    while (d <= last) {
+      const key = `${d.getFullYear()}-${pad2Local(d.getMonth() + 1)}-${pad2Local(d.getDate())}`;
+      const label = d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+      slots.push({ key, label });
+      d.setDate(d.getDate() + 1);
+    }
+    return slots;
+  }
+  return monthSlotsBetween(start, end).map((s) => ({ key: s.ymk, label: s.label }));
+}
+
+export function periodBucketKey(dateIso: string, start: string, end: string): string {
+  const day = dateIso.slice(0, 10);
+  return daysInRange(start, end) <= 31 ? day : day.slice(0, 7);
+}
+
 export function csvDateOnlyIso(v: string | null | undefined): string {
   if (v == null || v === '') return '';
   const s = String(v).trim();
